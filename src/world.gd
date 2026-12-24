@@ -1,0 +1,107 @@
+class_name World
+extends Node3D
+## The place behind the table. Rendered small and soft, then hung on the far wall.
+
+const FILES := ["seed", "word", "pattern", "memory", "dream", "storm", "dawn"]
+
+var views: Array[SubViewport] = []
+var rects: Array[ColorRect] = []
+var mats: Array[ShaderMaterial] = []
+var quad: MeshInstance3D
+var quad_mat: ShaderMaterial
+var level := PackedInt32Array([-1, -1])
+var rise := 0.0
+var flash := 0.0
+var scale_px := 0.5
+var _rise := 0.0
+var _size := Vector2i.ZERO
+
+
+func setup() -> void:
+	for i in 2:
+		var v := SubViewport.new()
+		v.size = Vector2i(640, 360)
+		v.disable_3d = true
+		v.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		add_child(v)
+		var r := ColorRect.new()
+		r.set_anchors_preset(Control.PRESET_FULL_RECT)
+		v.add_child(r)
+		views.append(v)
+		rects.append(r)
+		mats.append(null)
+	quad = MeshInstance3D.new()
+	var q := QuadMesh.new()
+	q.size = Vector2.ONE
+	quad.mesh = q
+	quad_mat = Mats.make("backdrop")
+	quad.material_override = quad_mat
+	quad.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	quad.extra_cull_margin = 1000.0
+	quad_mat.set_shader_parameter("tex0", views[0].get_texture())
+	quad_mat.set_shader_parameter("tex1", views[1].get_texture())
+	add_child(quad)
+
+
+static func material(l: int) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/world/%s.gdshader" % FILES[l])
+	var L: Dictionary = Levels.DATA[l]
+	m.set_shader_parameter("noise_tex", Mats.t("res://assets/art/noise.png"))
+	if l == 1:
+		m.set_shader_parameter("hello_tex", Mats.t("res://assets/art/hello.png"))
+	for k: Array in [["c_base", "base"], ["c_deep", "deep"], ["c_ink", "ink"], ["c_a", "a"], ["c_b", "b"], ["c_c", "c"], ["c_sky", "sky"]]:
+		m.set_shader_parameter(k[0], L[k[1]])
+	return m
+
+
+## slot 0 is the world you are in, slot 1 the one that is arriving
+func set_level(slot: int, l: int) -> void:
+	level[slot] = l
+	if l < 0:
+		views[slot].render_target_update_mode = SubViewport.UPDATE_DISABLED
+		return
+	mats[slot] = material(l)
+	rects[slot].material = mats[slot]
+	views[slot].render_target_update_mode = SubViewport.UPDATE_ALWAYS
+
+
+## the new world has arrived: it is simply the world now
+func settle() -> void:
+	set_level(0, level[1])
+	set_level(1, -1)
+
+
+func update(delta: float, cam: Camera3D, wipe: Vector4) -> void:
+	var size := get_viewport().get_visible_rect().size
+	var want := Vector2i(size * scale_px).clamp(Vector2i(160, 160), Vector2i(1100, 1100))
+	if want != _size:
+		_size = want
+		for v in views: v.size = want
+	flash = maxf(flash - delta * 2.0, 0.0)
+	_rise = lerpf(_rise, rise, 1.0 - exp(-delta * 1.2))
+	var asp := size.x / size.y
+	for i in 2:
+		if mats[i] != null:
+			mats[i].set_shader_parameter("aspect", asp)
+			mats[i].set_shader_parameter("rise", _rise if i == 0 else 0.0)
+			mats[i].set_shader_parameter("flash", flash)
+	# keep the wall square to the camera and larger than the view
+	var d := cam.far * 0.92
+	var h := 2.0 * d * tan(deg_to_rad(cam.fov) * 0.5) * 1.1
+	quad.global_transform = cam.global_transform * Transform3D(Basis.IDENTITY.scaled(Vector3(h * asp, h, 1.0)), Vector3(0, 0, -d))
+	var c3 := Geo.w3(Vector2(wipe.x, wipe.y))
+	var c := cam.unproject_position(c3) / size
+	var e := cam.unproject_position(c3 + Vector3(1, 0, 0)) / size
+	quad_mat.set_shader_parameter("ring", Vector4(c.x, c.y, wipe.z * absf(e.x - c.x) * asp if wipe.z > 0.0 else -1.0, wipe.w))
+	quad_mat.set_shader_parameter("aspect", asp)
+	# where the machine stands in front of it, from wherever the camera is sitting
+	var near := maxf(0.5, 4.0 - cam.global_position.z)          # (a point behind the lens has no place on it)
+	var tl := cam.unproject_position(Geo.w3(Vector2(-5.4, 16.2), 0.9)) / size
+	var tr := cam.unproject_position(Geo.w3(Vector2(6.3, 16.2), 0.9)) / size
+	var bl := cam.unproject_position(Geo.w3(Vector2(-5.4, near), 0.9)) / size
+	var br := cam.unproject_position(Geo.w3(Vector2(6.3, near), 0.9)) / size
+	var top := cam.unproject_position(Geo.w3(Vector2(0.45, 22.0), 0.9)) / size
+	var low := lerpf(tr.x - tl.x, br.x - bl.x, (1.0 - tl.y) / maxf(bl.y - tl.y, 0.05))
+	quad_mat.set_shader_parameter("body", Vector4((tl.x + tr.x) * 0.5, (tr.x - tl.x) * 0.5, low * 0.5, top.y))
+	quad_mat.set_shader_parameter("shoulder", tl.y)

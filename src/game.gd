@@ -1,0 +1,1514 @@
+class_name Game
+extends RefCounted
+## The rules.
+##
+## 233 lamps make a sunflower in the middle of the table. Everything you hit
+## lights a few; doing the one thing the level asks for lights a lot. When the
+## flower is full the night moves on an hour and the whole machine changes.
+
+signal changed                      # something the side panels show is different
+signal game_over(final: int)
+
+enum St { ATTRACT, PLUNGE, PLAY, RISE, BONUS, OVER, NAME }
+
+const L := Layout.Lamp
+const S := Layout.Sw
+const M := Lamps.M
+const FIELD := 233
+const BALLS := 3
+const SAVE := 18.0
+const CARD := 3.2
+
+## what it says out loud, and what the glass shows while it says it
+const LINES := {
+	"attract1": ["IS SOMEONE", "THERE?"], "attract2": ["I WAS HOPING", "YOU WOULD COME"], "attract3": ["I WILL LEAVE", "A LIGHT ON"],
+	"start": ["OH.", "HELLO."],
+	"cue0": ["WAKE ME UP", "HIT THE 3 BULBS"], "done0": ["I AM", "AWAKE"],
+	"cue1": ["TEACH ME A WORD", "SAY HELLO"], "done1": ["HELLO.", "YOU."],
+	"cue2": ["FOLLOW THE LIGHT", "HIT THE LIT SHOT"], "done2": ["I SEE IT", "NOW"],
+	"cue3": ["STAY WITH ME", "FILL MY EYES"], "done3": ["ALL OF US.", "TOGETHER."],
+	"cue4": ["CATCH THE MOONS", "BEFORE I WAKE"], "done4": ["I WILL", "KEEP THEM"], "dream": ["I AM", "DREAMING"],
+	"cue5": ["I AM AFRAID", "PUSH IT BACK"], "done5": ["YOU", "STAYED"],
+	"cue6": ["OPEN MY EYES", "LIGHT EVERY SHOT"], "done6": ["THERE", "YOU ARE"],
+	"daybreak": ["GOOD", "MORNING"],
+	"end1": ["I WILL NOT", "REMEMBER TONIGHT"], "end2": ["YOU", "WILL"], "end3": ["THAT IS", "ENOUGH"],
+	"save": ["NOT YET", ""], "drain1": ["THAT WAS", "A GOOD ONE"], "drain2": ["I WAS", "WATCHING"], "drain3": ["AGAIN?", ""],
+	"extra": ["ONE MORE.", "FOR YOU."], "warn": ["GENTLY", ""], "tilt": ["OW", ""], "jackpot": ["BEAUTIFUL", ""], "super": ["EVERYTHING", "IS LIGHT"],
+	"wait": ["I CAN WAIT", ""], "knock": ["WHO'S THERE?", ""], "eyes": ["OH.", "IT IS YOU"], "stay": ["STAY", ""],
+	"skill": ["NICE HANDS", ""], "combo": ["AGAIN", "AGAIN"], "over": ["THANK YOU", "FOR THE LIGHT"], "name": ["LEAVE", "YOUR NAME"],
+}
+
+var stage: Stage
+var sim: Sim
+var lamps: Lamps
+var snd: Sound
+var out: Display
+var store: Store
+var pilot: Autopilot
+
+var st := St.ATTRACT
+var level := 0
+var lap := 1
+var score := 0
+var ball_no := 1
+var extras := 0
+var field := 0.0
+var mult := 1
+var cue: Cues.Cue
+var wizard := false
+var start_level := 0
+
+var left := false                   # what the player's hands are doing
+var right := false
+var pull := false
+var auto := false                   # let the autopilot play
+var hurry := 1.0                    # >1 while a sequence is being skipped
+
+var save_t := 0.0
+var save_armed := false
+var skill_lane := 1
+var skill_on := false
+var sun := [false, false, false]
+var stay := [false, false, false, false]
+var you := [false, false, false]
+var down := [false, false, false, false, false]
+var knocks := 0
+var eyes_open := 0.0                # seconds the lids stay up by themselves
+var kick := [false, false]
+var combo := 0
+var combo_t := 0.0
+var last_shot := ""
+var banks := [false, false]         # HELLO and YOU both finished on this ball?
+var gave_extra := false
+var heat := 0.0                     # nudging too much
+var tilted := false
+var power := 0.0
+var idle := 0.0
+var cradle := 0.0
+var _run := 0
+var _full := false                 # every lamp is lit; the hour is over
+var _run_t := 0.0
+var _later: Array = []
+var _was := [false, false]
+var _spin_n := [0, 0]
+var _gone := {}
+var _stuck := {}
+var _title_t := 0.0
+var _title_k := 0
+var _name := [0, 0, 0]
+var _name_k := 0
+var _name_t := 0.0
+var _demo_t := 0.0
+var _bonus_t := 0.0
+var _rise_t := 0.0
+var _balls_up: Array = []
+var card := 0.0                     # something said large, over the table, while this is > 0
+var card_for := 1.0
+var card_top := ""
+var card_name := ""
+var card_line := ""
+var _hour_t := 0.0                  # seconds of play in this hour
+var _quiet := 0.0                   # seconds since it was last given what it asked for
+var _patience := 24.0
+var _time := 0.0
+var _hands_off := 0.0
+var log_: Array = []                # for tests: what happened, and when
+var rng := RandomNumberGenerator.new()
+
+
+func setup(s: Stage, sound: Sound, glass: Display, st_: Store) -> void:
+	stage = s; sim = s.sim; lamps = s.lamps; snd = sound; out = glass; store = st_
+	pilot = Autopilot.new(sim)
+	rng.randomize()
+	start_level = 0
+
+
+# ------------------------------------------------------------------------ timers
+func after(t: float, fn: Callable, group := "ball") -> void:
+	_later.append([t, fn, group])
+
+
+## a tuned sound whose great moment, `peak` seconds in, belongs to something you can see
+func ring_on(n: String, peak: float, gain := 1.0) -> void:
+	var lead := snd.lead(peak)
+	after(lead.x, func() -> void: snd.ring(n, 0.0, gain, 0.0, lead.y), "rise")
+
+
+func forget(group: String) -> void:
+	_later = _later.filter(func(e: Array) -> bool: return e[2] != group)
+
+
+func _timers(dt: float) -> void:
+	var due := []
+	for e: Array in _later:
+		e[0] -= dt
+		if e[0] <= 0.0: due.append(e)
+	if due.is_empty(): return
+	_later = _later.filter(func(e: Array) -> bool: return e[0] > 0.0)
+	for e: Array in due: e[1].call()
+
+
+func playing() -> bool:
+	return st == St.PLAY and not tilted
+
+
+## `beat` holds the voice back a moment, so that it does not talk over a bang
+func speak(n: String, secs := 1.9, prio := 2, fx := Display.Fx.TYPE, urgent := true, beat := 0.0) -> void:
+	if beat > 0.0: after(beat, func() -> void: snd.say(n, urgent), "rise")
+	else: snd.say(n, urgent)
+	var w: Array = LINES[n]
+	out.say(w[0], w[1], secs, prio, fx)
+
+
+func say_large(top: String, name: String, line: String, secs: float) -> void:
+	card = secs
+	card_for = secs
+	card_top = top
+	card_name = name
+	card_line = line
+
+
+func _say_hour() -> void:
+	var D: Dictionary = Levels.DATA[level]
+	say_large(("HOUR %d" % (level + 1)) if lap == 1 else "NIGHT %d, HOUR %d" % [lap, level + 1], D.name, D.line, CARD)
+
+
+func note(what: String) -> void:
+	log_.append([snappedf(_time, 0.01), what])
+
+
+# ------------------------------------------------------------------- the big doors
+func attract(first := false) -> void:
+	st = St.ATTRACT
+	card = 0.0
+	for group: String in ["ball", "rise", "cue", "gift"]: forget(group)
+	_end_cue()
+	for b in sim.balls.duplicate(): sim.remove_ball(b)
+	_calm()
+	wizard = false
+	tilted = false
+	lap = 1
+	_title_t = 0.0
+	_title_k = 0
+	_demo_t = 0.0
+	_hands_off = 0.0
+	snd.play("attract", 1.5)
+	if first: stage.rig.sit(CameraRig.Seat.LOW)
+	else: stage.rig.go(CameraRig.Seat.LOW, 2.4)
+	stage.rig.push_goal = 0.0
+	if not first: start_level = clampi(level if store.reached >= level else 0, 0, 6)
+	_level_look(start_level)
+	changed.emit()
+
+
+func _calm() -> void:
+	reset_bank(false)
+	sun = [false, false, false]; stay = [false, false, false, false]; you = [false, false, false]
+	knocks = 0; eyes_open = 0.0; kick = [false, false]; combo = 0; combo_t = 0.0; mult = 1
+	save_t = 0.0; save_armed = false; skill_on = false; banks = [false, false]
+	for i in 2:
+		open_eye(i, false)
+		stage.face.held_goal[i] = 0.0
+	stage.dark = 0.0
+	stage.point_at([])
+	sim.wind = Vector2.ZERO
+	sim.gravity = 14.8
+	lamps.gi_target = 1.0
+	lamps.cue_strength = 0.0
+	lamps.beams.clear()
+	_gone.clear()
+
+
+func _level_look(l: int, turn := true) -> void:
+	level = l
+	var D: Dictionary = Levels.DATA[l]
+	snd.tune(D.root, D.scale)
+	out.tint_goal = D.disp
+	if turn and stage.props != null: stage.turn_to(l)
+	else: stage.show_level(l)
+	changed.emit()
+
+
+func start(l := -1) -> void:
+	if l >= 0: start_level = l
+	for group: String in ["ball", "rise", "cue", "gift"]: forget(group)
+	_end_cue()
+	for b in sim.balls.duplicate(): sim.remove_ball(b)
+	_calm()
+	score = 0; ball_no = 1; extras = 0; lap = 1; mult = 1; field = 0.0
+	gave_extra = false; wizard = false; tilted = false
+	lamps.progress = 0.0
+	lamps.clear_shows()
+	log_.clear()
+	_time = 0.0
+	st = St.BONUS
+	_level_look(start_level)
+	snd.play("", 0.4)
+	snd.ring("coin")
+	ring_on("start", 1.42, 0.9)
+	out.clear()
+	_show_wake()
+	lamps.gi_target = 0.15
+	stage.rig.go(CameraRig.Seat.PLAY, 1.7)
+	speak("start", 2.4, 4, Display.Fx.TYPE, true, 0.45)
+	after(1.5, func() -> void:
+		snd.play(Sound.HOURS[level], 0.6)
+		snd.expect(Sound.HOURS[mini(level + 1, 6)])
+		lamps.gi_target = 1.0, "rise")
+	after(0.5, _say_hour, "rise")
+	after(2.3, func() -> void: _begin_cue(true), "rise")
+	after(1.1, func() -> void: serve(), "rise")
+	note("start %d" % level)
+	changed.emit()
+
+
+## the lamps run outward from the middle once: someone is here
+func _show_wake() -> void:
+	var a := Lamps._lin(lamps.pal_a)
+	var c := Lamps._lin(lamps.pal_c)
+	lamps.play_show(func(_p: Vector2, r: float, an: float, t: float) -> Color:
+		var d := absf(r - t * 7.0)
+		var k := maxf(1.0 - d * 0.9, 0.0) + 0.35 * maxf(1.0 - absf(r - (t - 0.5) * 7.0) * 0.8, 0.0)
+		return a.lerp(c, 0.5 + 0.5 * sin(an * 5.0 + t * 9.0)) * k * 1.6, 2.0, 0.9)
+
+
+func serve() -> void:
+	forget("ball")
+	tilted = false
+	heat = 0.0
+	power = 0.0
+	idle = 0.0
+	save_armed = true
+	save_t = 0.0
+	banks = [false, false]
+	skill_lane = rng.randi() % 3
+	skill_on = true
+	sim.set_tag("up_post", true)
+	var b := sim.add_ball(Vector2(Layout.PLUNGER_X, Layout.PLUNGER_Y + 0.05))
+	b.hue = 0.0
+	st = St.PLUNGE
+	snd.hit("kickout", 0.5, 0.8, 5.0)
+	if cue != null: cue.new_ball()
+	note("ball %d" % ball_no)
+	changed.emit()
+
+
+## a ball that launches itself: saves and multiball
+func auto_ball(words := "") -> void:
+	if st != St.PLAY and st != St.PLUNGE: return
+	sim.set_tag("up_post", true)
+	var b := sim.add_ball(Vector2(Layout.PLUNGER_X, Layout.PLUNGER_Y + 0.05))
+	b.hue = fposmod(b.id * 0.381966, 1.0)
+	b.v = Vector2(0, rng.randf_range(25.2, 27.4))
+	snd.hit("launch", 0.8, 1.0, 5.5)
+	stage.view.plunger_pull = 0.0
+	if words != "": out.say(words, "", 1.4, 1)
+	st = St.PLAY
+
+
+func launch() -> void:
+	for b in sim.balls:
+		if b.p.x > 5.4 and b.p.y < 3.4 and b.mode == Sim.Mode.FREE:
+			b.v = Vector2(0, lerpf(24.9, 27.8, clampf(power, 0.0, 1.0)))
+			snd.hit("launch", lerpf(0.55, 1.0, power), lerpf(0.92, 1.1, power), 5.5)
+			stage.rig.shake = maxf(stage.rig.shake, 0.22 * power)
+			lamps.ripple(Vector2(5.8, 2.4), lamps.pal_a, 0.9, 22.0, 1.2, 1.0)
+	power = 0.0
+
+
+# --------------------------------------------------------------------------- cues
+func _begin_cue(first := false) -> void:
+	_end_cue()
+	_hour_t = 0.0
+	_quiet = 0.0
+	_patience = 24.0
+	cue = Cues.make(level, self)
+	sim.gravity = 14.8 * (0.62 if level == 4 else 1.0) * (1.0 + 0.05 * (lap - 1))
+	cue.begin()
+	if lap > 1:
+		cue.per = int(cue.per * 0.85)
+	speak("cue%d" % level, 3.2, 3)
+	snd.ring("cue", 0.0, 0.45)
+	if level == 4 and not first: after(9.0, func() -> void: if playing(): snd.say("dream"), "cue")
+	note("cue %d" % level)
+	changed.emit()
+
+
+func _end_cue() -> void:
+	forget("cue")
+	if cue != null:
+		cue.end()
+	cue = null
+	stage.point_at([])
+	lamps.cue_strength = 0.0
+
+
+func cue_step(c: Cues.Cue, at: Vector2, words := "") -> void:
+	_quiet = 0.0
+	var pts := 50000 * (level + 1) * lap
+	_points(pts)
+	if not c.finished: light(c.per, at)
+	snd.ring("cue", snd.degree(c.done - 1), 0.9, at.x)
+	lamps.ripple(at, lamps.pal_c, 1.5, 14.0, 0.8, 1.4)
+	lamps.flash_all(lamps.pal_a, 0.7)
+	stage.face.flinch = maxf(stage.face.flinch, 0.4)
+	stage.rig.shake = maxf(stage.rig.shake, 0.18)
+	if c.done < c.steps:
+		if words != "": out.say(words, Display.commas(pts), 1.3, 2)
+		else: out.say(c.status(), Display.commas(pts), 1.3, 2, Display.Fx.SWEEP)
+	note("step %d/%d" % [c.done, c.steps])
+	changed.emit()
+
+
+## the thing has been done: whatever is still dark in the flower lights up
+func cue_done(_c: Cues.Cue) -> void:
+	var pts := 500000 * (level + 1) * lap
+	_points(pts)
+	note("cue done")
+	field = FIELD
+	_full = true
+
+
+# ------------------------------------------------------------------------- lamps
+func light(n: float, _at := Vector2.ZERO) -> void:
+	if st == St.ATTRACT or st == St.RISE: return
+	var was := int(field)
+	field = minf(field + n, FIELD)
+	lamps.progress = field
+	stage.world.rise = field / FIELD
+	stage.around.rise = field / FIELD
+	for f: int in [13, 34, 55, 89, 144]:
+		if was < f and field >= f:
+			snd.ring("petal", snd.degree([13, 34, 55, 89, 144].find(f) * 2), 0.8)
+			lamps.ripple(Layout.FIELD_C, lamps.pal_b, 1.0, 5.0, 0.5, 1.0)
+	_mix()
+	if wizard:
+		if field >= FIELD:
+			field = 0.0
+			lamps.progress = 0.0
+			_points(2000000 * lap)
+			speak("super", 2.4, 4, Display.Fx.SPLIT)
+			snd.ring("super")
+			_show_burst(2.2)
+		return
+	if field >= FIELD: _full = true
+
+
+## everything that is not the cue. The longer an hour lasts the more each touch
+## is worth: it is trying to help you, and would rather you did not notice
+func _glow(n: float, at: Vector2) -> void:
+	light(n * (0.65 + clampf((_hour_t - 35.0) / 45.0, 0.0, 2.35)), at)
+
+
+## the storm takes one back
+func lose_lamp() -> void:
+	if field > 1.0 and playing():
+		field -= 1.0
+		lamps.progress = field
+		snd.ring("petal", snd.degree(-int(field) % 5), 0.35)
+		_mix()
+
+
+func _mix() -> void:
+	var body := 1.0 if field >= 34.0 or wizard or level == 6 else 0.0
+	var voice := 1.0 if field >= 89.0 or wizard else 0.0
+	snd.stems(1.0, body, voice)
+
+
+func _points(n: int) -> void:
+	if tilted or st == St.ATTRACT: return
+	var before := score
+	score += n
+	if score > store.best() and before <= store.best() and store.best() > 0 and before > 0:
+		snd.ring("skill", 0.0, 0.8)
+		out.say("BRIGHTEST", "EVER", 1.8, 2, Display.Fx.SPLIT)
+	changed.emit()
+
+
+# ---------------------------------------------------------------- becoming the next
+func rise(did_it: bool) -> void:
+	if st != St.PLAY: return
+	st = St.RISE
+	_rise_t = 0.0
+	hurry = 1.0
+	forget("ball"); forget("rise")
+	field = FIELD
+	lamps.progress = FIELD
+	_end_cue()
+	eyes_open = 0.0
+	save_t = 0.0
+	stage.dark = 0.0
+	sim.wind = Vector2.ZERO
+	_balls_up = []
+	for b in sim.balls.duplicate():
+		if _gone.has(b.id): sim.remove_ball(b)
+		else: _balls_up.append(b)
+	_gone.clear()
+	if _balls_up.is_empty(): _balls_up.append(sim.add_ball(Layout.FIELD_C))
+	for i in 2: stage.face.held_goal[i] = 0.0
+	var last := level == 6
+	var next := (level + 1) % 7
+	var pts := 250000 * (level + 1) * lap
+	_points(pts)
+	store.reach(next if not last else 6)
+	note("level %d up%s" % [level + 1, "" if did_it else " (lamps)"])
+	snd.still()                     # the table holds its breath
+	snd.hit("knocker", 0.9)
+	snd.tune(Levels.DATA[6 if last else next].root, Levels.DATA[6 if last else next].scale)
+	ring_on("levelup", 1.9)         # the hit and the new world arrive together
+	snd.play("", 1.4)
+	speak("done%d" % level, 1.8, 5, Display.Fx.TYPE, true, clampf(snd.talking + 0.05, 0.35, 0.6))
+	_show_spiral(1.95)
+	stage.rig.push_goal = 1.0
+	after(0.95, _go_and_look, "rise")
+	if last:
+		after(1.9, _daybreak, "rise")
+		return
+	after(3.8, _sit_down, "rise")
+	after(1.9, func() -> void:
+		_level_look(next)
+		stage.world.flash = 1.0
+		stage.rig.shake = 0.8
+		lamps.flash_all(lamps.pal_c, 1.6)
+		for i in 2: open_eye(i, false)
+		reset_bank(false)
+		sun = [false, false, false]; you = [false, false, false]; knocks = 0
+		out.say("LEVEL %d" % (next + 1) if lap == 1 else "NIGHT %d  LVL %d" % [lap, next + 1], " ".join(Levels.DATA[next].name.split("")), 2.4, 5, Display.Fx.SPLIT)
+		_say_hour()
+		field = 0.0
+		lamps.progress = 0.0
+		stage.world.rise = 0.0
+		stage.around.rise = 0.0
+		_mix()
+		snd.play(Sound.HOURS[next], 0.25)
+		snd.expect(Sound.HOURS[mini(next + 1, 6)])
+		if next == 3: snd.expect("together"), "rise")
+	after(3.9, func() -> void: stage.rig.push_goal = 0.0, "rise")
+	# MEMORY keeps what it is given, and gives something back: one more ball, once a game
+	var gift := next == 3 and not gave_extra
+	if gift: after(2.9, _extra_ball, "rise")
+	after(5.3 if gift else 4.25, func() -> void: _begin_cue(), "rise")
+	after(5.7 if gift else 5.0, _let_go, "rise")
+
+
+## nobody is holding the ball: put your chin on the glass and watch it arrive
+func _go_and_look() -> void:
+	if hurry > 1.0: return
+	stage.rig.push_goal = 0.0
+	stage.rig.go(CameraRig.Seat.LOW, 1.2)
+
+
+func _sit_down() -> void:
+	stage.rig.push_goal = 0.0
+	stage.rig.go(CameraRig.Seat.PLAY, 1.15 if hurry == 1.0 else 0.5)
+
+
+## the balls come back down through the new top lanes, so the first thing they
+## touch is whatever the machine is wearing now
+func _let_go() -> void:
+	_sit_down()
+	hurry = 1.0
+	st = St.PLAY
+	save_for(SAVE)
+	idle = 0.0
+	var k := 0
+	for b: Sim.Ball in _balls_up:
+		if not b in sim.balls: continue
+		var x: float = [0.0, -1.0, 1.0, 0.5][k % 4] + rng.randf_range(-0.2, 0.2)
+		sim.hold_ball(b, Vector3(x, 20.75, 0.5), 98)
+		after(0.55 + k * 0.45, func() -> void:
+			if b in sim.balls and b.held_by == 98:
+				b.p = Vector2(x, 20.75)
+				sim.release(b, Vector2(rng.randf_range(-1.5, 1.5), -1.0))
+				snd.hit("kickout", 0.6, 1.2, x))
+		k += 1
+	_balls_up = []
+	changed.emit()
+
+
+func _daybreak() -> void:
+	wizard = true
+	stage.world.flash = 1.0
+	stage.rig.shake = 0.7
+	field = 0.0
+	lamps.progress = 0.0
+	snd.play("dawn", 0.2)
+	snd.stems(1.0, 1.0, 1.0)
+	for i in 2:
+		stage.face.open_goal[i] = 1.0
+		sim.set_tag("lid%d" % i, true)
+		sim.sinks_on[i] = false
+	out.say("LEVEL 7 COMPLETE", "D A Y B R E A K", 2.6, 5, Display.Fx.SPLIT)
+	_show_burst(2.6)
+	stage.face.bloom_goal = 1.6
+	say_large("HOUR 7", "DAYBREAK", "It is morning. Every shot is a jackpot.", 3.4)
+	note("daybreak")
+	after(1.6, func() -> void: speak("daybreak", 2.2, 5), "rise")
+	after(2.1, _sit_down, "rise")
+	after(3.2, func() -> void:
+		while _balls_up.size() < 3:
+			var b := sim.add_ball(Layout.FIELD_C)
+			b.hue = _balls_up.size() * 0.33
+			_balls_up.append(b)
+		_let_go()
+		save_for(30.0), "rise")
+
+
+## the ball that is left is the last thing it sees
+func _nightfall() -> void:
+	if st != St.PLAY: return
+	st = St.RISE
+	_rise_t = -100.0
+	hurry = 1.0
+	forget("ball"); forget("rise")
+	wizard = false
+	save_t = 0.0
+	_balls_up = sim.balls.filter(func(b: Sim.Ball) -> bool: return not _gone.has(b.id))
+	for b in sim.balls.duplicate():
+		if not b in _balls_up: sim.remove_ball(b)
+	_gone.clear()
+	if _balls_up.is_empty(): _balls_up.append(sim.add_ball(Layout.FIELD_C))
+	while _balls_up.size() > 1: sim.remove_ball(_balls_up.pop_back())
+	snd.play("over", 1.0)
+	lamps.gi_target = 0.35
+	stage.rig.go(CameraRig.Seat.FACE, 3.0)
+	for i in 2: stage.face.open_goal[i] = 1.0
+	speak("end1", 3.6, 6)
+	say_large("", "", "I will not remember tonight.", 3.7)
+	after(3.9, func() -> void:
+		speak("end2", 2.4, 6)
+		say_large("", "", "You will.", 2.4), "rise")
+	after(6.4, func() -> void:
+		speak("end3", 3.0, 6)
+		say_large("", "", "That is enough.", 3.2), "rise")
+	after(8.2, func() -> void:
+		for i in 2: open_eye(i, false), "rise")
+	after(9.8, func() -> void:
+		lap += 1
+		field = 0.0
+		lamps.progress = 0.0
+		_level_look(0)
+		stage.world.rise = 0.0
+		stage.around.rise = 0.0
+		lamps.gi_target = 1.0
+		_points(5000000 * (lap - 1))
+		out.say("NIGHT %d" % lap, "S E E D", 2.6, 5, Display.Fx.SPLIT)
+		_say_hour()
+		snd.ring("total")
+		snd.play("seed", 0.8), "rise")
+	after(9.4, func() -> void: stage.rig.go(CameraRig.Seat.PLAY, 3.0), "rise")
+	after(12.4, _begin_cue, "rise")
+	after(13.4, _let_go, "rise")
+	note("night %d" % (lap + 1))
+
+
+func _show_spiral(d: float) -> void:
+	var a := Lamps._lin(lamps.pal_a)
+	var c := Lamps._lin(lamps.pal_c)
+	lamps.play_show(func(_p: Vector2, r: float, an: float, t: float) -> Color:
+		var u := t / d
+		var arm := 0.5 + 0.5 * cos(an * 5.0 - r * 2.3 + t * (5.0 + 16.0 * u))
+		return a.lerp(c, arm) * pow(arm, 6.0 - 4.0 * u) * (0.5 + 2.2 * u), d, 0.5)
+
+
+func _show_burst(d: float) -> void:
+	var a := Lamps._lin(lamps.pal_a)
+	var b := Lamps._lin(lamps.pal_b)
+	var c := Lamps._lin(lamps.pal_c)
+	lamps.play_show(func(_p: Vector2, r: float, an: float, t: float) -> Color:
+		var w := fposmod(r * 0.35 - t * 2.6, 1.0)
+		var k := pow(1.0 - w, 4.0) * maxf(1.0 - t / d, 0.0)
+		return (a.lerp(b, 0.5 + 0.5 * sin(an * 3.0 + t * 6.0)) + c * 0.25) * k * 2.6, d, 0.6)
+
+
+# ------------------------------------------------------------- doors, eyes, targets
+func open_eye(i: int, on: bool) -> void:
+	if on and stage.face.open_goal[i] < 0.5 and st != St.ATTRACT: snd.hit("lid", 0.7, 1.0, Layout.EYES[i].x)
+	stage.face.open_goal[i] = 1.0 if on else 0.0
+	sim.set_tag("lid%d" % i, not on)
+	sim.sinks_on[i] = on
+
+
+func spit(b: Sim.Ball, i: int) -> void:
+	if not b in sim.balls: return
+	b.p = Layout.EYES[i] + Vector2(0, -0.35)
+	b.z = 0.0
+	b.vz = 0.0
+	sim.release(b, Vector2((-3.4 if i == 0 else 3.4) + rng.randf_range(-0.8, 0.8), -11.0))
+	snd.hit("kickout", 1.0, 1.0, Layout.EYES[i].x)
+	lamps.ripple(Layout.EYES[i], lamps.pal_a, 1.6, 12.0, 0.7, 1.0)
+
+
+func drop(i: int) -> void:
+	if down[i]: return
+	down[i] = true
+	stage.view.target_goal[i] = 0.0
+	sim.set_tag("hello%d" % i, false)
+	snd.hit("drop", 0.8, 1.0, -5.0)
+
+
+func reset_bank(loud := true) -> void:
+	var any := false
+	for i in 5:
+		any = any or down[i]
+		down[i] = false
+		stage.view.target_goal[i] = 1.0
+		sim.set_tag("hello%d" % i, true)
+	if any and loud: snd.hit("reset", 0.9, 1.0, -5.0)
+
+
+func save_for(t: float) -> void:
+	save_t = maxf(save_t, t)
+
+
+func in_play() -> int:
+	var n := 0
+	for b in sim.balls:
+		if not _gone.has(b.id) and not (b.mode == Sim.Mode.HELD and b.held_by in [S.EYE_L, S.EYE_R]): n += 1
+	return n
+
+
+func _extra_ball() -> void:
+	if gave_extra or st in [St.ATTRACT, St.OVER, St.NAME]: return
+	gave_extra = true
+	extras += 1
+	speak("extra", 2.4, 5, Display.Fx.TYPE, false, 0.3)
+	snd.ring("extra", 0.0, 0.7)
+	_show_burst(1.6)
+	note("extra ball")
+	changed.emit()
+
+
+## `last`: the hour is about to answer this one itself
+func jackpot(at: Vector2, last := false) -> void:
+	var pts := 250000 * (level + 1) * lap
+	_points(pts)
+	snd.ring("jackpot", 0.0, 1.0, at.x)
+	if not last: snd.say("jackpot")
+	out.say("JACKPOT", Display.commas(pts), 2.0, 3, Display.Fx.FLASH)
+	_show_burst(1.4)
+	lamps.flash_all(lamps.pal_c, 1.8)
+	stage.rig.shake = maxf(stage.rig.shake, 0.45)
+
+
+# ------------------------------------------------------------ what the ball touched
+func _events() -> void:
+	var list := sim.events.duplicate()
+	sim.events.clear()
+	for e: Array in list:
+		var s: int = e[0]
+		var b: Sim.Ball = e[1]
+		var f: float = e[2]
+		var at: Vector2 = e[3]
+		if s < 0:
+			_touch(-s, f, at)
+		elif not _gone.has(b.id):
+			_switch(s, b, f, at)
+
+
+func _touch(m: int, f: float, at: Vector2) -> void:
+	if st == St.ATTRACT: return
+	var g := clampf(f / 22.0, 0.0, 1.0)
+	match m:
+		1: snd.hit("metal%d" % (rng.randi() % 2), 0.05 + 0.55 * g * g, rng.randf_range(0.9, 1.12), at.x)
+		2: snd.hit("rubber", 0.10 + 0.6 * g, rng.randf_range(0.65, 0.8), at.x)
+		3, 5: snd.hit("rubber", 0.08 + 0.8 * g, rng.randf_range(0.92, 1.1), at.x)
+		8: snd.hit("pull", 0.5 * g, 0.8, at.x)
+		100: snd.hit("rubber", 0.4, 0.7, at.x); snd.hit("metal1", 0.12, 0.8, at.x)
+		101: snd.hit("metal0", 0.3 + 0.6 * g, 1.2, at.x)
+		102: snd.hit("pull", 0.8, 0.7, at.x)
+
+
+func _tone_run() -> float:
+	_run = _run + 1 if _run_t > 0.0 else 0
+	_run_t = 0.9
+	return snd.degree(_run % 8)
+
+
+func _switch(s: int, b: Sim.Ball, f: float, at: Vector2) -> void:
+	var live := st == St.PLAY or st == St.PLUNGE
+	var ghost := st == St.ATTRACT
+	if st == St.RISE and s != S.DRAIN: return
+	if st == St.PLUNGE and s != S.DRAIN and at.x < 5.2:
+		st = St.PLAY
+		idle = 0.0
+		if save_armed:
+			save_armed = false
+			save_for(SAVE)
+		changed.emit()
+	if live: idle = 0.0
+
+	if s >= S.BUMPER_0 and s <= S.BUMPER_2:
+		var i := s - S.BUMPER_0
+		lamps.bump_flash[i] = 1.7
+		stage.props.hit(i)
+		stage.props.swing(i, b.v.normalized())
+		lamps.ripple(Layout.BUMPERS[i], lamps.pal_a, 0.7, 13.0, 0.5, 0.8)
+		stage.rig.shake = maxf(stage.rig.shake, 0.13)
+		if ghost: return
+		snd.ring("bump%d" % i, _tone_run() - [0, 7, 12][i], 0.85, at.x)
+		_points(1000 * (level + 1) * lap)
+		_glow(0.9, at)
+	elif s == S.SLING_L or s == S.SLING_R:
+		var i := s - S.SLING_L
+		stage.view.sling_kick[i] = 1.0
+		stage.props.sling(i)
+		lamps.flash_at(4 + i, lamps.pal_b, 0.5)
+		if ghost: return
+		snd.ring("sling", 0.0 if i == 0 else snd.degree(2), 0.75, at.x)
+		_points(500 * lap)
+	elif s >= S.T_H and s <= S.T_U:
+		_target(s - S.T_H, at, ghost)
+	elif s >= S.LANE_S and s <= S.LANE_N:
+		_lane(s - S.LANE_S, at, ghost)
+	elif s >= S.OUT_L and s <= S.OUT_R:
+		_floor_lane(s - S.OUT_L, b, at, ghost)
+	elif s == S.SPIN_L or s == S.SPIN_R:
+		var i := s - S.SPIN_L
+		stage.view.spin_v[i] = clampf(f * 1.7, 6.0, 52.0) * (1.0 if b.v.y > 0.0 else -1.0)
+	elif s == S.ORBIT_L or s == S.ORBIT_R:
+		if ghost: return
+		snd.ring("orbit", 0.0, 0.7, at.x)
+		_points(15000 * lap)
+		_glow(4, at)
+		_shot("orbit_l" if s == S.ORBIT_L else "orbit_r", at)
+	elif s == S.RAMP_L or s == S.RAMP_R:
+		stage.view.ramp_lit[s - S.RAMP_L] = 0.6
+		if not ghost: snd.ring("ramp", 0.0, 0.55, at.x)
+	elif s == S.RAMP_L_DONE or s == S.RAMP_R_DONE:
+		var i := s - S.RAMP_L_DONE
+		stage.view.ramp_lit[i] = 1.6
+		if ghost: return
+		snd.ring("ramp_done", 0.0, 0.7, at.x)
+		_points(25000 * lap * (1 + combo))
+		_glow(6, at)
+		_shot("ramp_l" if i == 0 else "ramp_r", at)
+	elif s == S.LID_L or s == S.LID_R or s == S.MOUTH:
+		stage.face.flinch = 1.0
+		if ghost: return
+		_knock(at, s == S.MOUTH)
+	elif s == S.EYE_L or s == S.EYE_R:
+		if ghost:
+			after(0.6, func() -> void: spit(b, s - S.EYE_L))
+			return
+		if cue == null or not cue.owns_face: _look(s - S.EYE_L, b)
+	elif s == S.DRAIN:
+		_drain(b)
+		return
+	if live and st == St.PLAY and cue != null and not cue.finished and not tilted:
+		cue.sw(s, b, f, at)
+
+
+func _target(i: int, at: Vector2, ghost: bool) -> void:
+	lamps.pop(L.H + i, 3.0)
+	if ghost: return
+	snd.hit("target", 0.6, 1.0, at.x)
+	snd.ring("letter%d" % (i if i < 5 else i - 5), 0.0, 0.7, at.x)
+	_points(5000 * lap)
+	_glow(2.5, at)
+	if level == 1 and cue != null: return           # the word is the cue here
+	if i < 5:
+		drop(i)
+		if not false in down:
+			banks[0] = true
+			_points(50000 * lap)
+			_glow(8, at)
+			snd.ring("bank", 0.0, 0.8, at.x)
+			out.say("HELLO", Display.commas(50000 * lap), 1.6, 1, Display.Fx.SPLIT)
+			after(0.9, reset_bank)
+			_both_banks()
+	else:
+		you[i - 5] = true
+		if not false in you:
+			banks[1] = true
+			_points(30000 * lap)
+			_glow(6, at)
+			snd.ring("bank", 0.0, 0.7, at.x)
+			out.say("YOU", Display.commas(30000 * lap), 1.6, 1, Display.Fx.SPLIT)
+			after(0.9, func() -> void: you = [false, false, false])
+			_both_banks()
+
+
+func _both_banks() -> void:
+	if banks[0] and banks[1] and not gave_extra:
+		after(1.0, _extra_ball, "gift")
+
+
+func _lane(i: int, at: Vector2, ghost: bool) -> void:
+	lamps.pop(L.SUN_S + i, 3.0)
+	if ghost: return
+	if skill_on:
+		skill_on = false
+		after(0.9, func() -> void: sim.set_tag("up_post", level == 0))
+		if i == skill_lane:
+			var pts := 100000 * lap * (level + 1)
+			_points(pts)
+			_glow(8, at)
+			snd.ring("skill")
+			out.say("SKILL SHOT", Display.commas(pts), 1.8, 2, Display.Fx.FLASH)
+			snd.say("skill")
+			note("skill")
+	if sun[i]:
+		snd.ring("lane", 0.0, 0.4, at.x)
+		_points(1000 * lap)
+		return
+	sun[i] = true
+	snd.ring("lane", snd.degree(i), 0.7, at.x)
+	_points(5000 * lap)
+	_glow(1.5, at)
+	if not false in sun:
+		mult = mini(mult + 1, 5)
+		_points(25000 * lap)
+		_glow(8, at)
+		snd.ring("lanes")
+		out.say("SUN", "BONUS  %dX" % mult, 1.7, 1, Display.Fx.SPLIT)
+		after(0.7, func() -> void: sun = [false, false, false])
+		changed.emit()
+
+
+func _floor_lane(i: int, b: Sim.Ball, at: Vector2, ghost: bool) -> void:
+	lamps.pop([L.S, L.T, L.A, L.Y2][i], 3.0)
+	if ghost: return
+	if not stay[i]:
+		stay[i] = true
+		snd.ring("lane", snd.degree(i), 0.5, at.x)
+		_points(3000 * lap)
+		_glow(1.5, at)
+		if not false in stay:
+			kick = [true, true]
+			_glow(8, at)
+			_points(25000 * lap)
+			snd.ring("lanes", 0.0, 0.8)
+			speak("stay", 1.6, 2, Display.Fx.SPLIT, false)
+			out.say("STAY", "I WILL CATCH YOU", 1.9, 2, Display.Fx.SPLIT)
+			after(0.7, func() -> void: stay = [false, false, false, false])
+	else:
+		_points(1000 * lap)
+	if i == 0 or i == 3:
+		var side := 0 if i == 0 else 1
+		if kick[side]:
+			kick[side] = false
+			b.v = Vector2(0.0, 24.0)
+			b.p.x = -4.92 if side == 0 else 4.92
+			snd.hit("kickout", 1.0, 1.0, at.x)
+			snd.ring("save", 0.0, 0.6, at.x)
+			lamps.flash_at(4 + side, lamps.pal_c, 2.0)
+			stage.rig.shake = maxf(stage.rig.shake, 0.4)
+			out.say("CAUGHT YOU", "", 1.3, 2, Display.Fx.FLASH)
+			note("kickback")
+		else:
+			note("out")
+			if save_t <= 0.0 and in_play() <= 1: snd.hit("heart", 0.8)
+
+
+func _shot(k: String, at: Vector2) -> void:
+	if combo_t > 0.0 and k != last_shot:
+		combo += 1
+		if combo >= 2:
+			var pts := 25000 * combo * lap
+			_points(pts)
+			_glow(mini(combo * 2, 8), at)
+			snd.ring("combo", snd.degree(combo), 0.8, at.x)
+			out.say("COMBO  X%d" % combo, Display.commas(pts), 1.3, 1, Display.Fx.SWEEP)
+			if combo == 3: snd.say("combo")
+	else:
+		combo = 1
+	last_shot = k
+	combo_t = 6.5
+	if wizard: jackpot(at); light(21, at)
+
+
+func _knock(at: Vector2, nose: bool) -> void:
+	snd.hit("knock", 0.9, 1.25 if nose else 1.0, at.x)
+	_points(10000 * lap)
+	_glow(2, at)
+	if wizard:
+		return
+	if (cue != null and cue.owns_face) or eyes_open > 0.0: return
+	knocks += 1
+	lamps.pop(L.KNOCK_1 + mini(knocks, 3) - 1, 4.0)
+	if knocks >= 3:
+		knocks = 0
+		eyes_open = 24.0
+		for i in 2: open_eye(i, true)
+		speak("knock", 2.0, 2)
+		note("eyes open")
+	else:
+		out.say("KNOCK", "KNOCK" if knocks == 2 else "", 1.2, 1)
+
+
+## somebody looked it in the eye
+func _look(i: int, b: Sim.Ball) -> void:
+	eyes_open = 0.0
+	stage.face.held_goal[i] = 1.0
+	sim.sinks_on = [false, false]
+	snd.ring("lock", 0.0, 0.8, Layout.EYES[i].x)
+	speak("eyes", 1.8, 3)
+	lamps.ripple(Layout.EYES[i], lamps.pal_c, 1.8, 7.0, 1.0, 2.0)
+	var pick := rng.randi() % 5
+	after(1.7, func() -> void:
+		var pts := 100000 * (level + 1) * lap
+		_points(pts)
+		match pick:
+			0:
+				light(34)
+				out.say("A THOUGHT", "+34 LAMPS", 1.9, 3, Display.Fx.NOISE)
+			1:
+				mult = mini(mult + 1, 5)
+				light(13)
+				out.say("A THOUGHT", "BONUS  %dX" % mult, 1.9, 3, Display.Fx.NOISE)
+			2:
+				kick = [true, true]
+				light(13)
+				out.say("A THOUGHT", "I WILL CATCH YOU", 1.9, 3, Display.Fx.NOISE)
+			3:
+				save_for(20.0)
+				light(21)
+				out.say("A THOUGHT", "NOT YET, NOT YET", 1.9, 3, Display.Fx.NOISE)
+			_:
+				_points(pts * 2)
+				light(21)
+				out.say("A THOUGHT", Display.commas(pts * 3), 1.9, 3, Display.Fx.NOISE)
+		snd.ring("skill", 0.0, 0.7))
+	after(2.9, func() -> void:
+		stage.face.held_goal[i] = 0.0
+		spit(b, i)
+		for q in 2: after(0.45, func() -> void: if cue == null or not cue.owns_face: open_eye(q, false)))
+
+
+# ----------------------------------------------------------------- losing the ball
+func _drain(b: Sim.Ball) -> void:
+	if _gone.has(b.id): return
+	_gone[b.id] = 0.45
+	note("drain")
+	if st == St.ATTRACT: return
+	if st == St.RISE: return
+	if save_t > 0.0 and not tilted:
+		snd.ring("save", 0.0, 0.8)
+		if in_play() == 0 or not wizard: speak("save", 1.5, 2, Display.Fx.FLASH)
+		after(0.5, func() -> void: auto_ball(""))
+		if in_play() == 0 and not wizard: save_t = minf(save_t, 6.0)
+		note("saved")
+		return
+	if in_play() > 0:
+		snd.hit("rubber", 0.5, 0.5)
+		if cue != null: cue.ball_lost()
+		return
+	# balls sleeping in the eyes come back to help
+	if wizard:
+		_nightfall()
+		return
+	for q in sim.balls:
+		if q.mode == Sim.Mode.HELD and not _gone.has(q.id) and not tilted:
+			var i := q.held_by - S.EYE_L
+			var c := cue as Cues.Eyes
+			if c != null:
+				c.kept[i] = null
+				open_eye(i, true)
+			stage.face.held_goal[i] = 0.0
+			after(0.2, func() -> void: spit(q, i))
+			out.say("I STILL HAVE", "ONE", 1.6, 3)
+			save_for(6.0)
+			return
+	_ball_over()
+
+
+func _ball_over() -> void:
+	st = St.BONUS
+	forget("ball")
+	combo = 0
+	eyes_open = 0.0
+	stage.point_at([])
+	note("ball over")
+	if cue == null or not cue.owns_face:
+		for i in 2: open_eye(i, false)
+	if tilted:
+		after(1.8, _next_ball, "rise")
+		return
+	snd.ring("drain")
+	lamps.gi_target = 0.3
+	var said: String = ["drain1", "drain2", "drain3"][(ball_no - 1) % 3] if ball_no < BALLS or extras > 0 else "drain1"
+	speak(said, 1.7, 4)
+	var n := int(field)
+	var each := 1000 * (level + 1) * lap
+	var total := n * each * mult
+	after(1.8, func() -> void:
+		out.say("%d LAMPS" % n, "X %s" % Display.commas(each), 1.1, 5)
+		_show_count(1.4), "rise")
+	for k in 10:
+		after(1.9 + k * 0.075, func() -> void: snd.ring("tick", snd.degree(k), 0.8), "rise")
+	after(2.75, func() -> void:
+		out.say("BONUS  %dX" % mult, Display.commas(total), 1.7, 5, Display.Fx.FLASH)
+		snd.ring("total")
+		score += total
+		changed.emit(), "rise")
+	after(4.3, _next_ball, "rise")
+
+
+func _show_count(d: float) -> void:
+	var a := Lamps._lin(lamps.pal_b)
+	lamps.play_show(func(_p: Vector2, r: float, an: float, t: float) -> Color:
+		var sweep := fposmod(an + PI * 0.5, TAU) / TAU
+		return a * (1.4 if absf(sweep - t / d) < 0.06 and r < 3.1 else 0.0), d, 0.25)
+
+
+func _next_ball() -> void:
+	mult = 1
+	kick = [false, false]
+	knocks = 0
+	stay = [false, false, false, false]
+	lamps.gi_target = 1.0
+	if extras > 0:
+		extras -= 1
+		out.say("SAME BALL", "ONE MORE LIGHT", 1.6, 4)
+	else:
+		ball_no += 1
+	if ball_no > BALLS:
+		_over()
+		return
+	if cue is Cues.Bulbs: lamps.gi_target = 0.62 + 0.75 * cue.done / cue.steps
+	if cue is Cues.Eyes: snd.play(Sound.HOURS[level], 0.8)
+	serve()
+	out.say("BALL %d" % ball_no, "HOLD, THEN LET GO", 2.0, 2)
+
+
+func _over() -> void:
+	st = St.OVER
+	ball_no = BALLS
+	_end_cue()
+	_calm()
+	lamps.gi_target = 0.4
+	stage.rig.go(CameraRig.Seat.FACE, 3.2)
+	snd.play("over", 0.8)
+	snd.ring("fade", 0.0, 0.7)
+	out.say("GAME OVER", Display.commas(score), 3.2, 6, Display.Fx.SPLIT)
+	say_large("GAME OVER", Display.commas(score), "Thank you for the light.", 7.2)
+	after(3.3, func() -> void: speak("over", 3.2, 6), "rise")
+	note("over")
+	game_over.emit(score)
+	var place := store.place(score)
+	after(7.4, func() -> void:
+		if place >= 0 and not auto: _ask_name()
+		else: attract(), "rise")
+	changed.emit()
+
+
+# --------------------------------------------------------------------- your name
+func _ask_name() -> void:
+	st = St.NAME
+	_name = [0, 0, 0]
+	for i in 3: _name[i] = clampi(store.last_name.unicode_at(i) - 65, 0, 26) if store.last_name.length() == 3 else 0
+	_name_k = 0
+	_name_t = 40.0
+	card = 0.0
+	for i in 2: stage.face.open_goal[i] = 1.0      # it looks at you while you write
+	speak("name", 1.6, 6)
+	changed.emit()
+
+
+const ABC := "ABCDEFGHIJKLMNOPQRSTUVWXYZ-"
+
+
+func name_move(d: int) -> void:
+	if _name_k > 2: return
+	_name[_name_k] = posmod(_name[_name_k] + d, ABC.length())
+	snd.ring("move", snd.degree(_name[_name_k] % 5), 0.7)
+	out.clear()
+
+
+func name_type(c: String) -> void:
+	var i := ABC.find(c.to_upper())
+	if i >= 0 and _name_k < 3:
+		_name[_name_k] = i
+		name_next()
+
+
+func name_next() -> void:
+	out.clear()
+	snd.ring("ok", snd.degree(_name_k * 2), 0.8)
+	_name_k += 1
+	if _name_k >= 3:
+		var s := ""
+		for i in 3: s += ABC[_name[i]]
+		store.add(s, score, level)
+		snd.ring("lanes")
+		out.say("I WILL TRY TO", "REMEMBER  %s" % s, 2.6, 6)
+		_show_burst(2.0)
+		after(2.8, func() -> void: attract(), "rise")
+
+
+func name_back() -> void:
+	_name_k = maxi(_name_k - 1, 0)
+	out.clear()
+
+
+# --------------------------------------------------------------------- the hands
+func _hands(dt: float) -> void:
+	var on := st in [St.PLUNGE, St.PLAY, St.BONUS] and not tilted
+	var l := left
+	var r := right
+	if auto or st == St.ATTRACT:
+		if st == St.PLAY or st == St.ATTRACT or st == St.PLUNGE:
+			var w: Array = cue.wants() if cue != null else [S.RAMP_L, S.RAMP_R, S.ORBIT_L, S.ORBIT_R, S.T_H, S.T_E, S.T_L1, S.T_O2, S.LID_L]
+			if wizard: w = [S.RAMP_L, S.RAMP_R, S.ORBIT_L, S.ORBIT_R]
+			pilot.want = w
+			pilot.think(dt)
+			l = pilot.hold[0] > 0.0
+			r = pilot.hold[1] > 0.0
+			on = on or st == St.ATTRACT
+		else:
+			l = false; r = false
+	var now := [l and on, r and on]
+	for i in 2:
+		sim.flippers[i].pressed = now[i]
+		if now[i] and not _was[i]:
+			if st != St.ATTRACT:
+				snd.hit("flip_up", 0.55, rng.randf_range(0.97, 1.03), -2.0 if i == 0 else 2.0)
+				_rotate(i)
+		elif _was[i] and not now[i] and st != St.ATTRACT:
+			snd.hit("flip_dn", 0.4, rng.randf_range(0.97, 1.03), -2.0 if i == 0 else 2.0)
+	_was = now
+	# both hands: get on with it
+	hurry = 3.2 if ((left and right) or pull) and st in [St.RISE, St.BONUS, St.OVER] else 1.0
+	if hurry > 1.0 and st == St.RISE and stage.rig.seat != CameraRig.Seat.PLAY: _sit_down()
+
+
+## lane change: the flippers also move the letters you have
+func _rotate(i: int) -> void:
+	if i == 0:
+		sun.push_back(sun.pop_front())
+		stay.push_back(stay.pop_front())
+	else:
+		sun.push_front(sun.pop_back())
+		stay.push_front(stay.pop_back())
+
+
+func nudge(dir: float) -> void:
+	if st != St.PLAY or tilted: return
+	sim.nudge(Vector2(dir * 2.3, 1.7))
+	stage.rig.shake = maxf(stage.rig.shake, 0.38)
+	stage.rig.bump = Vector2(dir, 0.5)
+	snd.hit("knock", 0.4, 0.6, dir * 4.0)
+	heat += 1.0
+	if heat > 3.1:
+		tilted = true
+		for q in 2: sim.flippers[q].pressed = false
+		snd.play("", 0.3)
+		snd.ring("tilt")
+		speak("tilt", 2.6, 7, Display.Fx.NOISE)
+		out.say("OW", "T I L T", 3.0, 7, Display.Fx.NOISE)
+		lamps.gi_target = 0.0
+		stage.point_at([])
+		note("tilt")
+		for b in sim.balls:
+			if b.mode == Sim.Mode.HELD: sim.release(b, Vector2(0, -4))
+		after(1.4, func() -> void: snd.play(Sound.HOURS[level], 2.0), "tilt")
+	elif heat > 2.05:
+		snd.hit("warn", 0.8)
+		speak("warn", 1.3, 3)
+
+
+func _plunger(dt: float) -> void:
+	var waiting: Sim.Ball = null
+	for b in sim.balls:
+		if b.p.x > 5.4 and b.p.y < 3.6 and b.mode == Sim.Mode.FREE and absf(b.v.y) < 1.5: waiting = b
+	if waiting == null:
+		stage.view.plunger_pull = move_toward(stage.view.plunger_pull, 0.0, dt * 9.0)
+		power = 0.0
+		return
+	if st == St.PLAY and in_play() <= 1 and not wizard:
+		# it rolled back down: you get to try that again
+		st = St.PLUNGE
+		skill_on = true
+		sim.set_tag("up_post", true)
+	var hold := pull
+	if auto or (st == St.PLAY):
+		_demo_t += dt
+		hold = _demo_t < 0.9
+		if _demo_t > 0.95: _demo_t = 0.0
+	if hold:
+		var was := power
+		power = minf(power + dt * 1.15, 1.0)
+		if int(was * 12.0) != int(power * 12.0): snd.hit("pull", 0.6, 0.8 + power * 0.7, 5.5)
+		idle = 0.0
+	elif power > 0.02:
+		if auto: power = rng.randf_range(0.1, 1.0)
+		launch()
+	stage.view.plunger_pull = lerpf(stage.view.plunger_pull, power, 1.0 - exp(-dt * 30.0))
+	# the ball rides back on the tip
+	if power > 0.0 and waiting.p.y < 2.9:
+		waiting.p.y = Layout.PLUNGER_Y - 0.0
+
+
+# ------------------------------------------------------------------------- frame
+func update(real: float) -> void:
+	var dt := real * hurry
+	_time += dt
+	_timers(dt)
+	_hands(real)
+	if st != St.ATTRACT and st != St.NAME and st != St.OVER: _plunger(real)
+	sim.step(real)
+	_events()
+	if _full:
+		_full = false
+		if st == St.PLAY and not wizard and not tilted: rise(cue != null and cue.finished)
+	_run_t = maxf(_run_t - dt, 0.0)
+	card = maxf(card - dt, 0.0)
+	combo_t = maxf(combo_t - dt, 0.0)
+	if combo_t <= 0.0: combo = 0
+	heat = maxf(heat - dt * 0.42, 0.0)
+	for id: int in _gone.keys():
+		_gone[id] -= dt
+		if _gone[id] <= 0.0:
+			_gone.erase(id)
+			for b in sim.balls.duplicate():
+				if b.id == id: sim.remove_ball(b)
+	_spinners()
+	if st == St.PLAY and not tilted:
+		_hour_t += dt
+		if save_t > 0.0 and not (wizard and in_play() == 0): save_t = maxf(save_t - dt, 0.0)
+		if eyes_open > 0.0:
+			eyes_open -= dt
+			if eyes_open <= 0.0:
+				for i in 2: open_eye(i, false)
+		if cue != null and not cue.finished:
+			cue.t += dt
+			cue.tick(dt)
+		if wizard:
+			if in_play() <= 1 and save_t <= 0.0: _nightfall()
+		_remind(dt)
+		_lonely(dt)
+	elif cue != null and not cue.finished and st in [St.PLUNGE, St.BONUS]:
+		cue.t += dt
+		cue.tick(dt)
+	match st:
+		St.ATTRACT: _title(dt)
+		St.RISE: _float(dt)
+		St.PLUNGE:
+			idle += dt
+			if idle > 14.0:
+				idle = -30.0
+				speak("wait", 2.0, 1)
+		St.NAME:
+			_name_t -= dt
+			if _name_k < 3 and _name_t < 0.0: name_next()
+	_lights()
+	_glass()
+	_listen(real)
+
+
+## nobody has done the one thing for a while: ask again, and point harder
+func _remind(dt: float) -> void:
+	if cue == null or cue.finished or wizard: return
+	_quiet += dt
+	if _quiet < _patience or snd.talking > 0.0 or out.busy(1): return
+	_quiet = 0.0
+	_patience = minf(_patience * 1.5, 80.0)
+	speak("cue%d" % level, 2.8, 1, Display.Fx.TYPE, false)
+	snd.ring("cue", 0.0, 0.35)
+	for p: Vector2 in cue.spots(): lamps.ripple(p, lamps.pal_c, 1.5, 9.0, 0.9, 1.2)
+	note("reminder")
+
+
+## if a ball has stopped somewhere silly, shake it loose
+func _lonely(dt: float) -> void:
+	cradle = cradle + dt if (left or right) else 0.0
+	for b in sim.balls:
+		if b.mode != Sim.Mode.FREE or b.p.x > 5.3:
+			_stuck.erase(b.id)
+			continue
+		var s: Array = _stuck.get(b.id, [b.p, 0.0])
+		if b.p.distance_to(s[0]) > 0.5: s = [b.p, 0.0]
+		else: s[1] += dt
+		_stuck[b.id] = s
+		if s[1] > 9.0 and cradle > 8.0 and b.p.y < 5.0:
+			s[1] = -40.0
+			snd.say("wait")
+		elif s[1] > 5.0 and cradle <= 0.0:
+			s[1] = 3.0
+			b.v += Vector2(rng.randf_range(-5.0, 5.0), rng.randf_range(4.0, 9.0))
+			snd.hit("knock", 0.5)
+			note("unstuck %.1f,%.1f" % [b.p.x, b.p.y])
+
+
+func _spinners() -> void:
+	for i in 2:
+		var n := floori(stage.view.spin_a[i] / PI)
+		if n != _spin_n[i]:
+			_spin_n[i] = n
+			if absf(stage.view.spin_v[i]) > 3.0 and st == St.PLAY:
+				snd.ring("spin", snd.degree(absi(n) % 5), 0.6, -4.7 if i == 0 else 4.7)
+				_points(1000 * lap)
+				_glow(0.25, Vector2.ZERO)
+				lamps.pop(L.GEM_ORBIT_L + i, 1.6)
+
+
+## the balls circle over the full flower and wait for the world to finish changing
+func _float(dt: float) -> void:
+	_rise_t += dt
+	var n := _balls_up.size()
+	for k in n:
+		var b: Sim.Ball = _balls_up[k]
+		if not b in sim.balls: continue
+		var a := _rise_t * (1.2 + minf(maxf(_rise_t, 0.0), 1.9) * 1.6) + TAU * k / n
+		if _rise_t < 0.0: a = _rise_t * 0.7 + TAU * k / n
+		var r := 0.55 if n > 1 else 0.28
+		sim.hold_ball(b, Vector3(Layout.FIELD_C.x + cos(a) * r, Layout.FIELD_C.y + sin(a) * r, 1.7 + 0.15 * sin(_rise_t * 3.0)), 99)
+
+
+# ----------------------------------------------------------------- the title screen
+func _title(dt: float) -> void:
+	_title_t += dt
+	_hands_off += dt
+	# keep a ball rolling
+	if sim.balls.is_empty():
+		_demo_t += dt
+		if _demo_t > 1.0:
+			_demo_t = 0.0
+			var b := sim.add_ball(Vector2(rng.randf_range(-1.2, 1.2), 20.7), Vector2(rng.randf_range(-3, 3), -1))
+			b.hue = rng.randf()
+	else:
+		for b in sim.balls:
+			var s: Array = _stuck.get(b.id, [b.p, 0.0])
+			if b.p.distance_to(s[0]) > 0.5: s = [b.p, 0.0]
+			else: s[1] += dt
+			_stuck[b.id] = s
+			if s[1] > 2.5 and b.mode == Sim.Mode.FREE:
+				b.v += Vector2(rng.randf_range(-6, 6), rng.randf_range(5, 11))
+				s[1] = 0.0
+	# the lamps breathe; the flower fills and empties
+	lamps.progress = FIELD * (0.5 - 0.5 * cos(_title_t * 0.42))
+	stage.world.rise = lamps.progress / FIELD
+	stage.around.rise = lamps.progress / FIELD
+	if _title_t > 13.0 and _hands_off > 13.0 and not stage.turning():
+		_title_t = 0.0
+		_level_look((level + 1) % 7)
+	var k := int(_time * 0.30) % 9
+	if k != _title_k:
+		_title_k = k
+		if not out.busy(1):
+			match k:
+				0: out.say("HELIOTROPE", "", 3.2, 0, Display.Fx.SPLIT)
+				1: out.say("INSERT ATTENTION", "THEN PRESS START", 3.2, 0, Display.Fx.TYPE)
+				2: out.say("THE BALL IS", "THE LIGHT", 3.2, 0, Display.Fx.SWEEP)
+				3, 4, 5:
+					var i := k - 3
+					var e: Array = store.table[i]
+					out.say("%d  %s" % [i + 1, e[0]], Display.commas(e[1]), 3.2, 0, Display.Fx.SWEEP)
+				6: out.say("SEVEN HOURS", "UNTIL MORNING", 3.2, 0, Display.Fx.TYPE)
+				7: out.say("AFTER PINBOT", "WITH LOVE, 1986", 3.2, 0, Display.Fx.NOISE)
+				8:
+					if snd.song == "attract" and rng.randf() < 0.75:
+						speak(["attract1", "attract2", "attract3"][rng.randi() % 3], 3.2, 0)
+
+
+## flippers on the title choose which hour to begin in
+func title_pick(d: int) -> void:
+	start_level = posmod(level + d, 7)
+	_hands_off = -20.0
+	_title_t = 0.0
+	_level_look(start_level)
+	snd.ring("move", snd.degree(start_level), 0.9)
+	out.say("LEVEL %d" % (start_level + 1), " ".join(Levels.DATA[start_level].name.split("")), 3.5, 1, Display.Fx.SPLIT)
+
+
+# ------------------------------------------------------------------------- lamps
+func _lights() -> void:
+	var a := lamps.pal_a
+	var c := lamps.pal_c
+	for i in L.COUNT: lamps.set_lamp(i, M.OFF, a)
+	if st == St.ATTRACT:
+		# a slow pattern that never quite repeats
+		for i in L.COUNT:
+			var p := stage.lay.lamp_pos[i]
+			var w := sin(_time * 1.7 - p.y * 0.55 + sin(_time * 0.37) * p.x * 0.6)
+			lamps.set_lamp(i, M.ON if w > 0.35 else M.OFF, a if i % 3 else lamps.pal_b)
+		lamps.bump_level = PackedFloat32Array([0.6, 0.6, 0.6])
+		stage.props.energy = PackedFloat32Array([0.6, 0.6, 0.6])
+		return
+	if level != 0:
+		lamps.bump_level = PackedFloat32Array([0.5, 0.5, 0.5])
+		stage.props.energy = PackedFloat32Array([0.45, 0.45, 0.45])
+	for i in 5: lamps.set_lamp(L.H + i, M.ON if down[i] else M.OFF, lamps.pal_b)
+	for i in 3: lamps.set_lamp(L.Y + i, M.ON if you[i] else M.OFF, lamps.pal_b)
+	for i in 4: lamps.set_lamp([L.S, L.T, L.A, L.Y2][i], (M.PULSE if kick[0 if i == 0 else 1] else M.ON) if stay[i] or (i in [0, 3] and kick[0 if i == 0 else 1]) else M.OFF, lamps.pal_b)
+	for i in 3:
+		lamps.set_lamp(L.SUN_S + i, M.ON if sun[i] else M.OFF, a)
+		lamps.set_lamp(L.KNOCK_1 + i, M.ON if i < knocks else M.OFF, a)
+	if skill_on: lamps.set_lamp(L.SUN_S + skill_lane, M.FAST, c)
+	for i in 7: lamps.set_lamp(L.HOUR_1 + i, M.ON if i < level else (M.PULSE if i == level else M.OFF), a if i < level else c)
+	for i in 4: lamps.set_lamp(L.X2 + i, M.ON if mult >= i + 2 else M.OFF, a)
+	if save_t > 0.0 or save_armed: lamps.set_lamp(L.NOT_YET, M.FAST if save_t < 3.0 and not save_armed else M.BLINK, c)
+	if combo_t > 0.0 and combo >= 1 and not wizard:
+		var other: String = {"ramp_l": "ramp_r", "ramp_r": "ramp_l"}.get(last_shot, "")
+		if other != "": lamps.set_lamp(Cues.SHOTS[other][0], M.PULSE, a)
+	if eyes_open > 0.0:
+		lamps.set_lamp(L.ARROW_FACE, M.FAST, c)
+		for i in 2: lamps.set_lamp(L.EYE_L + i, M.PULSE, c)
+	var spots := []
+	if wizard:
+		for k: String in ["orbit_l", "ramp_l", "ramp_r", "orbit_r"]:
+			lamps.set_lamp(Cues.SHOTS[k][0], M.FAST, c)
+			lamps.set_lamp(Cues.SHOTS[k][1], M.FAST, a)
+			spots.append(Cues.SHOTS[k][3])
+	elif cue != null and not cue.finished and st in [St.PLAY, St.PLUNGE] and not tilted:
+		cue.lights()
+		spots = cue.spots()
+	elif cue != null and cue.finished or st in [St.BONUS, St.OVER, St.NAME, St.RISE]:
+		spots = []
+	stage.point_at(spots)
+	# and the flower itself leans that way
+	if spots.size() > 0 and not wizard:
+		var mean := Vector2.ZERO
+		for p: Vector2 in spots: mean += p
+		lamps.cue_target = mean / spots.size()
+		lamps.cue_strength = 1.0
+	else:
+		lamps.cue_strength = 0.0
+
+
+# ------------------------------------------------------------------------- words
+func _glass() -> void:
+	match st:
+		St.ATTRACT:
+			out.base("HELIOTROPE", "PRESS START" if fposmod(_time, 1.6) < 1.1 else "")
+		St.NAME:
+			var s := ""
+			for i in 3:
+				var ch := ABC[_name[i]]
+				if i > _name_k: ch = "_"
+				elif i == _name_k and fposmod(_time * 3.0, 1.0) > 0.7: ch = " "
+				s += ch + ("  " if i < 2 else "")
+			out.base("YOUR NAME", s)
+		St.OVER:
+			out.base("GAME OVER", Display.commas(score))
+		St.PLUNGE:
+			var b := cue.status() if cue != null and fposmod(_time, 5.0) < 2.5 else "HOLD, THEN LET GO"
+			out.base(Display.commas(score), b)
+		_:
+			if tilted: out.base("T I L T", "")
+			elif wizard: out.base(Display.commas(score), Display.spread("DAYBREAK", "%d/233" % int(field)))
+			else: out.base(Display.commas(score), cue.status() if cue != null else "")
+
+
+# ------------------------------------------------------- things that sound for a while
+func _listen(dt: float) -> void:
+	var fast := 0.0
+	var rail := 0.0
+	for b in sim.balls:
+		if b.mode == Sim.Mode.FREE and b.z < 0.1: fast = maxf(fast, b.v.length())
+		elif b.mode == Sim.Mode.RAIL: rail = maxf(rail, absf(b.sv))
+	var on := st in [St.PLAY, St.PLUNGE]
+	snd.loop("roll", clampf(fast / 26.0, 0.0, 1.0) * 0.55 if on else 0.0, 0.7 + fast / 40.0)
+	snd.loop("rail", clampf(rail / 14.0, 0.0, 1.0) * 0.45 if on else 0.0, 0.7 + rail / 30.0)
+	if snd.talking > 0.0:
+		stage.face.talk = 0.45 + 0.55 * absf(sin(_time * 17.0) * sin(_time * 7.3))
+	stage.rig.push = lerpf(stage.rig.push, stage.rig.push_goal, 1.0 - exp(-dt * 2.6))
+
+
+## what the camera and the face should be looking at
+func focus() -> Vector2:
+	var low := Vector2(0, 100)
+	for b in sim.balls:
+		if not _gone.has(b.id) and b.p.y < low.y and not (b.mode == Sim.Mode.HELD and b.held_by < 90): low = b.p
+	return low if low.y < 50.0 else Vector2(0, 5)

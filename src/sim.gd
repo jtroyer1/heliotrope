@@ -1,0 +1,606 @@
+class_name Sim
+extends RefCounted
+## Pinball physics, written for pinball.
+##
+## The ball lives on a 2D plane and is integrated in steps short enough that it
+## can never cross its own radius in one go. Flippers are tapered, rotating,
+## rubber-covered bodies with a real stroke: where the ball sits on the rubber
+## decides where it goes, so aiming works the way your hands expect it to.
+## Ramps are splines with height; a weak shot rolls back down.
+
+const R := Layout.BALL_R
+const L := Layout.FLIP_LEN
+const FR0 := Layout.FLIP_R0
+const FR1 := Layout.FLIP_R1
+
+enum Mode { FREE, RAIL, HELD }
+
+class Ball:
+	var id := 0
+	var p := Vector2.ZERO
+	var v := Vector2.ZERO
+	var w := 0.0             # spin about the vertical axis
+	var z := 0.0             # height above the playfield
+	var vz := 0.0
+	var mode := Mode.FREE
+	var rail := -1
+	var s := 0.0
+	var sv := 0.0
+	var off := Vector2.ZERO
+	var hold := Vector3.ZERO  # where a held ball is being drawn to (x, y, height)
+	var held_by := 0
+	var stuck := 0.0
+	var hue := 0.0
+
+
+class Flipper:
+	var pivot := Vector2.ZERO
+	var side := 1.0          # +1 left flipper, -1 right flipper
+	var th := 0.0            # angle in the left flipper's frame
+	var om := 0.0
+	var pressed := false
+	var ax := Vector2.RIGHT
+
+	func refresh() -> void:
+		ax = Vector2(cos(th) * side, sin(th))
+
+
+# --- tuning
+var gravity := 14.8
+var wind := Vector2.ZERO
+var up_speed := 23.5        # flipper, rad/s
+var up_accel := 2200.0
+const DOWN_SPEED := 15.0
+const DOWN_ACCEL := 900.0
+const MAX_SPEED := 50.0
+const BUMPER_KICK := 16.0
+const SLING_KICK := 17.0
+const RAIL_G := 66.0
+const REST: Array[float] =    [0.52, 0.42, 0.78, 0.34, 0.70, 0.55, 0.52, 0.30]   # by material
+const REST_K: Array[float] =  [0.045, 0.05, 0.040, 0.03, 0.05, 0.02, 0.03, 0.05]
+const FRIC: Array[float] =    [0.03, 0.06, 0.28, 0.12, 0.20, 0.10, 0.15, 0.02]
+
+var layout: Layout
+var balls: Array[Ball] = []
+var flippers: Array[Flipper] = []
+var events: Array = []       # [switch, ball, impact, position]; negative switch = -(material + 1)
+var sinks_on: Array[bool] = [false, false]
+var time := 0.0
+var next_id := 1
+var up_post_on := false
+
+# static geometry, flattened for speed
+var _n := 0
+var _shape := PackedInt32Array()
+var _mat := PackedInt32Array()
+var _sw := PackedInt32Array()
+var _on := PackedByteArray()
+var _a := PackedVector2Array()
+var _ab := PackedVector2Array()
+var _il2 := PackedFloat32Array()
+var _r := PackedFloat32Array()
+var _a0 := PackedFloat32Array()
+var _a1 := PackedFloat32Array()
+var _block := PackedVector2Array()
+var _cool := PackedFloat32Array()
+var _e := PackedFloat32Array()
+var _cells: Array[PackedInt32Array] = []
+var _scells: Array[PackedInt32Array] = []
+const GX0 := -7.0
+const GY0 := -2.0
+const GW := 15
+const GH := 26
+
+
+func _init(lay: Layout) -> void:
+	if lay != null:
+		layout = lay
+		_bake()
+	for side: float in [1.0, -1.0]:
+		var f := Flipper.new()
+		f.side = side
+		f.pivot = Vector2(-Layout.FLIP_PIVOT.x * side, Layout.FLIP_PIVOT.y)
+		f.th = deg_to_rad(Layout.FLIP_REST)
+		f.refresh()
+		flippers.append(f)
+
+
+## A cheap copy that shares the static geometry; used to imagine the future.
+func ghost() -> Sim:
+	var g := Sim.new(null)
+	g.layout = layout
+	g._n = _n; g._shape = _shape; g._mat = _mat; g._sw = _sw; g._on = _on
+	g._a = _a; g._ab = _ab; g._il2 = _il2; g._r = _r; g._a0 = _a0; g._a1 = _a1
+	g._block = _block; g._e = _e; g._cool = _cool.duplicate(); g._cells = _cells; g._scells = _scells
+	return g
+
+
+func copy_dynamic(from: Sim, only: Ball) -> void:
+	_on = from._on
+	gravity = from.gravity
+	wind = from.wind
+	time = from.time
+	sinks_on = from.sinks_on.duplicate()
+	events.clear()
+	for i in 2:
+		var f := flippers[i]
+		var o := from.flippers[i]
+		f.th = o.th; f.om = o.om; f.pressed = o.pressed
+		f.refresh()
+	balls.clear()
+	var b := Ball.new()
+	b.p = only.p; b.v = only.v; b.w = only.w; b.z = only.z; b.vz = only.vz; b.id = only.id
+	balls.append(b)
+
+
+func _bake() -> void:
+	_n = layout.prims.size()
+	for i in _n:
+		var p := layout.prims[i]
+		_shape.append(p.shape); _mat.append(p.mat); _sw.append(p.sw); _on.append(1 if p.on else 0)
+		_a.append(p.a)
+		var ab := p.b - p.a
+		_ab.append(ab)
+		_il2.append(1.0 / maxf(ab.length_squared(), 1e-9))
+		_r.append(p.r); _a0.append(p.a0); _a1.append(p.a1); _block.append(p.block); _cool.append(0.0); _e.append(p.e)
+	_cells.resize(GW * GH)
+	_scells.resize(GW * GH)
+	for gy in GH:
+		for gx in GW:
+			var cell := Rect2(GX0 + gx, GY0 + gy, 1, 1)
+			var list := PackedInt32Array()
+			for i in _n:
+				if _touches(i, cell):
+					list.append(i)
+			_cells[gy * GW + gx] = list
+			var sl := PackedInt32Array()
+			for i in layout.sensors.size():
+				var s := layout.sensors[i]
+				var box := Rect2(s.a, Vector2.ZERO).expand(s.b).grow(0.35)
+				if box.intersects(cell):
+					sl.append(i)
+			_scells[gy * GW + gx] = sl
+
+
+func _touches(i: int, cell: Rect2) -> bool:
+	var g := R + 0.12
+	match _shape[i]:
+		Layout.Shape.SEG:
+			var r := g + _r[i]
+			var big := cell.grow(r)
+			var a := _a[i]
+			var b := a + _ab[i]
+			for k in 33:
+				if big.has_point(a.lerp(b, k / 32.0)):
+					return true
+			return false
+		Layout.Shape.CIRCLE:
+			return cell.grow(g + _r[i]).has_point(_a[i])
+		_:
+			var big := cell.grow(g)
+			for k in 65:
+				var t := lerpf(_a0[i], _a1[i], k / 64.0)
+				if big.has_point(_a[i] + Vector2(cos(t), sin(t)) * _r[i]):
+					return true
+			return false
+
+
+func set_tag(tag: String, on: bool) -> void:
+	for i: int in layout.tags.get(tag, []):
+		_on[i] = 1 if on else 0
+
+
+func tag_on(tag: String) -> bool:
+	return _on[layout.tags[tag][0]] == 1
+
+
+func add_ball(p: Vector2, v := Vector2.ZERO) -> Ball:
+	var b := Ball.new()
+	b.id = next_id
+	next_id += 1
+	b.p = p
+	b.v = v
+	balls.append(b)
+	return b
+
+
+func remove_ball(b: Ball) -> void:
+	balls.erase(b)
+
+
+func hold_ball(b: Ball, at: Vector3, by: int) -> void:
+	b.mode = Mode.HELD
+	b.hold = at
+	b.held_by = by
+	b.v = Vector2.ZERO
+
+
+func release(b: Ball, v: Vector2) -> void:
+	b.mode = Mode.FREE
+	b.held_by = 0
+	b.v = v
+	b.w = 0.0
+
+
+func nudge(v: Vector2) -> void:
+	for b in balls:
+		if b.mode == Mode.FREE:
+			b.v += v
+
+
+func fast_enough() -> float:
+	var top := 4.0
+	for b in balls:
+		if b.mode == Mode.FREE:
+			top = maxf(top, b.v.length())
+	return top
+
+
+func step(delta: float) -> void:
+	var left := minf(delta, 0.05)
+	while left > 1e-6:
+		var moving := false
+		for f in flippers:
+			if f.om != 0.0 or (f.pressed and f.th < deg_to_rad(Layout.FLIP_UP)) or (not f.pressed and f.th > deg_to_rad(Layout.FLIP_REST)):
+				moving = true
+		var dt := clampf(0.05 / fast_enough(), 0.0009, 0.0035)
+		if moving:
+			dt = minf(dt, 0.0010)
+		dt = minf(dt, left)
+		left -= dt
+		time += dt
+		_substep(dt)
+
+
+func _substep(dt: float) -> void:
+	for f in flippers:
+		_move_flipper(f, dt)
+	var k := 0
+	while k < balls.size():
+		var b := balls[k]
+		match b.mode:
+			Mode.FREE:
+				_free(b, dt)
+			Mode.RAIL:
+				_rail(b, dt)
+			Mode.HELD:
+				var t := 1.0 - exp(-dt * 9.0)
+				b.p = b.p.lerp(Vector2(b.hold.x, b.hold.y), t)
+				b.z = lerpf(b.z, b.hold.z, t)
+		k += 1
+	if balls.size() > 1:
+		_pairs()
+
+
+func _move_flipper(f: Flipper, dt: float) -> void:
+	var rest := deg_to_rad(Layout.FLIP_REST)
+	var up := deg_to_rad(Layout.FLIP_UP)
+	if f.pressed:
+		if f.th < up:
+			f.om = minf(f.om + up_accel * dt, up_speed)
+			f.th += f.om * dt
+			if f.th >= up:
+				f.th = up
+				f.om = 0.0
+			f.refresh()
+		else:
+			f.om = 0.0
+	elif f.th > rest:
+		f.om = maxf(f.om - DOWN_ACCEL * dt, -DOWN_SPEED)
+		f.th += f.om * dt
+		if f.th <= rest:
+			f.th = rest
+			f.om = 0.0
+		f.refresh()
+	else:
+		f.om = 0.0
+
+
+func _free(b: Ball, dt: float) -> void:
+	var v := b.v
+	v.y -= gravity * dt
+	v += wind * dt
+	v *= 1.0 - 0.045 * dt
+	var sp := v.length()
+	if sp > MAX_SPEED:
+		v *= MAX_SPEED / sp
+	var prev := b.p
+	var p := prev + v * dt
+	b.w *= 1.0 - 0.6 * dt
+
+	# a ball that hops off a ramp end
+	if b.z > 0.0 or b.vz != 0.0:
+		b.vz -= 95.0 * dt
+		b.z += b.vz * dt
+		if b.z <= 0.0:
+			if b.vz < -2.5:
+				events.append([-100, b, -b.vz, p])
+			b.z = 0.0
+			b.vz = -b.vz * 0.25 if b.vz < -4.0 else 0.0
+
+	# open eyes draw the ball in
+	for i in 2:
+		if sinks_on[i]:
+			var to := Layout.EYES[i] - p
+			var d2 := to.length_squared()
+			if d2 < 1.1:
+				v += to * 95.0 * dt
+				v *= 1.0 - 4.5 * dt
+				if d2 < 0.10 and v.length_squared() < 700.0:
+					b.v = Vector2.ZERO
+					b.p = p
+					hold_ball(b, Vector3(Layout.EYES[i].x, Layout.EYES[i].y, 0.05), Layout.Sw.EYE_L + i)
+					events.append([Layout.Sw.EYE_L + i, b, 1.0, p])
+					return
+
+	var gx := int(p.x - GX0)
+	var gy := int(p.y - GY0)
+	if gx < 0 or gy < 0 or gx >= GW or gy >= GH:
+		b.p = p
+		b.v = v
+		if p.y < -1.5 or p.y > 24.0 or p.x < -7.0 or p.x > 8.0:
+			events.append([Layout.Sw.DRAIN, b, 0.0, p])
+			b.mode = Mode.HELD
+			b.hold = Vector3(p.x, p.y, -2)
+		return
+	var ci := gy * GW + gx
+
+	for i: int in _cells[ci]:
+		if _on[i] == 0:
+			continue
+		var n: Vector2
+		var pen: float
+		match _shape[i]:
+			0: # segment
+				var a := _a[i]
+				var ab := _ab[i]
+				var d := p - (a + ab * clampf((p - a).dot(ab) * _il2[i], 0.0, 1.0))
+				var rr := R + _r[i]
+				var d2 := d.length_squared()
+				if d2 >= rr * rr:
+					continue
+				var dist := sqrt(d2)
+				n = d / dist if dist > 1e-5 else Vector2(-ab.y, ab.x).normalized()
+				pen = rr - dist
+				var bl := _block[i]
+				if bl != Vector2.ZERO:
+					if (p - a).dot(bl) < 0.0 or v.dot(bl) > 0.0:
+						continue
+					pen = minf(pen, 0.02)
+			3: # circle
+				var d := p - _a[i]
+				var rr := R + _r[i]
+				var d2 := d.length_squared()
+				if d2 >= rr * rr:
+					continue
+				var dist := maxf(sqrt(d2), 1e-5)
+				n = d / dist
+				pen = rr - dist
+			1: # inside of an arc
+				var d := p - _a[i]
+				var dist := d.length()
+				var rad := _r[i]
+				if dist + R <= rad or dist > rad + 0.02:
+					continue
+				var ang := fposmod(atan2(d.y, d.x), TAU)
+				if ang < _a0[i] - 0.001 or ang > _a1[i] + 0.001:
+					continue
+				n = -d / dist
+				if v.dot(n) > 0.0:
+					continue
+				pen = minf(dist + R - rad, 0.03)
+			_: # outside of an arc
+				var d := p - _a[i]
+				var dist := d.length()
+				var rad := _r[i]
+				if dist - R >= rad or dist < rad - 0.2:
+					continue
+				var ang := fposmod(atan2(d.y, d.x), TAU)
+				if ang < _a0[i] or ang > _a1[i]:
+					continue
+				n = d / maxf(dist, 1e-5)
+				pen = rad + R - dist
+		p += n * pen
+		var vn := v.dot(n)
+		if vn >= 0.0:
+			continue
+		var m := _mat[i]
+		var hit := -vn
+		if m == Layout.Mat.BUMPER:
+			if time > _cool[i]:
+				_cool[i] = time + 0.07
+				v += n * (hit + maxf(BUMPER_KICK, hit * 0.7))
+				# a thought never comes back exactly the same way
+				v = v.rotated(sin(time * 71.0 + b.id * 2.3) * 0.10)
+				events.append([_sw[i], b, hit, p - n * R])
+				continue
+		elif m == Layout.Mat.SLING:
+			if hit > 2.0 and time > _cool[i]:
+				_cool[i] = time + 0.09
+				v += n * (hit + SLING_KICK)
+				v = v.rotated(sin(time * 53.0) * 0.07)
+				events.append([_sw[i], b, hit, p - n * R])
+				continue
+		elif _sw[i] != 0 and hit > 1.2 and time > _cool[i]:
+			_cool[i] = time + 0.10
+			events.append([_sw[i], b, hit, p - n * R])
+		if hit > 2.5:
+			events.append([-(m + 1), b, hit, p - n * R])
+		_bounce(b, n, v, Vector2.ZERO, (REST[m] if _e[i] < 0.0 else _e[i]) / (1.0 + REST_K[m] * hit), FRIC[m])
+		v = b.v
+
+	if p.y < 5.2:
+		b.v = v
+		b.p = p
+		for f in flippers:
+			_flip_contact(b, f)
+		v = b.v
+		p = b.p
+
+	b.p = p
+	b.v = v
+
+	# ramp mouths
+	if p.y > 12.9 and p.y < 13.4 and v.y > 3.0:
+		for i in 2:
+			var rl := layout.rails[i]
+			if prev.y < rl.entry_a.y and p.y >= rl.entry_a.y:
+				var lo := minf(rl.entry_a.x, rl.entry_b.x)
+				if p.x > lo - 0.02 and p.x < lo + 1.22:
+					b.mode = Mode.RAIL
+					b.rail = i
+					b.s = 0.0
+					b.sv = v.length() * 0.96
+					b.off = p - Vector2(rl.pts[0].x, rl.pts[0].y)
+					events.append([rl.sw_in, b, b.sv, p])
+					return
+
+	for si: int in _scells[ci]:
+		var s := layout.sensors[si]
+		if s.dir != Vector2.ZERO and v.dot(s.dir) <= 0.0:
+			continue
+		if _crosses(prev, p, s.a, s.b):
+			events.append([s.sw, b, v.length(), p])
+
+
+static func _crosses(p: Vector2, q: Vector2, a: Vector2, b: Vector2) -> bool:
+	var ab := b - a
+	var s0 := ab.cross(p - a)
+	var s1 := ab.cross(q - a)
+	if (s0 > 0.0) == (s1 > 0.0):
+		return false
+	var pq := q - p
+	return (pq.cross(a - p) > 0.0) != (pq.cross(b - p) > 0.0)
+
+
+## Collision response with spin. `vs` is the velocity of the surface.
+func _bounce(b: Ball, n: Vector2, v: Vector2, vs: Vector2, e: float, mu: float) -> void:
+	var rel := v - vs
+	var vn := rel.dot(n)
+	if vn >= 0.0:
+		b.v = v
+		return
+	if vn > -0.9:
+		e = 0.0
+	var jn := -(1.0 + e) * vn
+	var t := Vector2(-n.y, n.x)
+	var u := rel.dot(t) - b.w * R
+	var jt := clampf(-u * 2.0 / 7.0, -mu * jn, mu * jn)
+	b.v = v + n * jn + t * jt
+	b.w -= jt / (0.4 * R)
+
+
+func _flip_contact(b: Ball, f: Flipper) -> void:
+	var d := b.p - f.pivot
+	if d.length_squared() > 5.3:
+		return
+	var ax := f.ax
+	var perp := Vector2(-ax.y, ax.x)
+	var along := d.dot(ax)
+	var side := d.dot(perp)
+	var sg := 1.0 if side >= 0.0 else -1.0
+	side = absf(side)
+	const BB := (FR0 - FR1) / L
+	var aa := sqrt(1.0 - BB * BB)
+	var k := -BB * side + aa * along
+	var dist: float
+	var n: Vector2
+	if k < 0.0:
+		dist = d.length()
+		n = d / maxf(dist, 1e-5)
+		dist -= FR0
+	elif k > aa * L:
+		var e := d - ax * L
+		dist = e.length()
+		n = e / maxf(dist, 1e-5)
+		dist -= FR1
+	else:
+		dist = aa * side + BB * along - FR0
+		n = perp * sg * aa + ax * BB
+	if dist >= R:
+		return
+	b.p += n * (R - dist)
+	var rc := b.p - n * R - f.pivot
+	var om := f.om * f.side
+	var vs := Vector2(-rc.y, rc.x) * om
+	var vn := (b.v - vs).dot(n)
+	if vn >= 0.0:
+		return
+	var hit := -vn
+	if hit > 3.0 and f.om <= 0.0:
+		events.append([-(Layout.Mat.RUBBER + 1), b, hit, b.p - n * R])
+	var e0 := 0.62 / (1.0 + 0.055 * hit)
+	if f.om > 0.0:
+		e0 *= 0.55
+	_bounce(b, n, b.v, vs, e0, 0.55)
+
+
+func _rail(b: Ball, dt: float) -> void:
+	var rl := layout.rails[b.rail]
+	var i := clampi(int(b.s / rl.step), 0, rl.pts.size() - 2)
+	var a := rl.pts[i]
+	var c := rl.pts[i + 1]
+	var dir := (c - a) / rl.step
+	b.sv += (-gravity * dir.y - RAIL_G * dir.z - b.sv * 0.10) * dt
+	var was := b.s
+	b.s += b.sv * dt
+	if was < rl.top and b.s >= rl.top:
+		events.append([rl.sw_done, b, b.sv, b.p])
+	if b.s < 0.0:
+		b.mode = Mode.FREE
+		b.p = Vector2(rl.pts[0].x, rl.pts[0].y) + b.off * 0.5 + Vector2(0, -0.06)
+		b.v = Vector2(0.0, -maxf(absf(b.sv), 1.0))
+		b.z = 0.0
+		return
+	if b.s >= rl.length:
+		var e := rl.pts[rl.pts.size() - 1]
+		b.mode = Mode.FREE
+		b.p = Vector2(e.x, e.y)
+		b.v = Vector2(dir.x, dir.y).normalized() * minf(b.sv, 7.0)
+		b.z = e.z
+		b.vz = -1.0
+		events.append([-102, b, b.sv, b.p])
+		return
+	var t := b.s / rl.step - i
+	var q := a.lerp(c, t)
+	b.off *= 1.0 - minf(absf(b.sv) * dt * 1.3, 1.0)
+	b.p = Vector2(q.x, q.y) + b.off
+	b.z = q.z
+	b.v = Vector2(dir.x, dir.y) * b.sv
+
+
+func _pairs() -> void:
+	for i in balls.size():
+		var a := balls[i]
+		if a.mode == Mode.RAIL:
+			continue
+		for j in range(i + 1, balls.size()):
+			var b := balls[j]
+			if b.mode == Mode.RAIL or (a.mode == Mode.HELD and b.mode == Mode.HELD):
+				continue
+			if absf(a.z - b.z) > 0.4:
+				continue
+			var d := b.p - a.p
+			var d2 := d.length_squared()
+			if d2 >= 4.0 * R * R or d2 < 1e-8:
+				continue
+			var dist := sqrt(d2)
+			var n := d / dist
+			var pen := 2.0 * R - dist
+			if a.mode == Mode.HELD:
+				b.p += n * pen
+				b.v -= n * minf(b.v.dot(n), 0.0) * 1.7
+				continue
+			if b.mode == Mode.HELD:
+				a.p -= n * pen
+				a.v -= n * maxf(a.v.dot(n), 0.0) * 1.7
+				continue
+			a.p -= n * pen * 0.5
+			b.p += n * pen * 0.5
+			var vn := (b.v - a.v).dot(n)
+			if vn < 0.0:
+				var jj := -(1.0 + 0.88) * vn * 0.5
+				a.v -= n * jj
+				b.v += n * jj
+				if -vn > 3.0:
+					events.append([-101, a, -vn, (a.p + b.p) * 0.5])

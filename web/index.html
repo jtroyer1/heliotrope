@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>HELIOTROPE</title>
+<meta name="claude:search" content="HELIOTROPE is a playable 3D pinball game made in Godot, a homage to the 1986 pinball machine PIN-BOT. You play three balls through seven levels, each with its own colours, table props, music and one task the lights and robot voice ask for. It looks like a glowing art deco table with a sleeping face and a sunflower of 233 lamps. Keyboard, touch and gamepad.">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<style>
+@font-face { font-family: "Limelight"; src: url("fonts/Limelight.ttf"); }
+@font-face { font-family: "Jost"; src: url("fonts/Jost.ttf"); font-weight: 100 900; }
+html, body { margin: 0; height: 100%; background: #04020a; overflow: hidden; touch-action: none; overscroll-behavior: none; }
+#canvas { display: block; position: absolute; inset: 0; outline: none; touch-action: none; -webkit-user-select: none; user-select: none; }
+#wake {
+  position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: min(3.2vh, 26px); background: radial-gradient(ellipse at 50% 42%, #2a0f0c 0%, #12060c 38%, #04020a 74%);
+  color: #ffe9cd; text-align: center; font: 400 17px/1.5 "Jost", "Century Gothic", Futura, sans-serif; transition: opacity .9s ease .05s;
+}
+#wake.gone { opacity: 0; pointer-events: none; }
+#flower { width: min(46vh, 62vw); height: min(46vh, 62vw); }
+#wake h1 { margin: 0; font: 400 min(9vh, 11.5vw)/1 "Limelight", "Broadway", serif; letter-spacing: .01em; color: #ffd9a0; text-shadow: 0 0 26px #ff8a1f77; }
+#word { margin: 0; min-height: 3em; color: #ffcf96; max-width: 34em; padding: 0 20px; }
+</style>
+</head>
+<body>
+<canvas id="canvas" tabindex="0" aria-label="HELIOTROPE, a pinball table">This browser cannot draw the table.</canvas>
+<div id="wake" role="status">
+  <canvas id="flower" width="640" height="640" aria-hidden="true"></canvas>
+  <h1>HELIOTROPE</h1>
+  <p id="word">Finding the switch</p>
+</div>
+<script src="sizes.js"></script>
+<script src="audio.js"></script>
+<script src="engine.js"></script>
+<script src="boot.js"></script>
+</body>
+</html>

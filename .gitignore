@@ -1,0 +1,10 @@
+# Godot's own cache, made again whenever the project is opened
+.godot/
+# ready-made builds: tools/build_web.sh and Godot's Export window make them again
+dist/
+# a local window size used while testing
+override.cfg
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db

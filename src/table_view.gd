@@ -1,0 +1,480 @@
+class_name TableView
+extends Node3D
+## The body of the machine: everything you can see that the ball can touch.
+
+var layout: Layout
+var sim: Sim
+var lamps: Lamps
+
+var mat_field: ShaderMaterial
+var mat_ball: ShaderMaterial
+var mat_rail: ShaderMaterial
+var mat_metal: ShaderMaterial
+var mat_shell: ShaderMaterial
+var mat_glass: ShaderMaterial
+var mat_glass_b: ShaderMaterial
+var mat_solid: ShaderMaterial
+var mat_flip: ShaderMaterial
+
+var flips: Array[Node3D] = []
+var targets: Array[MeshInstance3D] = []      # HELLO then YOU
+var target_mats: Array[ShaderMaterial] = []
+var target_up := PackedFloat32Array([1, 1, 1, 1, 1, 1, 1, 1])
+var target_goal := PackedFloat32Array([1, 1, 1, 1, 1, 1, 1, 1])
+var spinners: Array[Node3D] = []
+var spin_v := PackedFloat32Array([0, 0])
+var spin_a := PackedFloat32Array([0, 0])
+var ball_nodes: Array[MeshInstance3D] = []
+var trails := {}
+var trail_mesh: ImmediateMesh
+var plunger: Node3D
+var plunger_pull := 0.0
+var up_post: MeshInstance3D
+var sling_kick := PackedFloat32Array([0, 0])
+var sling_nodes: Array[MeshInstance3D] = []
+var sling_mats: Array[ShaderMaterial] = []
+var ramp_mats: Array[ShaderMaterial] = []
+var ramp_lit := PackedFloat32Array([0, 0])
+var kick_plates: Array[MeshInstance3D] = []
+var apron_mats: Array[ShaderMaterial] = []
+
+
+func setup(l: Layout, s: Sim, lp: Lamps) -> void:
+	layout = l; sim = s; lamps = lp
+	mat_field = Mats.art(Mats.make("playfield"))
+	mat_ball = Mats.art(Mats.make("ball"))
+	mat_rail = Mats.make("rail", {"tint": Vector3(0.05, 0.05, 0.06), "use_line": 0.10, "edge_glow": 0.75})
+	mat_metal = Mats.make("rail", {"tint": Vector3(0.32, 0.32, 0.36), "use_line": 0.18, "edge_glow": 0.12, "gloss": 1.6})
+	mat_shell = Mats.make("rail", {"tint": Vector3(0.03, 0.03, 0.035), "use_line": 0.04, "edge_glow": 1.1, "gloss": 1.2})
+	mat_glass = Mats.make("glass", {"use_b": 0.0})
+	mat_glass_b = Mats.make("glass", {"use_b": 1.0})
+	mat_solid = Mats.make("solid")
+	mat_flip = Mats.make("solid", {"gloss": 1.3, "edge_glow": 1.3})
+	_playfield()
+	_walls()
+	_slings()
+	_ramps()
+	_flippers()
+	_targets()
+	_spinners()
+	_plunger()
+	_balls()
+	_cabinet()
+	_apron()
+
+
+func _mi(mesh: Mesh, mat: Material, parent: Node = self) -> MeshInstance3D:
+	var m := MeshInstance3D.new()
+	m.mesh = mesh
+	m.material_override = mat
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(m)
+	return m
+
+
+func _playfield() -> void:
+	var g := Geo.new()
+	var a := g.vert(Geo.w3(Vector2(-5.75, -1.0)), Vector3.UP)
+	var b := g.vert(Geo.w3(Vector2(6.25, -1.0)), Vector3.UP)
+	var c := g.vert(Geo.w3(Vector2(6.25, 23.0)), Vector3.UP)
+	var d := g.vert(Geo.w3(Vector2(-5.75, 23.0)), Vector3.UP)
+	g.quad(a, b, c, d)
+	_mi(g.commit(), mat_field)
+
+
+func _walls() -> void:
+	var rail := Geo.new()
+	var shell := Geo.new()
+	var wire := Geo.new()
+	for w: Dictionary in layout.walls_visual:
+		match w.kind:
+			"shell":
+				shell.wall(w.pts, w.r, w.h, -0.05, 0.05)
+			"wire":
+				for h: float in [0.16, 0.40]:
+					var p3 := PackedVector3Array()
+					for p: Vector2 in w.pts: p3.append(Geo.w3(p, h))
+					wire.tube(p3, 0.028, 6)
+				for p: Vector2 in [w.pts[0], w.pts[w.pts.size() - 1]]:
+					wire.tube(PackedVector3Array([Geo.w3(p, 0.0), Geo.w3(p, 0.44)]), 0.035, 6)
+			_:
+				rail.wall(w.pts, w.r, w.h, 0.0)
+	# posts with rubber rings
+	var post := Geo.new()
+	for p in layout.prims:
+		if p.shape == Layout.Shape.CIRCLE and p.mat == Layout.Mat.RUBBER and p.tag != "up_post":
+			var at := Geo.w3(p.a)
+			post.tint = Color(0, 0, 1)
+			post.lathe(at, PackedVector2Array([Vector2(p.r * 0.55, 0), Vector2(p.r * 0.55, 0.14), Vector2(p.r, 0.16), Vector2(p.r * 1.06, 0.24), Vector2(p.r, 0.32), Vector2(p.r * 0.55, 0.34)]), 14)
+			post.tint = Color(1, 0, 0)
+			post.lathe(at, PackedVector2Array([Vector2(p.r * 0.72, 0.34), Vector2(p.r * 0.72, 0.56), Vector2(p.r * 0.5, 0.64), Vector2(0.001, 0.66)]), 14)
+	_mi(rail.commit(), mat_rail)
+	_mi(shell.commit(), mat_shell)
+	_mi(wire.commit(), mat_metal)
+	_mi(post.commit(), mat_solid)
+	var up := Geo.new()
+	up.tint = Color(0, 1, 0)
+	up.lathe(Vector3.ZERO, PackedVector2Array([Vector2(0.15, -0.6), Vector2(0.15, 0.42), Vector2(0.1, 0.5), Vector2(0.001, 0.52)]), 14)
+	up_post = _mi(up.commit(), mat_solid)
+	up_post.position = Geo.w3(Layout.UP_POST, -0.6)
+
+
+func _slings() -> void:
+	for s: float in [-1.0, 1.0]:
+		var a := Vector2(Layout.SLING_A.x * s, Layout.SLING_A.y)
+		var b := Vector2(Layout.SLING_B.x * s, Layout.SLING_B.y)
+		var c := Vector2(Layout.SLING_C.x * s, Layout.SLING_C.y)
+		var band := Geo.new()
+		band.tint = Color(0, 0, 1)
+		band.tube(PackedVector3Array([Geo.w3(a, 0.27), Geo.w3(b, 0.27), Geo.w3(c, 0.27)]), 0.07, 7)
+		_mi(band.commit(), mat_solid)
+		var live := Geo.new()
+		live.tint = Color(0, 0, 1)
+		var pts := PackedVector3Array()
+		for i in 9:
+			pts.append(Geo.w3(a.lerp(c, i / 8.0), 0.27))
+		live.tube(pts, 0.085, 7)
+		sling_nodes.append(_mi(live.commit(), mat_solid))
+		var ctr := (a + b + c) / 3.0
+		var pl := Geo.new()
+		var poly := PackedVector2Array()
+		for q: Vector2 in [a, b, c]:
+			poly.append(q + (ctr - q) * 0.02)
+		pl.slab(_round_poly(poly, 0.22, 5), 0.60, 0.07, 0.03)
+		var m := Mats.make("glass", {"use_b": 1.0, "body": 0.30, "rim": 1.0})
+		sling_mats.append(m)
+		_mi(pl.commit(), m)
+
+
+static func _round_poly(p: PackedVector2Array, r: float, n: int) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	var m := p.size()
+	for i in m:
+		var a := p[(i + m - 1) % m]
+		var b := p[i]
+		var c := p[(i + 1) % m]
+		var s := b + (a - b).normalized() * r
+		var e := b + (c - b).normalized() * r
+		for k in n + 1:
+			var t := float(k) / n
+			out.append(s.lerp(b, t).lerp(b.lerp(e, t), t))
+	return out
+
+
+func _ramps() -> void:
+	for ri in 2:
+		var rl := layout.rails[ri]
+		var pts := rl.pts
+		# the acrylic channel runs until the top of the turn
+		var cut := 0
+		for i in pts.size():
+			if pts[i].y > 17.45:
+				cut = i
+				break
+		var ch := Geo.new()
+		var edge := Geo.new()
+		var lft := PackedVector3Array(); var rgt := PackedVector3Array()
+		var rows := []
+		for i in range(0, cut + 1, 2):
+			var t := (pts[mini(i + 1, pts.size() - 1)] - pts[maxi(i - 1, 0)])
+			var nn := Vector2(-t.y, t.x).normalized()
+			var p := Vector2(pts[i].x, pts[i].y)
+			var hw := lerpf(0.60, 0.44, clampf((p.y - 13.0) / 1.6, 0.0, 1.0))
+			var z := pts[i].z + 0.015
+			var row := []
+			for q: Array in [[-hw, 0.46, 1.0], [-hw, 0.02, 0.0], [-hw * 0.5, 0.0, 0.0], [hw * 0.5, 0.0, 0.0], [hw, 0.02, 0.0], [hw, 0.46, 1.0]]:
+				var nor := Vector3.UP if absf(q[0]) < hw * 0.8 else Geo.w3(nn * -signf(q[0]), 0.2).normalized()
+				row.append(ch.vert(Geo.w3(p + nn * float(q[0]), z + float(q[1])), nor, Vector2(0, 0), Vector2(0, 0)))
+			lft.append(Geo.w3(p - nn * hw, z + 0.46))
+			rgt.append(Geo.w3(p + nn * hw, z + 0.46))
+			rows.append(row)
+		for i in rows.size() - 1:
+			for j in 5:
+				ch.quad(rows[i][j], rows[i][j + 1], rows[i + 1][j + 1], rows[i + 1][j])
+		edge.tube(lft, 0.030, 6)
+		edge.tube(rgt, 0.030, 6)
+		var m := Mats.make("glass", {"use_b": 0.0, "body": 0.09, "rim": 0.7})
+		ramp_mats.append(m)
+		_mi(ch.commit(), m)
+		_mi(edge.commit(), Mats.make("rail", {"tint": Vector3(0.1, 0.1, 0.1), "use_line": 0.3, "edge_glow": 5.0}))
+		# the wire that brings the ball home
+		var wire := Geo.new()
+		var tracks := [PackedVector3Array(), PackedVector3Array(), PackedVector3Array(), PackedVector3Array()]
+		for i in range(cut - 1, pts.size(), 2):
+			var t := (pts[mini(i + 1, pts.size() - 1)] - pts[maxi(i - 1, 0)])
+			var nn := Vector2(-t.y, t.x).normalized()
+			var p := Vector2(pts[i].x, pts[i].y)
+			var z := pts[i].z
+			tracks[0].append(Geo.w3(p + nn * 0.17, z - 0.01))
+			tracks[1].append(Geo.w3(p - nn * 0.17, z - 0.01))
+			tracks[2].append(Geo.w3(p + nn * 0.34, z + 0.26))
+			tracks[3].append(Geo.w3(p - nn * 0.34, z + 0.26))
+			if (i - cut + 1) % 18 == 0 and i < pts.size() - 6:
+				var hoop := PackedVector3Array()
+				for k in 9:
+					var a := PI + PI * k / 8.0
+					hoop.append(Geo.w3(p + nn * cos(a) * 0.36, z + 0.27 + sin(a) * 0.31))
+				wire.tube(hoop, 0.026, 6)
+		for tr: PackedVector3Array in tracks:
+			wire.tube(tr, 0.030, 6)
+		_mi(wire.commit(), mat_metal)
+
+
+func _flip_outline(r0: float, r1: float, n := 9) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	var L := Layout.FLIP_LEN
+	var b := asin((r0 - r1) / L)
+	for i in n + 1:
+		var a := lerpf(PI * 0.5 - b, PI * 1.5 + b, float(i) / n)
+		out.append(Vector2(cos(a), sin(a)) * r0)
+	for i in n + 1:
+		var a := lerpf(-PI * 0.5 + b, PI * 0.5 - b, float(i) / n)
+		out.append(Vector2(L, 0) + Vector2(cos(a), sin(a)) * r1)
+	return out
+
+
+func _flippers() -> void:
+	for side: float in [1.0, -1.0]:
+		var n := Node3D.new()
+		n.position = Geo.w3(Vector2(-Layout.FLIP_PIVOT.x * side, Layout.FLIP_PIVOT.y))
+		add_child(n)
+		flips.append(n)
+		var g := Geo.new()
+		g.tint = Color(1, 0, 0)
+		g.slab(_flip_outline(Layout.FLIP_R0, Layout.FLIP_R1), 0.10, 0.30, 0.05)
+		g.tint = Color(0, 0, 1)
+		g.slab(_flip_outline(Layout.FLIP_R0 - 0.075, Layout.FLIP_R1 - 0.06), 0.06, 0.44, 0.05)
+		g.tint = Color(0, 0, 0)
+		g.lathe(Vector3(0, 0, 0), PackedVector2Array([Vector2(0.13, 0.48), Vector2(0.13, 0.56), Vector2(0.09, 0.6), Vector2(0.001, 0.6)]), 16)
+		_mi(g.commit(), mat_flip, n)
+
+
+func _targets() -> void:
+	for i in 8:
+		var left := i < 5
+		var y: float = Layout.HELLO_Y[i] if left else Layout.YOU_Y[i - 5]
+		var x := Layout.HELLO_X if left else Layout.YOU_X
+		var s := 1.0 if left else -1.0
+		var g := Geo.new()
+		g.tint = Color(1, 0, 0)
+		var hw := Layout.TARGET_HALF - 0.02
+		g.slab(PackedVector2Array([Vector2(-0.05 * s, -hw), Vector2(0.05 * s, -hw), Vector2(0.05 * s, hw), Vector2(-0.05 * s, hw)]), 0.0, 0.62, 0.03)
+		var m := Mats.make("solid", {"edge_glow": 1.6})
+		var mi := _mi(g.commit(), m)
+		mi.position = Geo.w3(Vector2(x, y))
+		targets.append(mi)
+		target_mats.append(m)
+
+
+func _spinners() -> void:
+	for s: float in [-1.0, 1.0]:
+		var n := Node3D.new()
+		n.position = Geo.w3(Vector2(4.75 * s, 13.9), 0.62)
+		add_child(n)
+		var g := Geo.new()
+		g.tint = Color(0, 1, 0)
+		# a thin plate that hangs from a wire across the lane
+		var hw := 0.44
+		for z: float in [-0.012, 0.012]:
+			var nn := Vector3(0, 0, signf(z))
+			var a := g.vert(Vector3(-hw, -0.24, z), nn, Vector2(0, 0), Vector2(0.4, 0))
+			var b := g.vert(Vector3(hw, -0.24, z), nn, Vector2(1, 0), Vector2(0.4, 0))
+			var c := g.vert(Vector3(hw, 0.24, z), nn, Vector2(1, 1), Vector2(0.4, 0))
+			var d := g.vert(Vector3(-hw, 0.24, z), nn, Vector2(0, 1), Vector2(0.4, 0))
+			g.quad(a, b, c, d)
+		_mi(g.commit(), mat_solid, n)
+		var w := Geo.new()
+		w.tube(PackedVector3Array([Vector3(-0.55, 0, 0), Vector3(0.55, 0, 0)]), 0.02, 6)
+		var wn := _mi(w.commit(), mat_metal)
+		wn.position = n.position
+		spinners.append(n)
+
+
+func _plunger() -> void:
+	plunger = Node3D.new()
+	add_child(plunger)
+	var g := Geo.new()
+	g.tint = Color(0, 0, 1)
+	g.tube(PackedVector3Array([Geo.w3(Vector2(0, -3.0), 0.27), Geo.w3(Vector2(0, -0.12), 0.27)]), 0.075, 10)
+	g.tint = Color(1, 0, 0)
+	g.tube(PackedVector3Array([Geo.w3(Vector2(0, -0.16), 0.27), Geo.w3(Vector2(0, 0.0), 0.27)]), 0.17, 14)
+	_mi(g.commit(), mat_solid, plunger)
+	plunger.position = Geo.w3(Vector2(Layout.PLUNGER_X, Layout.PLUNGER_Y - 0.29))
+
+
+func _balls() -> void:
+	var sm := SphereMesh.new()
+	sm.radius = Layout.BALL_R
+	sm.height = Layout.BALL_R * 2.0
+	sm.radial_segments = 40
+	sm.rings = 20
+	for i in 4:
+		var m := _mi(sm, mat_ball)
+		m.visible = false
+		ball_nodes.append(m)
+	trail_mesh = ImmediateMesh.new()
+	var tm := MeshInstance3D.new()
+	tm.mesh = trail_mesh
+	var mat := Mats.make("trail")
+	mat.render_priority = 5
+	tm.material_override = mat
+	tm.custom_aabb = AABB(Vector3(-8, -2, -26), Vector3(18, 8, 32))
+	add_child(tm)
+
+
+func _cabinet() -> void:
+	# a stained-glass-window of a table: an arch, floating
+	var out := PackedVector2Array([Vector2(-5.62, -1.15), Vector2(6.52, -1.15)])
+	for p: Vector2 in Layout.arc_pts(Layout.C1, 6.07, 0.0, PI, 48):
+		out.append(p)
+	var g := Geo.new()
+	var m := out.size()
+	for i in m:
+		var a := out[i]
+		var b := out[(i + 1) % m]
+		var t := (b - a).normalized()
+		var nn := Geo.w3(Vector2(t.y, -t.x))
+		var p := [g.vert(Geo.w3(a, 0.86), nn, Vector2.ZERO, Vector2(1, 0)), g.vert(Geo.w3(b, 0.86), nn, Vector2.ZERO, Vector2(1, 0)), g.vert(Geo.w3(b, 0.72), nn), g.vert(Geo.w3(a, 0.72), nn), g.vert(Geo.w3(b, -1.6), nn), g.vert(Geo.w3(a, -1.6), nn)]
+		g.quad(p[0], p[1], p[2], p[3])
+		g.quad(p[3], p[2], p[4], p[5])
+	_mi(g.commit(), mat_shell)
+
+
+func _apron() -> void:
+	# two wings that hide the way out, with a well of light between them
+	var g := Geo.new()
+	var ln := Geo.new()
+	for s: float in [-1.0, 1.0]:
+		var poly := PackedVector2Array()
+		poly.append(Vector2(5.32, -1.1))
+		poly.append(Vector2(5.32, 2.62))
+		poly.append(Vector2(4.62, 2.46))
+		for k in 13:
+			# the top edge sags like cloth from the lane guide to the well
+			var u := k / 12.0
+			poly.append(Vector2(lerpf(4.3, 1.46, u), 2.34 - 1.42 * pow(u, 1.25)))
+		for k in 9:
+			var a := deg_to_rad(lerpf(42.0, -18.0, k / 8.0))
+			poly.append(Vector2(0.0, 0.0) + Vector2(cos(a) * 1.32, sin(a) * 1.28 - 0.05))
+		poly.append(Vector2(1.20, -1.1))
+		if s < 0.0:
+			for k in poly.size(): poly[k].x = -poly[k].x
+		g.tint = Color(0, 0, 0)
+		g.slab(poly, 0.62, 0.10, 0.03)
+		# three contour lines, one inside the other
+		for q in 3:
+			var off := 0.13 + 0.115 * q
+			var p3 := PackedVector3Array()
+			for k in 13:
+				var u := k / 12.0
+				var x := lerpf(5.0, 1.62 + off * 0.8, u)
+				p3.append(Geo.w3(Vector2(x * s, 2.40 - off * 1.05 - 1.42 * pow(clampf((4.3 - x) / 2.84, 0.0, 1.0), 1.25)), 0.725))
+			ln.tube(p3, 0.013 - 0.002 * q, 5)
+	_mi(g.commit(), Mats.make("solid", {"gloss": 1.2, "edge_glow": 0.9}))
+	for k in ln.uv2.size(): ln.uv2[k] = Vector2(0.8 , 0)
+	_mi(ln.commit(), Mats.make("rail", {"tint": Vector3(0.1, 0.1, 0.1), "use_line": 0.6, "edge_glow": 0.8}))
+	for q: Array in [["HELIOTROPE", -3.86, 0.86, 41, "Limelight"], ["TURNS TOWARD THE LIGHT", 3.86, 0.88, 19, "Jost"]]:
+		var tm := TextMesh.new()
+		tm.text = q[0]
+		tm.font = Mats.font(q[4])
+		tm.font_size = q[3]
+		tm.pixel_size = 0.0085
+		tm.depth = 0.02
+		var m := Mats.make("emit", {"power": 0.40, "use_line": 1.0})
+		var mi := _mi(tm, m)
+		mi.position = Geo.w3(Vector2(q[1], q[2]), 0.74)
+		mi.rotation = Vector3(-PI * 0.5, 0, 0)
+		apron_mats.append(m)
+
+
+# ------------------------------------------------------------------------ frame
+func set_motif(old: int, new: int) -> void:
+	var a := Mats.onehot(old)
+	var b := Mats.onehot(new)
+	mat_field.set_shader_parameter("mot_a0", a[0])
+	mat_field.set_shader_parameter("mot_b0", a[1])
+	for m: ShaderMaterial in [mat_field, mat_ball]:
+		m.set_shader_parameter("mot_a1", b[0])
+		m.set_shader_parameter("mot_b1", b[1])
+
+
+func update(delta: float) -> void:
+	for i in 2:
+		var f := sim.flippers[i]
+		flips[i].rotation.y = f.th if i == 0 else PI - f.th
+	for i in 8:
+		target_up[i] = move_toward(target_up[i], target_goal[i], delta * (9.0 if target_goal[i] < target_up[i] else 4.0))
+		targets[i].position.y = (target_up[i] - 1.0) * 0.66
+	for i in 2:
+		spin_a[i] += spin_v[i] * delta
+		spin_v[i] *= exp(-delta * 1.1)
+		if absf(spin_v[i]) < 2.5:
+			spin_v[i] = lerpf(spin_v[i], -sin(spin_a[i]) * 3.0, 1.0 - exp(-delta * 6.0))
+		spinners[i].rotation.x = spin_a[i]
+		sling_kick[i] = maxf(sling_kick[i] - delta * 9.0, 0.0)
+		var s := -1.0 if i == 0 else 1.0
+		var nn := Vector2(-(Layout.SLING_A.y - Layout.SLING_C.y) * s, -(Layout.SLING_A.x - Layout.SLING_C.x)).normalized() * -1.0
+		nn = Vector2(-s * 0.89, 0.45)
+		sling_nodes[i].position = Geo.w3(nn * sling_kick[i] * 0.16)
+		sling_mats[i].set_shader_parameter("lit", sling_kick[i])
+		ramp_lit[i] = maxf(ramp_lit[i] - delta * 1.4, 0.0)
+		ramp_mats[i].set_shader_parameter("lit", ramp_lit[i])
+	plunger.position = Geo.w3(Vector2(Layout.PLUNGER_X, Layout.PLUNGER_Y - 0.29 - plunger_pull * 0.95))
+	up_post.position.y = lerpf(up_post.position.y, 0.0 if sim.tag_on("up_post") else -0.6, 1.0 - exp(-delta * 12.0))
+	_update_balls(delta)
+
+
+func _update_balls(delta: float) -> void:
+	var seen := {}
+	var bi: Array = []
+	for i in 4:
+		var node := ball_nodes[i]
+		if i < sim.balls.size():
+			var b := sim.balls[i]
+			node.visible = true
+			node.position = Geo.w3(b.p, b.z + Layout.BALL_R)
+			RenderingServer.global_shader_parameter_set("ball%d" % i, Vector4(b.p.x, b.p.y, b.z, 1.0))
+			bi.append(Vector3(b.p.x, b.p.y, b.z))
+			seen[b.id] = true
+			if not trails.has(b.id):
+				trails[b.id] = []
+			var tr: Array = trails[b.id]
+			tr.push_front([node.position, b.hue])
+			if tr.size() > 22:
+				tr.pop_back()
+		else:
+			node.visible = false
+			RenderingServer.global_shader_parameter_set("ball%d" % i, Vector4(0, -50, 0, 0))
+	lamps.balls_in = bi
+	for k: int in trails.keys():
+		if not seen.has(k):
+			trails.erase(k)
+	trail_mesh.clear_surfaces()
+	for k: int in trails:
+		var tr: Array = trails[k]
+		if tr.size() < 3:
+			continue
+		var total := 0.0
+		for i in tr.size() - 1:
+			total += (tr[i][0] as Vector3).distance_to(tr[i + 1][0])
+		if total < 0.35:
+			continue
+		trail_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+		var n := tr.size()
+		for i in n:
+			var p: Vector3 = tr[i][0]
+			var q: Vector3 = tr[mini(i + 1, n - 1)][0]
+			var o: Vector3 = tr[maxi(i - 1, 0)][0]
+			var d := (q - o)
+			var side := Vector3(-d.z, 0, d.x)
+			side = side.normalized() if side.length() > 0.001 else Vector3.ZERO
+			var t := float(i) / (n - 1)
+			var w := 0.24 * (1.0 - t)
+			var al := (1.0 - t) * clampf(total * 0.18, 0.0, 1.0)
+			trail_mesh.surface_set_color(Color(al, tr[i][1], 0, 1))
+			trail_mesh.surface_set_uv(Vector2(0, t))
+			trail_mesh.surface_add_vertex(p + side * w)
+			trail_mesh.surface_set_color(Color(al, tr[i][1], 0, 1))
+			trail_mesh.surface_set_uv(Vector2(1, t))
+			trail_mesh.surface_add_vertex(p - side * w)
+		trail_mesh.surface_end()

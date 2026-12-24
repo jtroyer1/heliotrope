@@ -1,0 +1,107 @@
+shader_type spatial;
+render_mode unshaded, cull_back;
+#include "common.gdshaderinc"
+
+uniform sampler2D base_tex : filter_linear_mipmap_anisotropic, repeat_disable;
+uniform highp sampler2D id_tex : filter_nearest, repeat_disable;
+uniform sampler2D motif_a : filter_linear_mipmap_anisotropic, repeat_disable;
+uniform sampler2D motif_b : filter_linear_mipmap_anisotropic, repeat_disable;
+uniform vec4 mot_a0;   // which engraving belongs to the old level (one-hot, first four)
+uniform vec4 mot_b0;
+uniform vec4 mot_a1;   // and to the new one
+uniform vec4 mot_b1;
+uniform float dark = 0.0;     // the storm: how far the dark has crept in
+
+varying vec3 wp;
+
+void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+
+float aa(float d, float e) { float w = max(fwidth(d), 0.0008); return smoothstep(e - w, e + w, d); }
+
+float shadow(vec4 b, vec2 p) {
+	if (b.y < -20.0) { return 0.0; }
+	float h = max(b.z, 0.0);
+	vec2 d = p - b.xy - vec2(0.10, -0.16) * (0.6 + h * 1.6);
+	float r = 0.27 + h * 0.22;
+	return exp(-dot(d, d) / (r * r * 1.1)) * 0.75 / (1.0 + h * 0.8);
+}
+
+void fragment() {
+	vec2 p = tbl(wp);
+	// the table ends where the shell does
+	vec2 q = p - vec2(0.45, 16.2);
+	if (p.y > 16.2 && dot(q, q) > 5.80 * 5.80) { discard; }
+	vec2 uv = tuv(p);
+	vec4 b = texture(base_tex, uv);
+	vec4 ma = texture(motif_a, uv);
+	vec4 mb = texture(motif_b, uv);
+	float w = wiped(p);
+	vec3 cb = mix(p_base0.rgb, p_base1.rgb, w);
+	vec3 cd = mix(p_deep0.rgb, p_deep1.rgb, w);
+	vec3 cl = mix(p_line0.rgb, p_line1.rgb, w);
+	vec3 ca = mix(p_a0.rgb, p_a1.rgb, w);
+	vec3 sky = mix(p_sky0.rgb, p_sky1.rgb, w);
+	vec4 env = mix(p_env0, p_env1, w);
+	float m = mix(dot(ma, mot_a0) + dot(mb, mot_b0), dot(ma, mot_a1) + dot(mb, mot_b1), w);
+
+	vec3 lamp = lamps_at(p) * env.w;
+	float ins = aa(b.g, 0.5);
+	float di = (b.g - 0.5) * 0.5;
+	float ink = aa(b.r, 0.5);
+
+	// --- painted wood under clear lacquer
+	float rad = length(p - wipe.xy);
+	vec3 paint = mix(cb, cd, b.b * 0.85);
+	paint *= 0.86 + 0.14 * sin(rad * 1.7);
+	paint = mix(paint, cl, m * 0.62);
+	float line = ink * (1.0 - ins);
+	paint = mix(paint, cl, line * 0.85);
+	paint += (mb.a) * cl * 0.25;
+	vec3 light = vec3(env.x) * (0.75 + 0.25 * sky / max(max(sky.r, max(sky.g, sky.b)), 0.001));
+	light += lamp * 1.15;
+	vec3 c = paint * light * b.a;
+	// the engraving holds a little light of its own and drinks from nearby lamps
+	c += cl * m * (env.y * 0.10 * (0.7 + 0.6 * pulse.x) + dot(lamp, vec3(0.30))) * 0.55 * b.a;
+	c += cl * line * (env.y * 0.16 + dot(lamp, vec3(0.2))) * b.a;
+
+	// --- inserts: a lamp behind coloured glass, words printed on top
+	vec2 idk = texture(id_tex, uv).rg;
+	if (ins > 0.001 && (idk.g < 0.25 || idk.g > 0.75)) {
+		int row = idk.g > 0.5 ? 1 : 0;
+		vec4 L = texelFetch(lamp_tex, ivec2(int(idk.r * 255.0 + 0.5), row), 0);
+		float core = smoothstep(0.0, 0.17, di);
+		float ring = exp(-pow((di - 0.012) / 0.012, 2.0));
+		// frosted glass has a grain
+		float grain = 0.9 + 0.2 * vnoise(p * 34.0);
+		vec3 glass = mix(cb, ca, 0.20) * (0.35 + 0.5 * core) * (light * 0.9 + 0.03) * b.a;
+		glass += ring * (sky * 0.25 + 0.08) * (env.x + 0.10);
+		vec3 lit = L.rgb * (0.42 + 1.55 * core * core) * grain;
+		float printed = ink * smoothstep(0.030, 0.045, di);
+		vec3 g = glass * (1.0 - 0.75 * printed) + lit * (1.0 - 0.94 * printed);
+		c = mix(c, g, ins);
+	}
+
+	// --- ball shadows
+	float sh = shadow(ball0, p) + shadow(ball1, p) + shadow(ball2, p) + shadow(ball3, p);
+	c *= 1.0 - clamp(sh, 0.0, 0.85) * (1.0 - ins * 0.4);
+
+	// --- the storm's dark comes up from the drain
+	if (dark > 0.001) {
+		float n = vnoise(p * 1.4 + TIME * vec2(0.3, 0.9)) * 0.6 + vnoise(p * 4.0 - TIME * vec2(0.9, 0.2)) * 0.4;
+		float edge = p.y - mix(0.0, 14.0, dark) - (n - 0.5) * 3.2;
+		float k = smoothstep(1.4, -1.0, edge);
+		float st = hash12(floor(p * 22.0) + floor(TIME * 24.0));
+		c = mix(c, vec3(st * st * 0.22) + vec3(0.25, 0.01, 0.01) * exp(-abs(edge) * 2.0), k * 0.9);
+	}
+
+	// --- lacquer
+	vec3 v = normalize(CAMERA_POSITION_WORLD - wp);
+	vec3 r = reflect(-v, vec3(0.0, 1.0, 0.0));
+	float f = 0.03 + 0.97 * pow(1.0 - v.y, 5.0);
+	float sheen = smoothstep(0.35, 1.0, (p.y + 1.0) / 23.0);
+	c += (sky * (0.35 + 0.65 * sheen) + ca * 0.12 * sheen) * f * env.z * (0.35 + env.x);
+
+	c += mix(p_a1.rgb, vec3(1.0), 0.35) * wipe_edge(p) * (0.55 + m * 1.6 + line);
+	c += pulse.w * vec3(0.55, 0.65, 0.9) * (0.25 + m) * b.a;
+	ALBEDO = expose(c) + (hash12(FRAGCOORD.xy) - 0.5) * 0.006;
+}

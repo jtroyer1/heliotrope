@@ -1,0 +1,299 @@
+class_name Stage
+extends Node3D
+## The table, the room around it and the light on both.
+##
+## It knows how to look like any hour of the night and how to turn from one into
+## the next. It knows nothing about rules or points.
+
+signal turned(level: int)
+
+const C := Layout.FIELD_C
+const FAR := 100.0
+
+var lay: Layout
+var sim: Sim
+var lamps: Lamps
+var view: TableView
+var face: Face
+var rig: CameraRig
+var world: World
+var props: PropSet
+var around: WorldProps
+var level := 0
+var beat := 0.0
+var beacons: Array = []                 # [node, material, power, goal, position]
+var moons: Array = []                   # [node, material, scale, goal]
+var dark := 0.0                         # the storm's tide, 0..1
+var storm_flash := 0.0
+
+var _sets: Array[PropSet] = []
+var _rounds: Array[WorldProps] = []
+var _old_props: PropSet
+var _old_around: WorldProps
+var _wipe := Vector4(C.x, C.y, FAR, 0.0)
+var _turning := false
+var _next := 0
+var _t := 0.0
+
+
+func setup() -> void:
+	lay = Layout.new()
+	sim = Sim.new(lay)
+	var we := WorldEnvironment.new()
+	var e := Environment.new()
+	e.background_mode = Environment.BG_COLOR
+	e.background_color = Color(0.01, 0.008, 0.016)
+	we.environment = e
+	add_child(we)
+	lamps = Lamps.new()
+	add_child(lamps)
+	lamps.setup(lay)
+	view = TableView.new()
+	add_child(view)
+	view.setup(lay, sim, lamps)
+	face = Face.new()
+	add_child(face)
+	rig = CameraRig.new()
+	add_child(rig)
+	world = World.new()
+	add_child(world)
+	world.setup()
+	_beacons()
+	_moons()
+
+
+## Everything a level needs is built once, up front, so that turning into it
+## later never makes the ball stutter.
+func build(l: int) -> void:
+	var p := PropSet.new()
+	add_child(p)
+	p.setup(l)
+	_sets.append(p)
+	var a := WorldProps.new()
+	add_child(a)
+	a.setup(l)
+	_rounds.append(a)
+	_park(p, a)
+
+
+func _park(p: PropSet, a: WorldProps) -> void:
+	p.grow = 0.0
+	p.grow_goal = 0.0
+	p.visible = false
+	a.grow = 0.0
+	a.grow_goal = 0.0
+	a.visible = false
+
+
+## the shader compiler wants to have seen each thing once before we need it
+func rehearse(l: int) -> void:
+	for i in _sets.size():
+		_sets[i].visible = i == l
+		_rounds[i].visible = i == l
+		if i == l:
+			_sets[i].grow = 1.0; _sets[i].grow_goal = 1.0
+			_rounds[i].grow = 1.0; _rounds[i].grow_goal = 1.0
+			_sets[i].update(0.016, 0.0, Vector2.ZERO)
+			_rounds[i].update(0.016, 0.0)
+	world.set_level(0, l)
+
+
+func _palette(slot: int, l: int) -> void:
+	var L: Dictionary = Levels.DATA[l]
+	for k: Array in [["base", "base"], ["deep", "deep"], ["line", "ink"], ["a", "a"], ["b", "b"], ["sky", "sky"], ["env", "env"]]:
+		RenderingServer.global_shader_parameter_set("p_%s%d" % [k[0], slot], L[k[1]])
+
+
+func _lamp_colours(l: int) -> void:
+	var L: Dictionary = Levels.DATA[l]
+	lamps.pal_a = L.a; lamps.pal_b = L.b; lamps.pal_c = L.c
+	lamps.ball_power = L.get("ball", 1.0)
+
+
+## be this level, now
+func show_level(l: int) -> void:
+	for i in _sets.size():
+		if i != l: _park(_sets[i], _rounds[i])
+	level = l
+	_next = l
+	_turning = false
+	props = _sets[l]
+	around = _rounds[l]
+	props.visible = true
+	props.grow = 1.0
+	props.grow_goal = 1.0
+	around.visible = true
+	around.grow = 1.0
+	around.grow_goal = 1.0
+	_palette(0, l)
+	_palette(1, l)
+	var L: Dictionary = Levels.DATA[l]
+	view.set_motif(L.motif, L.motif)
+	_lamp_colours(l)
+	world.set_level(0, l)
+	world.set_level(1, -1)
+	_wipe = Vector4(C.x, C.y, FAR, 0.0)
+	face.bloom_goal = 0.25 + l * 0.16
+	face.wake_goal = 0.1 + l * 0.14
+
+
+## become the next one, from the middle of the sunflower outward
+func turn_to(l: int) -> void:
+	if _turning:
+		_settle()
+	if l == level:
+		return
+	_next = l
+	_turning = true
+	_old_props = props
+	_old_around = around
+	_old_props.grow_goal = 0.0
+	_old_around.grow_goal = 0.0
+	_palette(0, level)
+	_palette(1, l)
+	view.set_motif(Levels.DATA[level].motif, Levels.DATA[l].motif)
+	world.set_level(1, l)
+	_wipe = Vector4(C.x, C.y, -0.3, 1.0)
+
+
+func _settle() -> void:
+	if not _turning:
+		return
+	_turning = false
+	level = _next
+	_swap_props()
+	# everything from any other hour goes, even if this one was overtaken on the way in
+	for i in _sets.size():
+		if i != level: _park(_sets[i], _rounds[i])
+	_palette(0, level)
+	_lamp_colours(level)                 # the ring may not have got that far
+	view.set_motif(Levels.DATA[level].motif, Levels.DATA[level].motif)
+	world.settle()
+	_wipe = Vector4(C.x, C.y, FAR, 0.0)
+	turned.emit(level)
+
+
+func _swap_props() -> void:
+	if props == _sets[_next]:
+		return
+	props = _sets[_next]
+	around = _rounds[_next]
+	props.visible = true
+	props.grow = 0.0
+	props.grow_goal = 1.0
+	props.energy = PackedFloat32Array([0.3, 0.3, 0.3])
+	around.visible = true
+	around.grow = 0.0
+	around.grow_goal = 1.0
+	face.bloom_goal = 0.25 + _next * 0.16
+	face.wake_goal = 0.1 + _next * 0.14
+
+
+func turning() -> bool:
+	return _turning
+
+
+# ------------------------------------------------------------------- the pointers
+func _beacons() -> void:
+	var g := Geo.new()
+	var n := 28
+	var h := 3.4
+	for j in 2:
+		for i in n + 1:
+			var a := TAU * i / n
+			var d := Vector3(cos(a), 0, sin(a))
+			g.vert(d * (0.46 if j == 0 else 0.62) + Vector3(0, h * j, 0), d, Vector2(float(i) / n, j))
+	for i in n:
+		g.quad(i, i + 1, n + 1 + i + 1, n + 1 + i)
+	var mesh := g.commit()
+	for k in 6:
+		var m := Mats.make("beacon", {"seed": k * 0.37})
+		m.render_priority = 8
+		var mi := MeshInstance3D.new()
+		mi.mesh = mesh
+		mi.material_override = m
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.visible = false
+		add_child(mi)
+		beacons.append([mi, m, 0.0, 0.0, Vector2.ZERO])
+
+
+## where columns of light should stand: an array of table positions
+func point_at(spots: Array) -> void:
+	for k in beacons.size():
+		var b: Array = beacons[k]
+		var here: Vector2 = b[4]
+		if k < spots.size():
+			if here != spots[k] and b[2] > 0.02:
+				b[3] = 0.0           # fade out first, then move
+			else:
+				b[4] = spots[k]
+				b[3] = 1.0
+		else:
+			b[3] = 0.0
+
+
+func _moons() -> void:
+	var sm := SphereMesh.new()
+	sm.radius = 0.36
+	sm.height = 0.72
+	sm.radial_segments = 28
+	sm.rings = 14
+	for k in 8:
+		# one whole month: a sliver, half, full, and back again
+		var m := Mats.make("moon", {"phase": 1.0 - absf(k - 4) / 4.0, "wane": 1.0 if k > 4 else 0.0, "seed": k * 1.7})
+		var mi := MeshInstance3D.new()
+		mi.mesh = sm
+		mi.material_override = m
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.visible = false
+		add_child(mi)
+		moons.append([mi, m, 0.0, 0.0])
+
+
+# ------------------------------------------------------------------------ frame
+func update(delta: float, look: Vector2, has_ball: bool) -> void:
+	_t += delta
+	if _turning:
+		var was := _wipe.z
+		_wipe.z += delta * (2.2 + maxf(_wipe.z, 0.0) * 1.9)
+		_wipe.w = clampf(1.35 - _wipe.z * 0.022, 0.25, 1.0)
+		if was < 3.4 and _wipe.z >= 3.4:
+			_lamp_colours(_next)
+		if was < 9.0 and _wipe.z >= 9.0:
+			# the ring has reached the bumpers: the old props are gone, the new ones come up
+			var op := _old_props
+			_swap_props()
+			_old_props = op
+		if _wipe.z > 46.0:
+			_settle()
+	RenderingServer.global_shader_parameter_set("wipe", _wipe)
+	storm_flash = maxf(storm_flash - delta * 3.2, 0.0)
+	RenderingServer.global_shader_parameter_set("pulse", Vector4(beat, 0.0, 0.0, storm_flash * storm_flash))
+	view.mat_field.set_shader_parameter("dark", dark)
+	lamps.beat = beat
+	view.update(delta)
+	face.look_at = look
+	face.update(delta, beat)
+	for p: PropSet in ([props, _old_props] if _old_props != null and _old_props != props else [props]):
+		p.update(delta, beat, look)
+		if p.grow <= 0.0 and p.grow_goal <= 0.0: p.visible = false
+	for a: WorldProps in ([around, _old_around] if _old_around != null and _old_around != around else [around]):
+		a.look_at = look
+		a.update(delta, beat)
+		if a.grow <= 0.0 and a.grow_goal <= 0.0: a.visible = false
+	for b: Array in beacons:
+		b[2] = move_toward(b[2], b[3], delta * 4.5)
+		var mi: MeshInstance3D = b[0]
+		mi.visible = b[2] > 0.01
+		if mi.visible:
+			mi.position = Geo.w3(b[4], 0.02)
+			b[1].set_shader_parameter("power", b[2] * (0.85 + 0.25 * beat))
+	for m: Array in moons:
+		m[2] = move_toward(m[2], m[3], delta * 2.6)
+		var mi: MeshInstance3D = m[0]
+		mi.visible = m[2] > 0.01
+		mi.scale = Vector3.ONE * maxf(m[2], 0.01)
+	lamps.update(delta)
+	rig.update(delta, look, has_ball)
+	world.update(delta, rig.cam, _wipe if _turning else Vector4(C.x, C.y, -1.0, 0.0))

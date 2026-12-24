@@ -1,0 +1,571 @@
+#!/usr/bin/env python3
+"""Every small sound. The tuned ones are written in C and moved at run time to
+whatever key the current level is in, so the ball is always playing along."""
+import sys, os
+import numpy as np
+from scipy.signal import fftconvolve
+from synth import *
+
+OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(RAW, "sfx")
+S = {}
+
+
+def sfx(name=None, db=-16.0, stereo=False):
+    def w(f):
+        S[name or f.__name__.strip("_")] = (f, db, stereo)
+        return f
+    return w
+
+
+def Z(t):
+    return np.zeros(secs(t))
+
+
+def mix(t, *parts):
+    y = Z(t)
+    for at, x, g in parts:
+        put(y, x, secs(at), g)
+    return y
+
+
+def nt(p, m, d, v=1.0, **k):
+    return P[p].note(m, d, v, **k)
+
+
+def wet(y, amt=.2, t=1.6, tail=1.0, st=True, dly=0.0):
+    k = min(secs(.30), len(y) // 3)
+    y = y.copy()
+    y[-k:] *= np.cos(np.linspace(0, np.pi / 2, k)) ** 2
+    y = np.concatenate([y, Z(tail)])
+    ir = reverb_ir(t, 6500)
+    a = chorus(y, depth=.0012, rate=.5, mix=.25) if st else np.stack([y, y], 1)
+    w = np.stack([fftconvolve(y, ir[:, c])[:len(y)] for c in range(2)], 1)
+    out = a + w * amt
+    if dly:
+        for k in range(1, 5):
+            n = secs(dly * k)
+            if n < len(out):
+                out[n:] += a[:-n] * .38 ** k * np.array([1.2, .5] if k % 2 else [.5, 1.2])
+    return out if st else out.mean(1)
+
+
+def click(f=2500, t=.002, n=.02):
+    k = secs(n)
+    return hp(noise(k), f) * expd(k, t)
+
+
+def thunk(f0=140, f1=62, t=.03, n=.12):
+    k = secs(n)
+    return np.sin(sweep(f1 + (f0 - f1) * expd(k, .012), k)) * expd(k, t)
+
+
+def ring(fs, t, n, seed=0):
+    r = np.random.default_rng(seed)
+    k = secs(n)
+    i = np.arange(k) / SR
+    return sum(np.sin(2 * np.pi * f * i + r.uniform(0, 6)) * expd(k, t * r.uniform(.6, 1.2)) for f in fs) / len(fs)
+
+
+def whoosh(n, f0, f1, q=1.4, shape=2.0):
+    k = secs(n)
+    x = noise(k)
+    out = np.zeros(k)
+    blocks = 40
+    m = k // blocks
+    for b in range(blocks):
+        u = b / (blocks - 1)
+        f = f0 * (f1 / f0) ** u
+        a = max(b * m - 600, 0)
+        e = min((b + 1) * m + 600, k)
+        seg = bp(x[max(a - 2000, 0):e], f / q, f * q)[-(e - a):]
+        w = np.ones(e - a)
+        w[:600] *= np.linspace(0, 1, 600) if a else 1
+        w[-600:] *= np.linspace(1, 0, 600) if e < k else 1
+        out[a:e] += seg * w
+    u = np.linspace(0, 1, k)
+    return out * (np.sin(np.pi * u ** .8) ** shape)
+
+
+# ------------------------------------------------------------------ mechanical
+@sfx(db=-19)
+def flip_up(): return mix(.11, (0, thunk(170, 70, .020, .1), .9), (0, click(1800, .0022), .8), (.004, ring([880, 1430, 2210], .010, .06, 1), .5), (.022, click(3000, .0015), .35))
+
+
+@sfx(db=-25)
+def flip_dn(): return mix(.09, (0, thunk(110, 60, .014, .07), .6), (0, click(2600, .0014), .5), (.010, ring([640, 1210], .008, .05, 2), .35))
+
+
+@sfx(db=-24)
+def metal0(): return mix(.14, (0, ring([2140, 3370, 4890, 6200], .022, .14, 3), .9), (0, click(4000, .001), .5))
+
+
+@sfx(db=-24)
+def metal1(): return mix(.14, (0, ring([2510, 3910, 5480], .018, .14, 4), .9), (0, click(4000, .001), .5))
+
+
+@sfx(db=-22)
+def rubber(): return mix(.10, (0, thunk(260, 150, .020, .1), .9), (0, click(1200, .002), .2))
+
+
+@sfx(db=-20)
+def target(): return mix(.22, (0, ring([720, 1180, 1960], .024, .15, 5), .8), (0, click(1500, .003), .7), (0, thunk(210, 95, .03, .15), .7), (0, nt("marimba", "C6", .05), .35))
+
+
+@sfx(db=-19)
+def drop(): return mix(.30, (0, thunk(240, 80, .03, .15), .9), (0, ring([540, 930, 1710], .03, .2, 6), .7), (.045, click(1400, .004, .03), .5), (.05, thunk(120, 70, .03, .12), .5))
+
+
+@sfx(db=-19)
+def reset(): return mix(.42, (0, click(1200, .004, .03), .8), (.03, ring([410, 760, 1330], .03, .2, 7), .8), (.06, thunk(160, 60, .05, .2), 1.0), (.10, click(2200, .003, .03), .6), (.16, click(2600, .003, .03), .4))
+
+
+@sfx(db=-17)
+def knocker():
+    return mix(.30, (0, click(700, .006, .05), 1.2), (0, thunk(310, 120, .035, .2), 1.3), (0, ring([510, 830, 1270, 2100], .025, .2, 8), .9))
+
+
+@sfx(db=-28)
+def pull(): return mix(.05, (0, click(2400, .0016), .7), (0, ring([1330, 2480], .006, .04, 9), .6))
+
+
+@sfx(db=-17)
+def launch():
+    k = secs(.75)
+    i = np.arange(k) / SR
+    sp = np.sin(2 * np.pi * 96 * i + 5 * np.exp(-i / .12) * np.sin(2 * np.pi * 143 * i)) * expd(k, .10)
+    return mix(.8, (0, thunk(220, 60, .05, .2), 1.0), (0, click(1200, .005, .04), .8), (0, sp, .6), (.02, whoosh(.65, 500, 5200, 1.5, 1.2), 1.6), (.02, nt("square", "C4", .30, .6, glide="C3", gtime=.10), .22))
+
+
+@sfx(db=-20)
+def kickout(): return mix(.40, (0, thunk(260, 60, .05, .2), 1.0), (0, click(900, .006, .05), 1.0), (.01, whoosh(.32, 900, 4200, 1.5, 1.0), 1.2))
+
+
+# --------------------------------------------------------------------- playing
+def _bump(m, seed):
+    z = Patch(3, (1, 2, 1, 1), (2.8, 1.6, 2.4, 1.0), (.001, .001, .001, .001), (.07, .05, .10, .16), (.0, .0, .05, .0), (.03, .03, .03, .06), fb=1.4, bend=14, btime=.022)
+    return mix(.42, (0, kick(.9, 210, 62, .07, .3), .75), (0, z.note(m, .16, 1.0), .80), (0, nt("glass", N(m) + 12, .10, .8), .30), (.055, z.note(N(m) + 12, .05, .7), .22), (0, click(2200, .003), .4))
+
+
+@sfx(db=-16.5)
+def bump0(): return _bump("C5", 1)
+
+
+@sfx(db=-16.5)
+def bump1(): return _bump("G5", 2)
+
+
+@sfx(db=-16.5)
+def bump2(): return _bump("C6", 3)
+
+
+@sfx(db=-17.5)
+def sling():
+    z = Patch(3, (1, 3, 1, 1), (2.6, 1.2, 2.0, 1.0), (.001,) * 4, (.05, .03, .06, .10), (0, 0, 0, 0), (.03,) * 4, fb=1.6, bend=9, btime=.018)
+    return mix(.28, (0, click(1500, .004, .03), .7), (0, thunk(300, 110, .03, .14), .8), (0, z.note("G4", .08), .6), (.045, z.note("C5", .09), .6))
+
+
+for _k, _m in enumerate(["C5", "D5", "F5", "G5", "C6"]):
+    def _f(m=_m):
+        return wet(mix(.45, (0, nt("bell", m, .20, .9), .6), (0, nt("square", m, .12, .8), .5), (.07, nt("glass", N(m) + 12, .15, .7), .35), (0, click(2500, .002), .3)), .12, 1.0, .25, False)
+    S[f"letter{_k}"] = (_f, -17.5, False)
+
+
+@sfx(db=-15.5, stereo=True)
+def bank():
+    y = Z(1.5)
+    for k, m in enumerate(["C5", "G5", "C6", "D6", "G6", "C7"]):
+        put(y, nt("bell", m, .3, .9), secs(k * .062), .42)
+        put(y, nt("square", N(m) - 12, .10, .8), secs(k * .062), .30)
+    for m in ["C4", "G4", "C5", "D5"]:
+        put(y, nt("brass", m, .55, .85), secs(.40), .22)
+    put(y, crash(.6, .4), secs(.40), .7)
+    return wet(y, .22, 1.8, .7)
+
+
+@sfx(db=-23)
+def spin(): return mix(.12, (0, ring([1890, 3120, 5230], .014, .1, 11), .7), (0, nt("marimba", "C6", .03, .9), .6), (.016, click(3000, .001), .3))
+
+
+@sfx(db=-20)
+def lane(): return wet(mix(.6, (0, nt("glass", "C6", .3, .8), .6), (0, nt("glass", "G6", .3, .5), .35), (0, click(3000, .002), .3)), .15, 1.2, .3, False)
+
+
+@sfx(db=-16, stereo=True)
+def lanes():
+    y = Z(1.1)
+    for k, m in enumerate(["G5", "C6", "G6"]):
+        put(y, nt("bell", m, .5, .9), secs(k * .11), .5)
+        put(y, nt("lead", N(m) - 12, .12, .9), secs(k * .11), .35)
+    for m in ["C5", "G5", "C6", "D6"]:
+        put(y, nt("harp", m, .4, .8), secs(.34), .25)
+    return wet(y, .25, 1.8, .7, dly=.11)
+
+
+@sfx(db=-19)
+def orbit(): return mix(.95, (0, whoosh(.9, 400, 6000, 1.5, 1.3), 1.8), (0, nt("square", "C5", .5, .6, glide="C4", gtime=.18), .20), (0, nt("ondes", "G5", .5, .6, glide="G4", gtime=.18), .20))
+
+
+@sfx(db=-19)
+def ramp():
+    y = Z(.75)
+    for k in range(9):
+        put(y, nt("kalimba", ["C5", "D5", "G5", "C6", "D6", "G6", "C7", "D7", "G7"][k], .08, .6 + .04 * k), secs(k * .052), .5)
+    put(y, whoosh(.6, 700, 7000, 1.4, 1.2), 0, 1.2)
+    return y
+
+
+@sfx(db=-15.5, stereo=True)
+def ramp_done():
+    y = Z(1.4)
+    seq = ["C7", "G6", "D6", "C6", "G5", "D5", "C5", "G5", "C6", "D6", "G6", "C7"]
+    for k, m in enumerate(seq):
+        put(y, nt("glass", m, .2, .8), secs(k * .045), .40)
+    for m in ["C4", "G4", "D5", "G5"]:
+        put(y, nt("epiano", m, .7, .9), secs(.30), .28)
+    put(y, nt("brass", "C5", .35, .8), secs(.54), .25)
+    put(y, nt("brass", "G5", .35, .8), secs(.54), .25)
+    return wet(y, .25, 1.9, .6, dly=.09)
+
+
+@sfx(db=-17)
+def knock():
+    k = secs(.3)
+    return mix(.35, (0, thunk(330, 145, .040, .25), 1.1), (0, ring([410, 690, 1120], .022, .2, 12), .8), (0, bp(noise(k), 300, 1800) * expd(k, .007), .9))
+
+
+@sfx(db=-19, stereo=True)
+def lid():
+    k = secs(.7)
+    i = np.arange(k) / SR
+    f = 180 + 260 * np.clip(i / .55, 0, 1) + 14 * np.sign(np.sin(2 * np.pi * 34 * i))
+    m = np.sin(sweep(f, k) + 1.6 * np.sin(sweep(f * 2.01, k))) * np.minimum(i / .02, 1) * np.clip((.62 - i) / .06, 0, 1)
+    y = mix(1.5, (0, m, .35), (0, click(1800, .003), .5), (.60, thunk(200, 90, .03, .12), .6))
+    for m_, g in [("C5", .3), ("G5", .3), ("D6", .25), ("G6", .2)]:
+        put(y, nt("choir", m_, .6, .8), secs(.25), g)
+    return wet(y, .3, 2.0, .6)
+
+
+@sfx(db=-15.5, stereo=True)
+def lock():
+    y = mix(1.8, (0, thunk(180, 38, .20, .6), 1.4), (0, click(700, .008, .06), .8), (.02, ring([210, 340, 560, 910], .06, .4, 13), .9))
+    for k, m in enumerate(["C3", "G3", "D4", "G4", "C5"]):
+        put(y, nt("epiano", m, 1.0, .9), secs(.10 + k * .035), .30)
+    put(y, nt("choir", "G5", .8, .7), secs(.2), .3)
+    return wet(y, .3, 2.4, .8)
+
+
+@sfx(db=-13.5, stereo=True)
+def jackpot():
+    y = Z(2.4)
+    put(y, crash(1.0, .8), 0, 1.3); put(y, kick(1, 200, 40, .25), 0, 1.1); put(y, kick(1, 200, 40, .25), secs(.36), 1.0)
+    for t, ch, d in [(0, ["C4", "G4", "C5", "G5"], .22), (.18, ["C4", "G4", "C5", "G5"], .12), (.36, ["D4", "A4", "D5", "A5"], .16), (.54, ["G4", "D5", "G5", "C6"], .9)]:
+        for m in ch:
+            put(y, nt("brass", m, d, 1.0), secs(t), .26)
+            put(y, nt("lead", m, d, .8), secs(t), .10)
+    for k in range(26):
+        put(y, nt("bell", ["C6", "D6", "G6", "A6", "C7", "D7"][k % 6], .1, .8), secs(.54 + k * .036), .20)
+    return wet(y, .24, 2.0, .7, dly=.12)
+
+
+@sfx("super", db=-12.5, stereo=True)
+def super_():
+    y = Z(3.2)
+    put(y, crash(1.0, 1.0), 0, 1.4); put(y, crash(1.0, 1.2), secs(1.2), 1.4)
+    for t in (0, .15, .3, .45, .6, .75, .9, .975, 1.05, 1.125):
+        put(y, tom("C3", .9), secs(t), .8)
+    put(y, kick(1, 220, 36, .4), secs(1.2), 1.4)
+    for k, t in enumerate([0, .3, .6, .9]):
+        for m in ["C4", "G4", "C5", "D5"]:
+            put(y, nt("brass", N(m) + [0, 2, 5, 7][k], .24, 1.0), secs(t), .24)
+    for m in ["C3", "C4", "G4", "C5", "D5", "G5", "C6"]:
+        put(y, nt("brass", m, 1.3, 1.0), secs(1.2), .20); put(y, nt("choir", m, 1.4, 1.0), secs(1.2), .22)
+    for k in range(40):
+        put(y, nt("glass", ["C6", "D6", "G6", "C7", "D7", "G7"][(k * 5) % 6], .1, .8), secs(1.2 + k * .034), .22)
+    return wet(y, .28, 2.6, .9, dly=.13)
+
+
+@sfx(db=-15, stereo=True)
+def cue():
+    y = Z(.9)
+    for k, m in enumerate(["G5", "C6"]):
+        put(y, nt("bell", m, .4, 1.0), secs(k * .085), .55); put(y, nt("brass", N(m) - 12, .10 + .28 * k, .95), secs(k * .085), .40)
+        put(y, nt("glass", N(m) + 12, .3, .8), secs(k * .085), .25)
+    put(y, nt("sub", "C3", .3, .9), secs(.085), .4)
+    return wet(y, .22, 1.7, .6, dly=.1)
+
+
+@sfx(db=-13.5, stereo=True)
+def cue_done():
+    y = Z(2.4)
+    seq = [("G4", 0, .12), ("C5", .12, .12), ("D5", .24, .12), ("G5", .36, .22), ("D5", .60, .10), ("G5", .72, .10), ("C6", .84, 1.0)]
+    for m, t, d in seq:
+        for p, g in (("brass", .42), ("lead", .22), ("bell", .25)):
+            put(y, nt(p, m, d, 1.0), secs(t), g)
+        put(y, nt("brass", N(m) - 12, d, .9), secs(t), .25)
+    for m in ["C3", "G3", "C4", "D4", "G4"]:
+        put(y, nt("strings", m, 1.1, 1.0), secs(.84), .28)
+    put(y, crash(.9, .7), secs(.84), 1.1); put(y, kick(1, 200, 40, .3), secs(.84), 1.0)
+    for t in (0, .12, .24, .36, .60, .72):
+        put(y, snare(.5), secs(t), .5)
+    return wet(y, .25, 2.2, .8)
+
+
+@sfx(db=-13, stereo=True)
+def levelup():
+    """1.9 s of everything gathering, then the world changes at exactly 1.9.
+    It gathers late: the machine is speaking its last line of the hour through the first half."""
+    H = 1.9
+    y = Z(5.4)
+    k = secs(H)
+    i = np.arange(k) / SR
+    put(y, whoosh(H, 180, 9000, 1.6, .5) * np.linspace(0, 1, k) ** 3.2, 0, 2.6)
+    f = 65.4 * 2 ** (4 * (i / H) ** 1.6)
+    put(y, np.tanh(2.2 * np.sin(sweep(f, k) + 1.8 * (i / H) * np.sin(sweep(f * 1.005, k)))) * (i / H) ** 3.2, 0, .32)
+    t, n = 0.0, 0
+    sc = [0, 2, 5, 7, 9]
+    while t < H - .03:
+        m = 60 + 12 * (n // 5 % 4) + sc[n % 5]
+        put(y, nt("kalimba", m, .06, .4 + .5 * t / H), secs(t), .10 + .28 * (t / H) ** 2)
+        t += .13 * (1 - t / H) + .022
+        n += 1
+    a = secs(H)
+    put(y, kick(1, 260, 32, .55), a, 1.8); put(y, crash(1, 1.4), a, 1.8)
+    for m, g in [("C2", .5), ("C3", .4), ("G3", .28), ("C4", .26), ("G4", .24), ("C5", .2), ("D5", .2), ("G5", .18)]:
+        put(y, nt("brass", m, 1.5, 1.0), a, g * .75); put(y, nt("choir", m, 2.4, 1.0), a, g * .8); put(y, nt("strings", m, 2.4, .9), a, g * .6)
+    for q in range(34):
+        put(y, nt("glass", [84, 86, 91, 96, 98, 103][(q * 5) % 6], .2, .8 * .965 ** q), a + secs(.05 + q * .062), .26)
+    return wet(y, .32, 3.2, .8, dly=.18)
+
+
+@sfx(db=-14.5, stereo=True)
+def extra():
+    y = Z(1.7)
+    put(y, knocker(), 0, 1.2)
+    for k, m in enumerate(["C5", "G5", "C6", "G5", "C6", "D6", "G6"]):
+        put(y, nt("square", m, .08, .9), secs(.10 + k * .078), .42); put(y, nt("bell", N(m) + 12, .15, .8), secs(.10 + k * .078), .22)
+    for m in ["C4", "G4", "C5", "D5", "G5"]:
+        put(y, nt("brass", m, .6, .9), secs(.66), .2)
+    return wet(y, .24, 1.9, .7, dly=.12)
+
+
+@sfx(db=-18, stereo=True)
+def save_():
+    y = Z(1.0)
+    for k, m in enumerate(["G5", "D5", "G5"]):
+        put(y, nt("flute", m, .14 if k < 2 else .4, .8), secs(k * .13), .5); put(y, nt("glass", N(m) + 12, .2, .6), secs(k * .13), .25)
+    return wet(y, .28, 1.8, .6)
+
+
+@sfx(db=-15, stereo=True)
+def skill():
+    y = Z(1.2)
+    for k in range(18):
+        put(y, nt("glass", [72, 74, 79, 84, 86, 91, 96][k % 7] + 12 * (k // 12), .12, .85), secs(k * .036), .34)
+    for m in ["C5", "G5", "D6"]:
+        put(y, nt("brass", m, .45, .9), secs(.42), .24)
+    return wet(y, .28, 1.9, .7, dly=.1)
+
+
+@sfx(db=-24)
+def tick(): return mix(.10, (0, nt("square", "C6", .03, .9), .6), (0, nt("marimba", "C7", .03, .9), .4))
+
+
+@sfx(db=-15.5, stereo=True)
+def total():
+    y = Z(1.3)
+    for m in ["C3", "G3", "C4", "D4", "G4", "C5"]:
+        put(y, nt("brass", m, .35, 1.0), 0, .24); put(y, nt("epiano", m, .9, .9), 0, .24)
+    put(y, kick(1), 0, .9); put(y, crash(.6, .4), 0, .8)
+    return wet(y, .22, 1.8, .6)
+
+
+@sfx(db=-15, stereo=True)
+def start():
+    """relays, a coil, a held breath, a chord"""
+    y = Z(3.0)
+    r = np.random.default_rng(4)
+    for q in range(16):
+        put(y, click(r.uniform(800, 2600), .003, .03), secs(q * .055 + r.uniform(0, .02)), .6 * (.6 + .4 * r.random()))
+        put(y, ring([r.uniform(500, 1600), r.uniform(1600, 3000)], .008, .05, q), secs(q * .055), .4)
+    k = secs(1.3)
+    i = np.arange(k) / SR
+    f = 55 * 2 ** (3.0 * (i / 1.3) ** 1.3)
+    put(y, np.sin(sweep(f, k) + 2.0 * np.sin(sweep(f * 2, k)) * (i / 1.3)) * np.minimum(i / .1, 1) * np.clip((1.3 - i) / .03, 0, 1), secs(.1), .32)
+    put(y, whoosh(1.3, 200, 6000, 1.6, .7), secs(.1), 1.3)
+    a = secs(1.42)
+    put(y, kick(1, 220, 40, .3), a, 1.2); put(y, crash(.8, .8), a, 1.0)
+    for m in ["C3", "G3", "C4", "G4", "D5", "G5"]:
+        put(y, nt("brass", m, .5, .95), a, .20); put(y, nt("choir", m, 1.2, .9), a, .26); put(y, nt("epiano", m, 1.2, .8), a, .16)
+    for q, m in enumerate(["G5", "C6", "D6", "G6"]):
+        put(y, nt("glass", m, .5, .8), a + secs(.12 * q), .3)
+    return wet(y, .28, 2.2, .8, dly=.14)
+
+
+@sfx(db=-16.5, stereo=True)
+def coin():
+    y = mix(1.4, (0, click(900, .004, .04), 1.0), (.012, ring([1230, 2060, 3300], .02, .12, 21), .7), (.06, click(1600, .003, .03), .5))
+    for q, m in enumerate(["G5", "C6"]):
+        put(y, nt("glass", m, .7, .9), secs(.08 + .10 * q), .55); put(y, nt("bell", N(m) + 12, .5, .6), secs(.08 + .10 * q), .2)
+    return wet(y, .35, 2.4, 1.0, dly=.16)
+
+
+@sfx(db=-23)
+def move(): return mix(.12, (0, nt("marimba", "G5", .04, .8), .7), (0, click(2600, .0015), .3))
+
+
+@sfx(db=-19)
+def ok(): return mix(.40, (0, nt("bell", "C6", .12, .8), .5), (.07, nt("bell", "G6", .2, .9), .5))
+
+
+@sfx(db=-25)
+def petal(): return mix(.50, (0, nt("kalimba", "C6", .10, .9), .7), (0, nt("glass", "C7", .08, .5), .2))
+
+
+@sfx(db=-16.5, stereo=True)
+def drain():
+    y = Z(1.8)
+    put(y, nt("ondes", "C4", 1.0, .9, glide="G5", gtime=.35), 0, .55)
+    put(y, nt("choir", "G3", .9, .8), secs(.1), .45); put(y, nt("choir", "C4", .9, .8), secs(.1), .40)
+    put(y, thunk(130, 36, .30, .9), secs(.05), 1.1); put(y, whoosh(1.0, 2600, 220, 1.6, 1.0), 0, 1.2)
+    return wet(y, .35, 2.6, .9)
+
+
+@sfx(db=-17)
+def warn(): return mix(.55, (0, nt("growl", "C3", .14, 1), .6), (.18, nt("growl", "C3", .22, 1), .6), (0, nt("growl", "C#3", .14, 1), .4), (.18, nt("growl", "C#3", .22, 1), .4))
+
+
+@sfx(db=-15, stereo=True)
+def tilt():
+    k = secs(1.7)
+    i = np.arange(k) / SR
+    f = 330 * 2 ** (-2.6 * i / 1.7)
+    y = np.tanh(3 * np.sin(sweep(f, k) + 2.4 * np.sin(sweep(f * 1.5, k)))) * np.clip((1.7 - i) / .4, 0, 1) * .5
+    put(y, thunk(150, 30, .4, 1.2), 0, 1.4); put(y, click(300, .02, .2), 0, 1.0)
+    return wet(y, .25, 2.0, .7)
+
+
+@sfx(db=-15, stereo=True)
+def thunder():
+    k = secs(3.2)
+    i = np.arange(k) / SR
+    r = np.random.default_rng(6)
+    e = np.zeros(k)
+    for _ in range(26):
+        a = int(r.uniform(0, 1.3) ** 1.5 * SR)
+        e[a:] += expd(k - a, r.uniform(.05, .5)) * r.uniform(.2, 1) * np.exp(-a / SR * 1.0)
+    y = lp(noise(k), 420) * e * 3.0 + lp(noise(k), 90, 2) * e * 6
+    y += hp(noise(k), 1500) * expd(k, .05) * .9 + bp(noise(k), 400, 2400) * expd(k, .12) * .8
+    return wet(np.tanh(y * 1.2), .25, 3.0, .6)
+
+
+@sfx(db=-14, stereo=True)
+def push():
+    y = Z(1.6)
+    put(y, whoosh(.9, 250, 7000, 1.7, .8), 0, 2.4); put(y, kick(1, 260, 38, .35), 0, 1.4); put(y, crash(1, .7), secs(.02), 1.1)
+    for m in ["C3", "G3", "C4", "G4", "C5", "D5", "G5"]:
+        put(y, nt("brass", m, .55, 1.0, glide=N(m) - 5, gtime=.05), 0, .22)
+    for q in range(10):
+        put(y, nt("glass", [84, 86, 91, 96, 98][q % 5], .2, .8), secs(.15 + q * .05), .24)
+    return wet(y, .28, 2.2, .7)
+
+
+@sfx(db=-15.5, stereo=True)
+def moon():
+    y = Z(1.5)
+    for q, m in enumerate([60, 62, 67, 72, 74, 79, 84, 86, 91]):
+        put(y, nt("harp", m, .4, .8), secs(q * .042), .42)
+    put(y, nt("bell", "C6", .8, 1.0), secs(.38), .5); put(y, nt("choir", "G5", .8, .9), secs(.30), .4); put(y, nt("choir", "D6", .8, .8), secs(.34), .3)
+    return wet(y, .42, 3.2, 1.0, dly=.2)
+
+
+@sfx(db=-17)
+def combo(): return mix(.42, (0, nt("square", "C5", .06, .9), .5), (.06, nt("square", "G5", .06, .9), .5), (.12, nt("bell", "C6", .2, 1.0), .6))
+
+
+@sfx(db=-14.5, stereo=True)
+def fade():
+    """the lights going out, one bank at a time"""
+    y = Z(3.4)
+    k = secs(2.6)
+    i = np.arange(k) / SR
+    f = 440 * 2 ** (-3.2 * (i / 2.6) ** 1.4)
+    put(y, np.sin(sweep(f, k) + 1.5 * np.sin(sweep(f * 1.003, k))) * np.clip((2.6 - i) / 1.4, 0, 1), 0, .35)
+    for q in range(7):
+        put(y, click(700, .006, .05), secs(q * .30), .9); put(y, thunk(150 - 10 * q, 50, .06, .25), secs(q * .30), .8)
+        put(y, nt("epiano", [79, 74, 72, 67, 62, 60, 55][q], .7, .8 - .06 * q), secs(q * .30), .4)
+    return wet(y, .35, 3.0, 1.0)
+
+
+@sfx(db=-20)
+def heart(): return mix(.62, (0, thunk(95, 44, .07, .3), 1.2), (.24, thunk(80, 40, .06, .3), .8))
+
+
+# ---------------------------------------------------------------------- loops
+def _loop(n, f):
+    x = f(n * 2)
+    m = n // 4
+    y = x[m:m + n].copy()
+    w = np.linspace(0, 1, m)
+    y[-m:] = y[-m:] * np.sqrt(1 - w) + x[:m] * np.sqrt(w)
+    return y
+
+
+@sfx(db=-26)
+def roll():
+    def g(n):
+        r = bp(noise(n), 140, 900) + .35 * bp(noise(n), 1800, 4200)
+        i = np.arange(n) / SR
+        return r * (1 + .35 * np.sin(2 * np.pi * 13 * i) * np.sin(2 * np.pi * 5 * i))
+    return _loop(secs(1.0), g)
+
+
+@sfx(db=-24)
+def rail():
+    def g(n):
+        i = np.arange(n) / SR
+        return bp(noise(n), 1100, 5200) * (1 + .6 * np.sin(2 * np.pi * 41 * i)) + .5 * bp(noise(n), 300, 700)
+    return _loop(secs(1.0), g)
+
+
+@sfx(db=-27, stereo=True)
+def rain():
+    def g(n):
+        return hp(noise(n), 900) * .5 + bp(noise(n), 200, 700) * .5
+    n = secs(4.0)
+    return np.stack([_loop(n, g), _loop(n, g)], 1)
+
+
+def main():
+    os.makedirs(OUT, exist_ok=True)
+    rep, size = [], 0
+    for name, (f, db, st) in S.items():
+        y = f()
+        if y.ndim == 1 and st: y = np.stack([y, y], 1)
+        if y.ndim == 2 and not st: y = y.mean(1)
+        # brighten a touch, trim the silence behind it
+        if name not in ("roll", "rail", "rain"):
+            e = np.abs(y).max(1) if y.ndim == 2 else np.abs(y)
+            pk = e.max()
+            last = np.where(e > pk * .004)[0][-1]
+            y = y[:last + 1]
+            k = min(secs(.012), len(y) // 4)
+            fd = np.linspace(1, 0, k)
+            y[-k:] *= fd[:, None] if y.ndim == 2 else fd
+        # short sounds are balanced on their loudest 50 ms, long ones on loudness
+        w = secs(.05)
+        p = (y ** 2).mean(1) if y.ndim == 2 else y ** 2
+        r = np.sqrt(np.convolve(p, np.ones(w) / w, "same").max())
+        g = 10 ** ((db + 5) / 20) / (r + 1e-9)
+        y = y * g
+        pk = np.abs(y).max()
+        if pk > .92:
+            y = np.tanh(y / pk * 1.5) / np.tanh(1.5) * .92
+        save(f"{OUT}/{name}.wav", y)
+        size += os.path.getsize(f"{OUT}/{name}.wav")
+        rep.append(f"{name} {len(y) / SR:.2f}s pk{np.abs(y).max():.2f}")
+    print("  ".join(rep))
+    print(len(S), "sounds", size // 1024, "KB")
+
+
+if __name__ == "__main__":
+    main()
