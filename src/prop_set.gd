@@ -43,7 +43,7 @@ func setup(l: int) -> void:
 		var m := MeshInstance3D.new()
 		m.mesh = _arc
 		m.material_override = Mats.make("arc")
-		m.custom_aabb = AABB(Vector3(-8, -2, -26), Vector3(18, 8, 32))
+		m.custom_aabb = AABB(Vector3(-10, -3, -28), Vector3(21, 9, 32))
 		add_child(m)
 	_apply(0.0)
 

@@ -11,6 +11,7 @@ func _init() -> void:
 		"field": v.call(l.field_pos), "field_c": [Layout.FIELD_C.x, Layout.FIELD_C.y], "field_r": Layout.FIELD_R,
 		"lamps": {}, "gi": v.call(l.gi_pos), "walls": [], "posts": [], "bumpers": v.call(Layout.BUMPERS),
 		"eyes": v.call(Layout.EYES), "slings": [], "rails": [],
+		"disc_c": [Layout.DISC_C.x, Layout.DISC_C.y], "disc_r": Layout.DISC_R,
 	}
 	for i in Layout.Lamp.COUNT:
 		d.lamps[Layout.Lamp.keys()[i]] = {"i": i, "p": [l.lamp_pos[i].x, l.lamp_pos[i].y], "dir": l.lamp_dir[i]}

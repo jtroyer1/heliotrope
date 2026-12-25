@@ -265,7 +265,7 @@ func update(delta: float, look: Vector2, has_ball: bool) -> void:
 			var op := _old_props
 			_swap_props()
 			_old_props = op
-		if _wipe.z > 46.0:
+		if _wipe.z > 50.0:
 			_settle()
 	RenderingServer.global_shader_parameter_set("wipe", _wipe)
 	storm_flash = maxf(storm_flash - delta * 3.2, 0.0)
@@ -274,6 +274,7 @@ func update(delta: float, look: Vector2, has_ball: bool) -> void:
 	lamps.beat = beat
 	view.update(delta)
 	face.look_at = look
+	for i in 2: face.brow_goal[i] = 1.0 if sim.flippers[i].pressed else 0.0
 	face.update(delta, beat)
 	for p: PropSet in ([props, _old_props] if _old_props != null and _old_props != props else [props]):
 		p.update(delta, beat, look)

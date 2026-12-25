@@ -17,7 +17,9 @@ func _initialize() -> void:
 	while t < float(a.minutes) * 60.0:
 		if sim.balls.is_empty():
 			sim.set_tag("up_post", true)
-			sim.add_ball(Vector2(Layout.PLUNGER_X, Layout.PLUNGER_Y + 0.05), Vector2(0, randf_range(24.9, 27.8)))
+			sim.add_ball(Vector2(Layout.PLUNGER_X, Layout.PLUNGER_Y))
+			sim.turn_disc()
+			sim.strike(Game.launch_speed(randf()))
 			balls += 1
 		p.think(1.0 / 60.0)
 		sim.step(1.0 / 60.0)

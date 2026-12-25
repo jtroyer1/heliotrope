@@ -500,6 +500,81 @@ def fade():
 def heart(): return mix(.62, (0, thunk(95, 44, .07, .3), 1.2), (.24, thunk(80, 40, .06, .3), .8))
 
 
+# ------------------------------------------------- doors, ears, springs, stairs
+@sfx(db=-20)
+def flap(): return mix(.40, (0, ring([760, 1390, 2280, 3570], .030, .22, 15), .9), (0, thunk(230, 105, .025, .12), .8), (0, click(1700, .003, .03), .5), (.085, ring([830, 1510, 2420], .018, .12, 16), .42), (.150, ring([800, 1450, 2350], .014, .10, 17), .22), (.200, ring([810, 1470], .010, .08, 18), .10))
+
+
+@sfx(db=-20)
+def twang():
+    """a long spring let go: its high notes arrive before its low ones, over and over"""
+    k = secs(1.1)
+    i = np.arange(k) / SR
+    y = np.zeros(k)
+    for q in range(9):
+        u = np.clip(i - .010 - .062 * q - .004 * q * q, 0, None)
+        f = 105 + 4600 * np.exp(-u / (.016 + .009 * q))
+        y += np.sin(sweep(f, k)) * (u > 0) * np.minimum(u / .002, 1) * np.exp(-u / (.035 + .016 * q)) * .72 ** q
+    y += .55 * np.sin(2 * np.pi * 98 * i + 3.2 * np.exp(-i / .16) * np.sin(2 * np.pi * 147 * i)) * expd(k, .17)
+    return y
+
+
+def _round(T, f0, f1, notes, gain):
+    """something going round in a bowl: quicker as it gets nearer the middle"""
+    n = secs(T)
+    i = np.arange(n) / SR
+    f = f0 * (f1 / f0) ** (i / T)
+    a = 2 * np.pi * np.cumsum(f) / SR
+    side = .5 + .42 * np.cos(a)
+    e = np.minimum(i / .05, 1) * np.clip((T - i) / .06, 0, 1)
+    hush = bp(noise(n), 420, 2600) * (.35 + .65 * np.sin(a * .5) ** 2) * e * .55
+    hush += .10 * np.sin(sweep(f * 62, n)) * e
+    y = np.stack([hush * side, hush * (1 - side)], 1)
+    y = np.concatenate([y, np.zeros((secs(.5), 2))])
+    turn = np.searchsorted(a, np.arange(1, 60) * np.pi * .5)
+    turn = turn[turn < n]
+    for k, at in enumerate(turn):
+        m = notes[min(int(k * len(notes) / len(turn)), len(notes) - 1)]
+        x = nt("kalimba", m, .06, .8) * .6
+        g = nt("glass", N(m) + 12, .06, .7) * .3
+        for c, w in ((0, side[at]), (1, 1 - side[at])):
+            put(y[:, c], x, at, gain(k / len(turn)) * w * .9)
+            put(y[:, c], g, at, gain(k / len(turn)) * w * .9)
+    k = secs(.48)
+    y[-k:] *= (np.linspace(1, 0, k) ** 2)[:, None]            # it does not stop, it goes further away
+    return y
+
+
+@sfx(db=-19, stereo=True)
+def swirl(): return _round(1.0, 1.8, 7.5, ["C5", "D5", "G5", "C6", "D6", "G6", "C7", "D7", "G7"], lambda u: .35 + .65 * u)
+
+
+@sfx(db=-20, stereo=True)
+def unwind(): return _round(.85, 7.5, 1.6, ["G6", "D6", "C6", "G5", "D5", "C5"], lambda u: 1.0 - .45 * u)
+
+
+@sfx(db=-19, stereo=True)
+def think():
+    """in at one side and out at the other, and something in between was moved by it"""
+    r = np.random.default_rng(23)
+    y = np.zeros((secs(1.5), 2))
+    k = secs(.16)
+    gulp = np.sin(sweep(70 + 330 * expd(k, .035), k)) * np.minimum(np.arange(k) / 200, 1) * expd(k, .05)
+    put(y[:, 1], gulp, 0, 1.0); put(y[:, 0], gulp, 0, .4)
+    seq = [91, 84, 98, 86, 79, 96, 91, 103, 84, 98, 86, 91, 96, 79]
+    for q, m in enumerate(seq):
+        u = q / (len(seq) - 1)
+        x = nt("square", m, .022, .9) * .5
+        g = nt("marimba", m, .03, .9) * .7
+        for c, w in ((0, .14 + .86 * u), (1, 1 - .86 * u)):
+            put(y[:, c], x, secs(.03 + q * .043), w * (.5 + .3 * r.random())); put(y[:, c], g, secs(.03 + q * .043), w * .7)
+    hum = nt("choir", "G4", .45, .8)
+    put(y[:, 0], hum, secs(.12), .28); put(y[:, 1], hum, secs(.08), .28)
+    ir = reverb_ir(1.3, 5200)
+    w = np.stack([fftconvolve(y[:, c], ir[:, c])[:len(y)] for c in range(2)], 1)
+    return y + .22 * w
+
+
 # ---------------------------------------------------------------------- loops
 def _loop(n, f):
     x = f(n * 2)
@@ -527,6 +602,29 @@ def rail():
     return _loop(secs(1.0), g)
 
 
+@sfx(db=-24)
+def lift():
+    """the screw. Its little tune only ever goes up, and never gets any higher"""
+    n, step = secs(1.5), .125
+    y = np.zeros(n * 2)
+    d = secs(.5)
+    i = np.arange(d) / SR
+    for q in range(12):
+        x = np.zeros(d)
+        for o in range(8):
+            f = 32.703 * 2 ** (o + [0, 2, 7][q % 3] / 12)
+            w = np.exp(-.5 * ((np.log2(f / 420)) / 1.05) ** 2)
+            x += w * np.sin(2 * np.pi * f * i + .9 * np.sin(2 * np.pi * f * 4 * i) * np.exp(-i / .02)) * np.exp(-i / (.10 + .03 * (q % 3 == 0)))
+        put(y, x * np.minimum(i / .0015, 1), secs(q * step), .50)
+    for q in range(6):                          # the blade goes round four times a second
+        put(y, ring([620, 1130, 1870], .012, .08, 30 + q % 2), secs(q * .25), .20)
+        put(y, thunk(150, 80, .018, .08), secs(q * .25), .32)
+    y = y[:n] + y[n:]                           # whatever still rings at the end rings on at the start
+    i = np.arange(n) / SR
+    whirr = _loop(n, lambda m: bp(noise(m), 260, 1500))
+    return y + whirr * .22 * (.6 + .4 * np.cos(2 * np.pi * 4 * i)) + .05 * np.sin(2 * np.pi * 58 * i)
+
+
 @sfx(db=-27, stereo=True)
 def rain():
     def g(n):
@@ -538,12 +636,14 @@ def rain():
 def main():
     os.makedirs(OUT, exist_ok=True)
     rep, size = [], 0
+    only = sys.argv[2:]
     for name, (f, db, st) in S.items():
+        if only and name not in only: continue
         y = f()
         if y.ndim == 1 and st: y = np.stack([y, y], 1)
         if y.ndim == 2 and not st: y = y.mean(1)
         # brighten a touch, trim the silence behind it
-        if name not in ("roll", "rail", "rain"):
+        if name not in ("roll", "rail", "rain", "lift"):
             e = np.abs(y).max(1) if y.ndim == 2 else np.abs(y)
             pk = e.max()
             last = np.where(e > pk * .004)[0][-1]
@@ -564,7 +664,7 @@ def main():
         size += os.path.getsize(f"{OUT}/{name}.wav")
         rep.append(f"{name} {len(y) / SR:.2f}s pk{np.abs(y).max():.2f}")
     print("  ".join(rep))
-    print(len(S), "sounds", size // 1024, "KB")
+    print(len(only or S), "sounds", size // 1024, "KB")
 
 
 if __name__ == "__main__":

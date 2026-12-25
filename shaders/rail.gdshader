@@ -6,9 +6,11 @@ uniform vec3 tint = vec3(0.10);
 uniform float use_line = 0.35;
 uniform float edge_glow = 0.6;
 uniform float gloss = 1.0;
+uniform float coil = 0.0;        // a spring: how long it is just now. UV2.y says how far along it each turn sits
 varying vec3 wp;
 varying vec3 wn;
 void vertex() {
+	VERTEX.y += UV2.y * coil;
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	wn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 }

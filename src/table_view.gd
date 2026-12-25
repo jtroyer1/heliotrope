@@ -27,8 +27,7 @@ var spin_a := PackedFloat32Array([0, 0])
 var ball_nodes: Array[MeshInstance3D] = []
 var trails := {}
 var trail_mesh: ImmediateMesh
-var plunger: Node3D
-var plunger_pull := 0.0
+var works: Works                             # everything that moves by itself, or because you pulled it
 var up_post: MeshInstance3D
 var sling_kick := PackedFloat32Array([0, 0])
 var sling_nodes: Array[MeshInstance3D] = []
@@ -57,10 +56,13 @@ func setup(l: Layout, s: Sim, lp: Lamps) -> void:
 	_flippers()
 	_targets()
 	_spinners()
-	_plunger()
+	works = Works.new()
+	add_child(works)
+	works.setup(l, s, mat_ball, mat_metal, mat_shell, mat_rail)
 	_balls()
 	_cabinet()
 	_apron()
+	_bulbs()
 
 
 func _mi(mesh: Mesh, mat: Material, parent: Node = self) -> MeshInstance3D:
@@ -74,10 +76,11 @@ func _mi(mesh: Mesh, mat: Material, parent: Node = self) -> MeshInstance3D:
 
 func _playfield() -> void:
 	var g := Geo.new()
-	var a := g.vert(Geo.w3(Vector2(-5.75, -1.0)), Vector3.UP)
-	var b := g.vert(Geo.w3(Vector2(6.25, -1.0)), Vector3.UP)
-	var c := g.vert(Geo.w3(Vector2(6.25, 23.0)), Vector3.UP)
-	var d := g.vert(Geo.w3(Vector2(-5.75, 23.0)), Vector3.UP)
+	var m := Layout.MAP
+	var a := g.vert(Geo.w3(m.position), Vector3.UP)
+	var b := g.vert(Geo.w3(Vector2(m.end.x, m.position.y)), Vector3.UP)
+	var c := g.vert(Geo.w3(m.end), Vector3.UP)
+	var d := g.vert(Geo.w3(Vector2(m.position.x, m.end.y)), Vector3.UP)
 	g.quad(a, b, c, d)
 	_mi(g.commit(), mat_field)
 
@@ -290,18 +293,6 @@ func _spinners() -> void:
 		spinners.append(n)
 
 
-func _plunger() -> void:
-	plunger = Node3D.new()
-	add_child(plunger)
-	var g := Geo.new()
-	g.tint = Color(0, 0, 1)
-	g.tube(PackedVector3Array([Geo.w3(Vector2(0, -3.0), 0.27), Geo.w3(Vector2(0, -0.12), 0.27)]), 0.075, 10)
-	g.tint = Color(1, 0, 0)
-	g.tube(PackedVector3Array([Geo.w3(Vector2(0, -0.16), 0.27), Geo.w3(Vector2(0, 0.0), 0.27)]), 0.17, 14)
-	_mi(g.commit(), mat_solid, plunger)
-	plunger.position = Geo.w3(Vector2(Layout.PLUNGER_X, Layout.PLUNGER_Y - 0.29))
-
-
 func _balls() -> void:
 	var sm := SphereMesh.new()
 	sm.radius = Layout.BALL_R
@@ -318,15 +309,20 @@ func _balls() -> void:
 	var mat := Mats.make("trail")
 	mat.render_priority = 5
 	tm.material_override = mat
-	tm.custom_aabb = AABB(Vector3(-8, -2, -26), Vector3(18, 8, 32))
+	tm.custom_aabb = AABB(Vector3(-10, -3, -28), Vector3(21, 9, 32))
 	add_child(tm)
 
 
 func _cabinet() -> void:
 	# a stained-glass-window of a table: an arch, floating
-	var out := PackedVector2Array([Vector2(-5.62, -1.15), Vector2(6.52, -1.15)])
-	for p: Vector2 in Layout.arc_pts(Layout.C1, 6.07, 0.0, PI, 48):
+	var out := PackedVector2Array([Vector2(-7.22, -1.15), Vector2(6.52, -1.15)])
+	for p: Vector2 in Layout.arc_pts(Layout.C1, 6.07, 0.0, PI, 56):
 		out.append(p)
+	# down the left side to the shoulder, and round it to the column the screw stands in
+	out.append(Vector2(-5.62, 15.42))
+	for k in 9:
+		var a := deg_to_rad(lerpf(90.0, 180.0, k / 8.0))
+		out.append(Vector2(-6.72, 14.92) + Vector2.from_angle(a) * 0.50)
 	var g := Geo.new()
 	var m := out.size()
 	for i in m:
@@ -373,7 +369,7 @@ func _apron() -> void:
 	_mi(g.commit(), Mats.make("solid", {"gloss": 1.2, "edge_glow": 0.9}))
 	for k in ln.uv2.size(): ln.uv2[k] = Vector2(0.8 , 0)
 	_mi(ln.commit(), Mats.make("rail", {"tint": Vector3(0.1, 0.1, 0.1), "use_line": 0.6, "edge_glow": 0.8}))
-	for q: Array in [["HELIOTROPE", -3.86, 0.86, 41, "Limelight"], ["TURNS TOWARD THE LIGHT", 3.86, 0.88, 19, "Jost"]]:
+	for q: Array in [["HELIO", -2.16, 0.42, 41, "Limelight"], ["TROPE", -2.12, 0.0, 41, "Limelight"], ["TURNS", 2.12, 0.52, 19, "Jost"], ["TOWARD", 2.10, 0.28, 19, "Jost"], ["THE LIGHT", 2.12, 0.04, 19, "Jost"]]:
 		var tm := TextMesh.new()
 		tm.text = q[0]
 		tm.font = Mats.font(q[4])
@@ -385,6 +381,16 @@ func _apron() -> void:
 		mi.position = Geo.w3(Vector2(q[1], q[2]), 0.74)
 		mi.rotation = Vector3(-PI * 0.5, 0, 0)
 		apron_mats.append(m)
+
+
+## a bead of glass wherever there is a bulb along the edge of the case, round the ears and over the brow
+func _bulbs() -> void:
+	var g := Geo.new()
+	g.tint = Color(0, 0, 0.75)
+	for p in layout.chain_pos: g.sphere(Geo.w3(p, 0.97), 0.075, 10, 6)
+	for q in layout.ear_pos: g.sphere(Vector3(q.x, q.z + 0.04, -q.y), 0.070, 10, 6)
+	for p in layout.crown_pos: g.sphere(Geo.w3(p, 0.33), 0.055, 8, 5)
+	_mi(g.commit(), Mats.make("solid", {"gloss": 1.8}))
 
 
 # ------------------------------------------------------------------------ frame
@@ -419,7 +425,7 @@ func update(delta: float) -> void:
 		sling_mats[i].set_shader_parameter("lit", sling_kick[i])
 		ramp_lit[i] = maxf(ramp_lit[i] - delta * 1.4, 0.0)
 		ramp_mats[i].set_shader_parameter("lit", ramp_lit[i])
-	plunger.position = Geo.w3(Vector2(Layout.PLUNGER_X, Layout.PLUNGER_Y - 0.29 - plunger_pull * 0.95))
+	works.update(delta)
 	up_post.position.y = lerpf(up_post.position.y, 0.0 if sim.tag_on("up_post") else -0.6, 1.0 - exp(-delta * 12.0))
 	_update_balls(delta)
 

@@ -135,6 +135,13 @@ func lathe(at: Vector3, profile: PackedVector2Array, segs := 24, squash := 1.0, 
 			quad(rows[i][j], rows[i][j + 1], rows[i + 1][j + 1], rows[i + 1][j])
 
 
+## Turn whatever was cooked since `from` and set it down somewhere else.
+func place(t: Transform3D, from := 0) -> void:
+	for i in range(from, v.size()):
+		v[i] = t * v[i]
+		n[i] = (t.basis * n[i]).normalized()
+
+
 ## Round tube along world-space points.
 func tube(pts: PackedVector3Array, r: float, segs := 8, taper := 1.0, caps := true) -> void:
 	var c := pts.size()

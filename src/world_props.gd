@@ -53,9 +53,12 @@ func _item(p: Vector3, s := 1.0, extra := {}) -> Dictionary:
 func _side(i: int, n: int, spread := 5.0) -> Vector3:
 	var s := -1.0 if i % 2 == 0 else 1.0
 	var u := (i / 2 + 0.5) / (n / 2.0)
-	var y := lerpf(1.0, 23.0, u) + randf_range(-0.8, 0.8)
+	var y := lerpf(1.0, 25.0, u) + randf_range(-0.8, 0.8)
 	var out := 1.6 + randf() * spread * lerpf(0.55, 1.0, u)
-	return Vector3((-5.6 if s < 0.0 else 6.5) + s * out, randf_range(-3.0, 0.6), -y)
+	# past the column on the left, and past the ears
+	var edge := 9.0 if absf(y - 16.6) < 2.6 else 6.5
+	if s < 0.0: edge = 8.2 if absf(y - 16.6) < 2.6 else (7.2 if y < 16.0 else 5.7)
+	return Vector3(edge * s + s * out, randf_range(-3.0, 0.6), -y)
 
 
 func _seedlings() -> void:
@@ -289,6 +292,7 @@ func _sunflowers() -> void:
 	for i in 14:
 		var p := _side(i, 14, 3.4)
 		p.y = randf_range(-1.8, 0.4)
+		if absf(-p.z - 16.8) < 4.4: p.x += signf(p.x) * 1.3          # they are tall, and an ear is not to be stood in front of
 		var d := _item(p, randf_range(0.75, 1.35), {"at": 0.0})
 		var st := Geo.new()
 		st.tint = Color(0, 0, 0)

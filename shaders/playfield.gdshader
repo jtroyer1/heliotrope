@@ -29,8 +29,15 @@ float shadow(vec4 b, vec2 p) {
 void fragment() {
 	vec2 p = tbl(wp);
 	// the table ends where the shell does
-	vec2 q = p - vec2(0.45, 16.2);
-	if (p.y > 16.2 && dot(q, q) > 5.80 * 5.80) { discard; }
+	vec2 q = p - vec2(0.45, 19.2);
+	if (p.x > 6.25 || p.x < -6.95 || (p.y > 19.2 && dot(q, q) > 5.80 * 5.80)) { discard; }
+	if (p.x < -5.36) {
+		// the screw's column stops at the shoulder, where a pipe goes down
+		if (p.y > 15.2) { discard; }
+		vec2 h = p - vec2(-5.86, 14.42);
+		h -= vec2(-0.316, 0.949) * clamp(dot(h, vec2(-0.316, 0.949)), 0.0, 0.8);
+		if (dot(h, h) < 0.36 * 0.36) { discard; }
+	}
 	vec2 uv = tuv(p);
 	vec4 b = texture(base_tex, uv);
 	vec4 ma = texture(motif_a, uv);
@@ -98,7 +105,7 @@ void fragment() {
 	vec3 v = normalize(CAMERA_POSITION_WORLD - wp);
 	vec3 r = reflect(-v, vec3(0.0, 1.0, 0.0));
 	float f = 0.03 + 0.97 * pow(1.0 - v.y, 5.0);
-	float sheen = smoothstep(0.35, 1.0, (p.y + 1.0) / 23.0);
+	float sheen = smoothstep(0.35, 1.0, (p.y + 1.0) / 26.0);
 	c += (sky * (0.35 + 0.65 * sheen) + ca * 0.12 * sheen) * f * env.z * (0.35 + env.x);
 
 	c += mix(p_a1.rgb, vec3(1.0), 0.35) * wipe_edge(p) * (0.55 + m * 1.6 + line);

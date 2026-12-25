@@ -18,7 +18,9 @@ func _init() -> void:
 	while total < 3600.0:
 		balls += 1
 		sim.balls.clear()
-		var b := sim.add_ball(Vector2(Layout.PLUNGER_X, Layout.PLUNGER_Y), Vector2(0, rng.randf_range(25.0, 33.0)))
+		var b := sim.add_ball(Vector2(Layout.PLUNGER_X, Layout.PLUNGER_Y))
+		sim.turn_disc()
+		sim.strike(Game.launch_speed(rng.randf()))
 		sim.set_tag("up_post", true)
 		var t := 0.0
 		var alive := true
@@ -53,8 +55,7 @@ func _init() -> void:
 					if stuck < 12: print("STUCK at ", b.p, " v ", b.v, " t ", snappedf(t, 0.1))
 					stuck += 1
 					alive = false
-			if b.p.x > 5.4 and b.p.y < 3.0 and t > 3.0:
-				b.v = Vector2(0, rng.randf_range(27.0, 33.0))
+			if sim.waiting() == b and t > 3.0: sim.strike(Game.launch_speed(rng.randf()))
 		total += t
 		times.append(t)
 	times.sort()

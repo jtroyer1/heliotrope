@@ -6,7 +6,8 @@ id map that tells the shader which lamp sits behind which pixel, baked
 occlusion under the walls, and seven full-table engravings, one per level.
 
     godot --headless --path . --script tools/dump_layout.gd
-    python3 tools/make_art.py
+    python3 tools/make_art.py                      (--quick: not the engravings)
+    PREVIEW=/tmp python3 tools/make_art.py         also saves contact sheets there
 """
 import json, math, os, sys
 import numpy as np
@@ -20,8 +21,8 @@ ROOT = os.path.dirname(HERE)
 OUT = os.path.join(ROOT, "assets", "art")
 L = json.load(open(os.path.join(HERE, "layout.json")))
 
-X0, Y1, UW, UH = -5.75, 23.0, 12.0, 24.0
-W, H = 1024, 2048
+X0, Y1, UW, UH = -8.55, 26.0, 18.0, 27.0     # Layout.MAP
+W, H = 1536, 2304
 SS = 2                       # draw at twice the size, then reduce
 PW, PH = W * SS, H * SS
 S = PW / UW
@@ -85,10 +86,31 @@ FR = L["field_r"]
 lamps = L["lamps"]
 
 
+CX, CY, R1 = 0.45, 19.2, 5.75                 # the arch
+
+
 def inside_mask():
-    a = (UX > -5.3) & (UX < 6.2) & (UY < 16.2)
-    b = ((UX - 0.45) ** 2 + (UY - 16.2) ** 2 < 5.75 ** 2) & (UY >= 16.2)
-    return a | b
+    a = (UX > -5.3) & (UX < 6.2) & (UY < CY)
+    b = ((UX - CX) ** 2 + (UY - CY) ** 2 < R1 ** 2) & (UY >= CY)
+    c = (UX > -6.9) & (UX < -5.54) & (UY < 15.1)       # the column the screw stands in
+    return a | b | c
+
+
+def within(p, m=0.15):
+    """is a point on the table, and at least m from its edge?"""
+    x, y = p
+    if y < 0 or y > CY + R1 - m:
+        return False
+    if y > CY:
+        return math.hypot(x - CX, y - CY) < R1 - m
+    return -5.3 + m < x < 6.2 - m or (-6.9 + m < x < -5.54 - m and y < 15.0)
+
+
+def anywhere(m=0.15):
+    while True:
+        p = (rng.uniform(-6.9, 6.2), rng.uniform(0, 25))
+        if within(p, m):
+            return p
 
 
 INSIDE = inside_mask()
@@ -221,10 +243,10 @@ for i in range(144):
     cv.drawPath(path([(FC[0] + math.cos(a) * r0, FC[1] + math.sin(a) * r0), (FC[0] + math.cos(a) * r1, FC[1] + math.sin(a) * r1)]), paint(1.0, 0.014 if i % 12 else 0.03))
 # double keyline that follows the shell
 def shell(off):
-    pts = [(-5.3 + off, 7.0), (-5.3 + off, 16.2)]
+    pts = [(-5.3 + off, 7.0), (-5.3 + off, CY)]
     for k in range(81):
         a = math.pi - k / 80 * math.pi * 0.86
-        pts.append((0.45 + (5.75 - off) * math.cos(a), 16.2 + (5.75 - off) * math.sin(a)))
+        pts.append((CX + (R1 - off) * math.cos(a), CY + (R1 - off) * math.sin(a)))
     return pts
 cv.drawPath(path(shell(0.16)), paint(1.0, 0.02))
 cv.drawPath(path(shell(0.24)), paint(1.0, 0.012))
@@ -243,6 +265,39 @@ for f in (small, tiny):
 text(cv, "THE HOURS", (0, 4.72), tiny, paint(1.0))
 text(cv, "THOUGHTS", (0, 18.42), tiny, paint(1.0))
 text(cv, "KNOCK", (0, 12.45), tiny, paint(1.0))
+# round the disc in the attic, a sentence that never gets to the end of itself
+DC, DR = L["disc_c"], L["disc_r"]
+for r, w in ((DR + 0.12, 0.02), (DR + 0.42, 0.02)):
+    cv.drawPath(circ(DC, r), paint(1.0, w))
+loop = "TURNING IT OVER AND " * 3
+ring_f = FONT("Jost.ttf", 0.185)
+ring_f.setEmbolden(True)
+for k, ch in enumerate(loop):
+    a = math.pi / 2 - (k + 0.5) / len(loop) * math.tau
+    x, y = px((DC[0] + math.cos(a) * (DR + 0.205), DC[1] + math.sin(a) * (DR + 0.205)))
+    cv.save()
+    cv.translate(x, y)
+    cv.rotate(90 - math.degrees(a))
+    cv.drawString(ch, -ring_f.measureText(ch) / 2, 0, ring_f, paint(1.0))
+    cv.restore()
+# in the lane: how loudly to speak, printed beside the door it opens
+lane_f = FONT("Jost.ttf", 0.30)
+lane_f.setEmbolden(True)
+lane_f.setScaleX(1.10)
+for word, y in (("WHISPER", 9.05), ("TALK", 15.42), ("SHOUT", 18.35)):
+    x0, y0 = px((5.82, y))
+    cv.save()
+    cv.translate(x0, y0)
+    cv.rotate(-90)
+    cv.drawString(word, 0, 0.105 * S, lane_f, paint(1.0))
+    cv.restore()
+for y, sg in ((7.72, -1), (17.2, 1)):          # and an arrow at the door
+    for k in range(2):
+        x = 5.82 + sg * (0.02 + 0.16 * k)
+        cv.drawPath(path([(x - sg * 0.09, y + 0.17), (x + sg * 0.07, y), (x - sg * 0.09, y - 0.17)]), paint(1.0, 0.045))
+for k in range(3):                             # over the top
+    y = 20.35 + 0.17 * k
+    cv.drawPath(path([(5.80 - 0.17, y - 0.09), (5.80, y + 0.07), (5.80 + 0.17, y - 0.09)]), paint(1.0, 0.04))
 ink = grab(s_ink)
 # letters printed dark on their lamps live in their own layer: 1 = black
 s_let = surface()
@@ -292,7 +347,7 @@ cv = s_fill.getCanvas()
 for k in range(34):
     a0 = (k - 0.25) / 34 * math.tau
     a1 = (k + 0.25) / 34 * math.tau
-    pts = [(FC[0] + math.cos(a0) * 3.0, FC[1] + math.sin(a0) * 3.0), (FC[0] + math.cos(a0) * 22, FC[1] + math.sin(a0) * 22), (FC[0] + math.cos(a1) * 22, FC[1] + math.sin(a1) * 22), (FC[0] + math.cos(a1) * 3.0, FC[1] + math.sin(a1) * 3.0)]
+    pts = [(FC[0] + math.cos(a0) * 3.0, FC[1] + math.sin(a0) * 3.0), (FC[0] + math.cos(a0) * 26, FC[1] + math.sin(a0) * 26), (FC[0] + math.cos(a1) * 26, FC[1] + math.sin(a1) * 26), (FC[0] + math.cos(a1) * 3.0, FC[1] + math.sin(a1) * 3.0)]
     cv.drawPath(path(pts, True), paint(0.42))
 cv.drawPath(circ(FC, FR + 0.30), paint(0.75))
 cv.drawPath(circ(FC, FR + 0.17), paint(0.10))
@@ -301,7 +356,9 @@ for sgn in (-1, 1):
     cv.drawPath(path([(sgn * 5.3, 12.4), (sgn * 3.72, 12.4), (sgn * 4.2, 14.0), (sgn * 4.2, 16.6), (sgn * 5.3, 16.6)], True), paint(0.8))
     cv.drawPath(path([(sgn * 3.72, 12.4), (sgn * 2.08, 12.4), (sgn * 2.28, 13.3), (sgn * 2.28, 14.4), (sgn * 3.52, 14.4), (sgn * 3.52, 13.3)], True), paint(0.95))
     cv.drawPath(path([(sgn * 5.3, 6.6), (sgn * 3.42, 6.6), (sgn * 3.42, 4.9), (sgn * 2.0, 3.6), (sgn * 1.75, 0.6), (sgn * 5.3, 0.6)], True), paint(0.7))
-cv.drawPath(path([(5.44, -1), (6.2, -1), (6.2, 18), (5.44, 18)], True), paint(0.9))
+cv.drawPath(path([(5.44, -1), (6.2, -1), (6.2, 20.6), (5.44, 20.1)], True), paint(0.9))
+cv.drawPath(path([(-6.9, -1), (-5.54, -1), (-5.54, 15.2), (-6.9, 15.2)], True), paint(0.9))
+cv.drawPath(circ(L["disc_c"], L["disc_r"] + 0.42), paint(0.85))
 fill = half(grab(s_fill))
 
 print("occlusion")
@@ -325,7 +382,7 @@ ao = 1.0 - 0.62 * np.exp(-d / 0.16) - 0.25 * np.exp(-d / 0.7)
 # under the ramps
 s_r = surface()
 cv = s_r.getCanvas()
-for r in L["rails"]:
+for r in L["rails"][:2]:
     seg = [q for q in r if q[2] > 0.25 and q[1] > 13.0 and abs(q[0]) < 4.4]
     if len(seg) > 2:
         cv.drawPath(path([(q[0], q[1]) for q in seg]), paint(1.0, 1.0))
@@ -347,17 +404,15 @@ if "--quick" in sys.argv:
     sys.exit()
 
 # =========================================================== the seven engravings
-print("1 seed: roots")
+print("engravings")
 
 
 def roots():
     # space colonisation: every feature of the table is something to grow toward
-    n = 5200
-    pts = np.column_stack([rng.uniform(-5.25, 6.1, n * 2), rng.uniform(0.0, 21.8, n * 2)])
+    n = 6400
+    pts = np.array([anywhere(0.12) for _ in range(n)])
     dd = np.hypot(pts[:, 0] - FC[0], pts[:, 1] - FC[1])
-    ok = dd > FR + 0.45
-    ok &= (pts[:, 1] < 16.2) | ((pts[:, 0] - 0.45) ** 2 + (pts[:, 1] - 16.2) ** 2 < 5.6 ** 2)
-    pts = pts[ok][:n]
+    pts = pts[dd > FR + 0.45]
     nodes = []
     parent = []
     for k in range(21):
@@ -367,7 +422,7 @@ def roots():
     alive = np.ones(len(pts), bool)
     step, infl, kill = 0.085, 1.5, 0.17
     vel = [(math.cos((k + 0.5) / 21 * math.tau), math.sin((k + 0.5) / 21 * math.tau)) for k in range(21)]
-    for it in range(420):
+    for it in range(480):
         t = cKDTree(np.array(nodes))
         idx = np.nonzero(alive)[0]
         if len(idx) == 0:
@@ -394,7 +449,7 @@ def roots():
             parent.append(q)
             vel.append((v[0], v[1]))
             grew = True
-        if not grew or len(nodes) > 26000:
+        if not grew or len(nodes) > 32000:
             break
         t2 = cKDTree(np.array(nodes[-len(acc):]))
         dist, _ = t2.query(pts[idx])
@@ -413,8 +468,8 @@ def roots():
         w = 0.011 * cnt[i] ** 0.40
         cv.drawPath(path([nodes[parent[i]], nodes[i]]), paint(min(1.0, 0.45 + 0.12 * math.log(cnt[i] + 1)), min(w, 0.15)))
     # seeds in the soil
-    for _ in range(900):
-        p = (rng.uniform(-5.2, 6.1), rng.uniform(0, 21.8))
+    for _ in range(1100):
+        p = anywhere()
         cv.drawPath(circ(p, rng.uniform(0.008, 0.022)), paint(rng.uniform(0.25, 0.8)))
     return grab(s)
 
@@ -433,6 +488,8 @@ LETTER = (
     "so play it like it matters and let it go like it doesn't. "
     "if you are good at this i will get brighter. if you are bad at this i will get brighter too, just slower, and we will have longer to talk. "
     "in 1986 there was a machine that said it could see you. i think about it a lot. i wanted to be the one who says it back. "
+    "you asked for more room, so here is more room: two ears to hear you with, a stair for the balls that fall, "
+    "and a longer spring, because you should always be able to pull back further than you think. "
     "when the sun comes up i will not remember tonight. you will. keep it for both of us. hello. hello. hello, you. "
 )
 
@@ -443,13 +500,13 @@ def words():
     f = FONT("CutiveMono.ttf", 0.265)
     f.setEmbolden(True)
     adv = f.measureText("m") / S
-    y, k = 21.6, 0
+    y, k = 24.42, 0
     txt = LETTER * 6
     # the first line of the letter starts at the top; it is long enough to cover the table
     while y > -0.6:
-        if y > 16.2:
-            hw = math.sqrt(max(0, 5.55 ** 2 - (y - 16.2) ** 2))
-            x0, x1 = 0.45 - hw, 0.45 + hw
+        if y > CY:
+            hw = math.sqrt(max(0, (R1 - 0.2) ** 2 - (y - CY) ** 2))
+            x0, x1 = CX - hw, CX + hw
         else:
             x0, x1 = -5.12, 5.2
         x = x0
@@ -469,7 +526,7 @@ def words():
 def penrose():
     phi = (1 + 5 ** 0.5) / 2
     tris = []
-    R = 17.0
+    R = 17.0 * phi
     c0 = complex(0.0, 0.0)
     for i in range(10):
         b = complex(math.cos((2 * i - 1) * math.pi / 10), math.sin((2 * i - 1) * math.pi / 10)) * R
@@ -477,7 +534,7 @@ def penrose():
         if i % 2 == 0:
             b, c = c, b
         tris.append((0, c0, b, c))
-    for _ in range(7):
+    for _ in range(8):
         out = []
         for t, a, b, c in tris:
             if t == 0:
@@ -493,7 +550,7 @@ def penrose():
     ce = complex(*FC)
     for t, a, b, c in tris:
         P = [(z + ce) for z in (a, b, c)]
-        if min(abs(z.real) for z in P) > 7:
+        if min(abs(z.real) for z in P) > 7.2 or min(abs(z.imag - 12.5) for z in P) > 14:
             continue
         cc = (P[1] + P[2]) / 2
         r = abs(cc - ce)
@@ -502,7 +559,7 @@ def penrose():
             cv.drawPath(path([(z.real, z.imag) for z in P], True), paint(v))
     for t, a, b, c in tris:
         P = [(z + ce) for z in (a, b, c)]
-        if min(abs(z.real) for z in P) > 7:
+        if min(abs(z.real) for z in P) > 7.2 or min(abs(z.imag - 12.5) for z in P) > 14:
             continue
         cv.drawPath(path([(P[2].real, P[2].imag), (P[0].real, P[0].imag), (P[1].real, P[1].imag)]), paint(1.0, 0.024))
     return grab(s)
@@ -542,8 +599,8 @@ def rings():
     # a map of small lights someone joined up
     s = surface()
     cv = s.getCanvas()
-    for g in range(26):
-        c = (rng.uniform(-4.8, 5.0), rng.uniform(1.5, 21.0))
+    for g in range(32):
+        c = (rng.uniform(-4.8, 5.0), rng.uniform(1.5, 24.0))
         if math.hypot(c[0] - FC[0], c[1] - FC[1]) < FR + 0.8:
             continue
         m = rng.integers(4, 8)
@@ -568,7 +625,7 @@ def flow():
     vx, vy = vx / m, vy / m
     s = surface()
     cv = s.getCanvas()
-    for i in range(3400):
+    for i in range(5400):
         x, y = rng.uniform(0, PW), rng.uniform(0, PH)
         pts = [(x, y)]
         for _ in range(int(rng.uniform(40, 170))):
@@ -587,8 +644,8 @@ def flow():
         g = rng.uniform(0.18, 0.8) ** 1.4
         pt = skia.Paint(AntiAlias=True, Style=skia.Paint.kStroke_Style, StrokeWidth=rng.uniform(1.2, 4.2), StrokeCap=skia.Paint.kRound_Cap, Color=skia.ColorSetARGB(int(255 * g), 255, 255, 255))
         cv.drawPath(p, pt)
-    for _ in range(260):
-        p = (rng.uniform(-5.2, 6.1), rng.uniform(0, 21.8))
+    for _ in range(320):
+        p = anywhere()
         r = rng.uniform(0.02, 0.09)
         cv.drawPath(circ(p, r), paint(0.9, 0.012))
     return grab(s)
@@ -622,12 +679,12 @@ def bolt(cv, a, b, w, depth, v):
 def storm():
     s = surface()
     cv = s.getCanvas()
-    for _ in range(9000):
-        x, y = rng.uniform(-6, 7), rng.uniform(-1, 23)
+    for _ in range(11500):
+        x, y = rng.uniform(-7.2, 7), rng.uniform(-1, 26)
         l = rng.uniform(0.15, 0.95)
         cv.drawPath(path([(x, y), (x - l * 0.30, y - l)]), paint(rng.uniform(0.12, 0.5), rng.uniform(0.006, 0.018)))
-    bolt(cv, (-3.6, 21.2), (1.4, 11.2), 0.07, 3, 1.0)
-    bolt(cv, (4.6, 20.0), (4.0, 7.6), 0.055, 3, 1.0)
+    bolt(cv, (-3.4, 24.0), (1.4, 11.2), 0.07, 3, 1.0)
+    bolt(cv, (4.4, 23.0), (4.0, 7.6), 0.06, 3, 1.0)
     bolt(cv, (-5.0, 15.0), (-3.4, 1.6), 0.06, 3, 1.0)
     bolt(cv, (0.8, 5.4), (3.9, 0.5), 0.05, 2, 1.0)
     return grab(s)
@@ -644,7 +701,7 @@ def dawn():
         if k % 2 == 0:
             for j in range(-3, 4):
                 da = j * 0.0135
-                r0, r1 = 2.6, 26 - abs(j) * 1.6
+                r0, r1 = 2.6, 30 - abs(j) * 1.6
                 cv.drawPath(path([(c[0] + math.cos(a + da) * r0, c[1] + math.sin(a + da) * r0), (c[0] + math.cos(a + da) * r1, c[1] + math.sin(a + da) * r1)]), paint(0.75, 0.018))
         else:
             for side in (-1, 1):
@@ -682,21 +739,34 @@ def dawn():
 def stars():
     s = surface()
     cv = s.getCanvas()
-    for _ in range(1500):
-        p = (rng.uniform(-5.3, 6.2), rng.uniform(-1, 22))
+    for _ in range(1900):
+        p = (rng.uniform(-6.9, 6.2), rng.uniform(-1, 25))
         r = 0.008 + 0.028 * rng.random() ** 4
         cv.drawPath(circ(p, r), paint(rng.uniform(0.3, 1.0)))
     return grab(s)
 
 
-M = []
-for name, fn in [("seed", roots), ("word", words), ("pattern", penrose), ("memory", rings), ("dream", flow), ("storm", storm), ("dawn", dawn), ("stars", stars)]:
-    print(name)
-    M.append(half(fn()) * half(INSIDE.astype(np.float32)))
+JOBS = [("seed", roots), ("word", words), ("pattern", penrose), ("memory", rings), ("dream", flow), ("storm", storm), ("dawn", dawn), ("stars", stars)]
+FLOOR = half(INSIDE.astype(np.float32))
+
+
+def job(i):
+    """each engraving has its own dice, so they can be cut side by side"""
+    global rng
+    rng = np.random.default_rng([1986, i])
+    m = half(JOBS[i][1]()) * FLOOR
+    print("  ", JOBS[i][0], flush=True)
+    return m
+
+
+if __name__ == "__main__":
+    import multiprocessing as mp
+    with mp.get_context("fork").Pool(min(4, os.cpu_count() or 1)) as pool:
+        M = pool.map(job, range(len(JOBS)), chunksize=1)
 Image.fromarray(np.dstack([to8(m) for m in M[:4]]), "RGBA").save(os.path.join(OUT, "pf_motif_a.png"), optimize=True)
 Image.fromarray(np.dstack([to8(m) for m in M[4:]]), "RGBA").save(os.path.join(OUT, "pf_motif_b.png"), optimize=True)
-prev = np.concatenate([to8(m)[::2, ::2] for m in M], axis=1)
-Image.fromarray(prev).save(os.path.join(HERE, "preview_motifs.png"))
-prev = np.concatenate([to8(x)[::1, ::1] for x in (ink_sdf, ins_sdf, fill, ao, let_sdf)], axis=1)
-Image.fromarray(prev).resize((5 * 512, 1024)).save(os.path.join(HERE, "preview_base.png"))
+if os.environ.get("PREVIEW"):
+    P = os.environ["PREVIEW"]
+    Image.fromarray(np.concatenate([to8(m)[::2, ::2] for m in M], axis=1)).save(os.path.join(P, "preview_motifs.png"))
+    Image.fromarray(np.concatenate([to8(x) for x in (ink_sdf, ins_sdf, fill, ao, let_sdf)], axis=1)).resize((5 * 768, 1152)).save(os.path.join(P, "preview_base.png"))
 print("done")

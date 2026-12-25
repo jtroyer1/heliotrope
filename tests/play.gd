@@ -1,6 +1,7 @@
 extends SceneTree
 ## Whole games, played by the autopilot as fast as the machine can go.
 ##   godot --headless --path . --script tests/play.gd -- seed=1 level=0 minutes=20 skill=1 log=1
+## `trace=50,60,0.1 game=1` writes down where the balls were, between two times of one game
 
 var a := {"seed": "1", "level": "0", "minutes": "20", "skill": "0.8", "log": "0", "games": "1"}
 
@@ -56,6 +57,10 @@ func _go() -> void:
 			snd.talking = maxf(snd.talking - DT, 0.0)
 			snd._t += DT
 			t += DT
+			if a.has("trace") and n == int(a.get("game", "0")):
+				var w := (a.trace as String).split_floats(",")
+				if t >= w[0] and t <= w[1] and fposmod(t, w[2]) < DT:
+					print("    %.2f %s down %s" % [t, g.sim.balls.map(func(b: Sim.Ball) -> String: return "%.2f,%.2f v %.1f,%.1f m%d" % [b.p.x, b.p.y, b.v.x, b.v.y, b.mode]), g.down])
 			while last < g.log_.size():
 				var e: Array = g.log_[last]
 				if a.log == "1": print("  %6.1f  %s   field %d  score %s" % [e[0], e[1], int(g.field), Display.commas(g.score)])

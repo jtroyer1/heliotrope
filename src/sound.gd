@@ -21,9 +21,9 @@ const SONGS := {
 	"over": [72.0, 28.0, ["all"]],
 }
 const HOURS: Array[String] = ["seed", "word", "pattern", "memory", "dream", "storm", "dawn"]
-const LONG: Array[String] = ["bank", "coin", "cue", "cue_done", "drain", "extra", "fade", "jackpot", "lanes", "levelup", "lid", "lock", "moon", "push", "rain", "ramp_done", "save", "skill", "start", "super", "thunder", "tilt", "total"]
-const SHORT: Array[String] = ["bump0", "bump1", "bump2", "combo", "drop", "flip_dn", "flip_up", "heart", "kickout", "knock", "knocker", "lane", "launch", "letter0", "letter1", "letter2", "letter3", "letter4", "metal0", "metal1", "move", "ok", "orbit", "petal", "pull", "rail", "ramp", "reset", "roll", "rubber", "sling", "spin", "target", "tick", "warn"]
-const LOOPS: Array[String] = ["roll", "rail", "rain"]
+const LONG: Array[String] = ["bank", "coin", "cue", "cue_done", "drain", "extra", "fade", "jackpot", "lanes", "levelup", "lid", "lock", "moon", "push", "rain", "ramp_done", "save", "skill", "start", "super", "swirl", "think", "thunder", "tilt", "total", "unwind"]
+const SHORT: Array[String] = ["bump0", "bump1", "bump2", "combo", "drop", "flap", "flip_dn", "flip_up", "heart", "kickout", "knock", "knocker", "lane", "launch", "letter0", "letter1", "letter2", "letter3", "letter4", "lift", "metal0", "metal1", "move", "ok", "orbit", "petal", "pull", "rail", "ramp", "reset", "roll", "rubber", "sling", "spin", "target", "tick", "twang", "warn"]
+const LOOPS: Array[String] = ["roll", "rail", "rain", "lift"]
 const PANS := 5
 
 var key := 2                        # semitones above C the current level sits

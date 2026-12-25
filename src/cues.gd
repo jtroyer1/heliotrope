@@ -274,7 +274,7 @@ class Eyes extends Cue:
 			if full() >= mini(2, 2 if done <= 2 else 1):
 				g.after(1.1, everybody)
 			else:
-				g.after(0.9, func() -> void: g.auto_ball("ANOTHER ONE"))
+				g.after(0.9, func() -> void: g.lift_ball("ANOTHER ONE"))
 		elif many and (s == S.RAMP_L_DONE or s == S.RAMP_R_DONE):
 			jack += 1
 			g.jackpot(at, done == steps - 1)
@@ -295,7 +295,7 @@ class Eyes extends Cue:
 			g.stage.face.held_goal[i] = 0.0
 			if b != null and b in g.sim.balls:
 				g.after(0.35 + i * 0.5, func() -> void: g.spit(b, i))
-		if g.sim.balls.size() < 3: g.after(1.5, func() -> void: g.auto_ball(""))
+		if g.sim.balls.size() < 3: g.after(1.5, func() -> void: g.lift_ball(""))
 
 	func ball_lost() -> void:
 		if many and g.in_play() <= 1:

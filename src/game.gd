@@ -18,6 +18,11 @@ const FIELD := 233
 const BALLS := 3
 const SAVE := 18.0
 const CARD := 3.2
+# how far down the plunger is where a whisper turns into talking, and talking into a shout
+const WHISPER := 0.36
+const ALOUD := 0.70
+const VOICES: Array[String] = ["WHISPER", "TALK", "SHOUT"]
+const ASKS: Array[String] = ["WHISPER TO ME", "TALK TO ME", "SHOUT TO ME"]
 
 ## what it says out loud, and what the glass shows while it says it
 const LINES := {
@@ -35,6 +40,8 @@ const LINES := {
 	"save": ["NOT YET", ""], "drain1": ["THAT WAS", "A GOOD ONE"], "drain2": ["I WAS", "WATCHING"], "drain3": ["AGAIN?", ""],
 	"extra": ["ONE MORE.", "FOR YOU."], "warn": ["GENTLY", ""], "tilt": ["OW", ""], "jackpot": ["BEAUTIFUL", ""], "super": ["EVERYTHING", "IS LIGHT"],
 	"wait": ["I CAN WAIT", ""], "knock": ["WHO'S THERE?", ""], "eyes": ["OH.", "IT IS YOU"], "stay": ["STAY", ""],
+	"whisper": ["I HEARD", "THAT"], "ear1": ["IN ONE EAR", ""], "ear2": ["OUT", "THE OTHER"],
+	"shout": ["NO NEED", "TO SHOUT"], "louder": ["SPEAK UP", ""], "thought": ["SOMETHING", "CROSSED MY MIND"],
 	"skill": ["NICE HANDS", ""], "combo": ["AGAIN", "AGAIN"], "over": ["THANK YOU", "FOR THE LIGHT"], "name": ["LEAVE", "YOUR NAME"],
 }
 
@@ -66,6 +73,11 @@ var hurry := 1.0                    # >1 while a sequence is being skipped
 
 var save_t := 0.0
 var save_armed := false
+var ask := 2                        # the voice this ball is asked for: 0 whisper, 1 talk, 2 shout
+var _asks := [2, 0, 1]              # one of each in every game; the first game begins with a shout
+var _games := 0
+var _told := {}                     # the jokes it has already made tonight
+var _opening := false               # the curtain is still going up
 var skill_lane := 1
 var skill_on := false
 var sun := [false, false, false]
@@ -82,7 +94,7 @@ var banks := [false, false]         # HELLO and YOU both finished on this ball?
 var gave_extra := false
 var heat := 0.0                     # nudging too much
 var tilted := false
-var power := 0.0
+var power := 0.0                    # how far down the plunger is, 0 .. 1
 var idle := 0.0
 var cradle := 0.0
 var _run := 0
@@ -95,11 +107,13 @@ var _gone := {}
 var _stuck := {}
 var _title_t := 0.0
 var _title_k := 0
+var _title_n := 0
 var _name := [0, 0, 0]
 var _name_k := 0
 var _name_t := 0.0
 var _demo_t := 0.0
-var _bonus_t := 0.0
+var _demo_p := 1.0
+var _fork_n := 0
 var _rise_t := 0.0
 var _balls_up: Array = []
 var card := 0.0                     # something said large, over the table, while this is > 0
@@ -206,6 +220,7 @@ func _calm() -> void:
 	sun = [false, false, false]; stay = [false, false, false, false]; you = [false, false, false]
 	knocks = 0; eyes_open = 0.0; kick = [false, false]; combo = 0; combo_t = 0.0; mult = 1
 	save_t = 0.0; save_armed = false; skill_on = false; banks = [false, false]
+	power = 0.0; sim.tip = 0.0; sim.tip_v = 0.0; sim.fork_on = false; _fork_n = 0; _opening = false
 	for i in 2:
 		open_eye(i, false)
 		stage.face.held_goal[i] = 0.0
@@ -213,6 +228,7 @@ func _calm() -> void:
 	stage.point_at([])
 	sim.wind = Vector2.ZERO
 	sim.gravity = 14.8
+	sim.turn_disc()
 	lamps.gi_target = 1.0
 	lamps.cue_strength = 0.0
 	lamps.beams.clear()
@@ -240,8 +256,12 @@ func start(l := -1) -> void:
 	lamps.progress = 0.0
 	lamps.clear_shows()
 	log_.clear()
+	_told.clear()
+	_games += 1
+	if _games > 1: _asks = [[2, 0, 1], [0, 2, 1], [1, 2, 0], [2, 1, 0], [0, 1, 2], [1, 0, 2]][rng.randi() % 6]
 	_time = 0.0
 	st = St.BONUS
+	_opening = true
 	_level_look(start_level)
 	snd.play("", 0.4)
 	snd.ring("coin")
@@ -276,16 +296,24 @@ func serve() -> void:
 	forget("ball")
 	tilted = false
 	heat = 0.0
-	power = 0.0
 	idle = 0.0
+	_opening = false
 	save_armed = true
 	save_t = 0.0
 	banks = [false, false]
+	ask = _asks[(ball_no - 1) % 3]
 	skill_lane = rng.randi() % 3
 	skill_on = true
+	_demo_p = rng.randf_range(0.1, 1.0)
+	sim.fork_on = false
 	sim.set_tag("up_post", true)
-	var b := sim.add_ball(Vector2(Layout.PLUNGER_X, Layout.PLUNGER_Y + 0.05))
+	sim.turn_disc()
+	# it comes up through the floor of the lane, and rolls down to the plunger
+	var b := sim.add_ball(Vector2(Layout.PLUNGER_X, Layout.SERVE_Y))
 	b.hue = 0.0
+	b.z = -0.9
+	sim.hold_ball(b, Vector3(Layout.PLUNGER_X, Layout.SERVE_Y, 0.02), 97)
+	after(0.3, func() -> void: if b in sim.balls and b.held_by == 97: sim.release(b, Vector2.ZERO))
 	st = St.PLUNGE
 	snd.hit("kickout", 0.5, 0.8, 5.0)
 	if cue != null: cue.new_ball()
@@ -293,26 +321,47 @@ func serve() -> void:
 	changed.emit()
 
 
-## a ball that launches itself: saves and multiball
-func auto_ball(words := "") -> void:
+## nobody is gone for good: a screw up the left side carries a lost ball back,
+## and it comes out of an ear
+func lift_ball(words := "", hue := -1.0) -> void:
 	if st != St.PLAY and st != St.PLUNGE: return
-	sim.set_tag("up_post", true)
-	var b := sim.add_ball(Vector2(Layout.PLUNGER_X, Layout.PLUNGER_Y + 0.05))
-	b.hue = fposmod(b.id * 0.381966, 1.0)
-	b.v = Vector2(0, rng.randf_range(25.2, 27.4))
-	snd.hit("launch", 0.8, 1.0, 5.5)
-	stage.view.plunger_pull = 0.0
+	for q in sim.balls:
+		if q.mode == Sim.Mode.RAIL and q.rail == Layout.Way.LIFT and q.s < 1.0:
+			after(0.12, func() -> void: lift_ball(words, hue))        # one at a time, please
+			return
+	var b := sim.add_ball(Vector2.ZERO)
+	b.hue = hue if hue >= 0.0 else fposmod(b.id * 0.381966, 1.0)
+	sim.send(b, Layout.Way.LIFT)
+	snd.hit("kickout", 0.6, 0.8, -5.0)
 	if words != "": out.say(words, "", 1.4, 1)
-	st = St.PLAY
+	if sim.balls.size() == 1: st = St.PLAY             # nothing on the plunger to wait for
 
 
-func launch() -> void:
+## every ball there is is being carried by the machine: no clock should run
+func riding() -> bool:
 	for b in sim.balls:
-		if b.p.x > 5.4 and b.p.y < 3.4 and b.mode == Sim.Mode.FREE:
-			b.v = Vector2(0, lerpf(24.9, 27.8, clampf(power, 0.0, 1.0)))
-			snd.hit("launch", lerpf(0.55, 1.0, power), lerpf(0.92, 1.1, power), 5.5)
-			stage.rig.shake = maxf(stage.rig.shake, 0.22 * power)
-			lamps.ripple(Vector2(5.8, 2.4), lamps.pal_a, 0.9, 22.0, 1.2, 1.0)
+		if _gone.has(b.id): continue
+		if b.mode == Sim.Mode.FREE or (b.mode == Sim.Mode.RAIL and b.rail <= Layout.Way.RAMP_R): return false
+	return true
+
+
+## let go of the plunger
+func launch() -> void:
+	var b := sim.waiting()
+	var p := power
+	power = 0.0
+	sim.strike(launch_speed(p) * sqrt(sim.gravity / 14.8))
+	snd.hit("launch", lerpf(0.4, 1.0, p) if b != null else p, lerpf(0.86, 1.1, p), 5.5)       # nothing on it, not much of a noise
+	snd.hit("twang", 0.08 + 0.85 * p * p, lerpf(1.5, 0.92, p), 5.5)           # a short pull pings, a long one booms
+	if b == null: return
+	note("plunge %.2f %s" % [p, VOICES[zone(p)]])
+	b.w = 0.0
+	stage.rig.shake = maxf(stage.rig.shake, 0.30 * p * p)
+	lamps.ripple(Vector2(Layout.PLUNGER_X, Layout.PLUNGER_Y - 0.4), lamps.pal_a, 0.6 + 0.6 * p, 22.0, 1.2, 1.0)
+
+
+## put it back gently: nobody meant to let go
+func let_down() -> void:
 	power = 0.0
 
 
@@ -324,6 +373,7 @@ func _begin_cue(first := false) -> void:
 	_patience = 24.0
 	cue = Cues.make(level, self)
 	sim.gravity = 14.8 * (0.62 if level == 4 else 1.0) * (1.0 + 0.05 * (lap - 1))
+	sim.turn_disc()
 	cue.begin()
 	if lap > 1:
 		cue.per = int(cue.per * 0.85)
@@ -515,10 +565,10 @@ func _let_go() -> void:
 	for b: Sim.Ball in _balls_up:
 		if not b in sim.balls: continue
 		var x: float = [0.0, -1.0, 1.0, 0.5][k % 4] + rng.randf_range(-0.2, 0.2)
-		sim.hold_ball(b, Vector3(x, 20.75, 0.5), 98)
+		sim.hold_ball(b, Vector3(x, Layout.ATTIC_Y, 0.5), 98)
 		after(0.55 + k * 0.45, func() -> void:
 			if b in sim.balls and b.held_by == 98:
-				b.p = Vector2(x, 20.75)
+				b.p = Vector2(x, Layout.ATTIC_Y)
 				sim.release(b, Vector2(rng.randf_range(-1.5, 1.5), -1.0))
 				snd.hit("kickout", 0.6, 1.2, x))
 		k += 1
@@ -729,7 +779,7 @@ func _switch(s: int, b: Sim.Ball, f: float, at: Vector2) -> void:
 	var live := st == St.PLAY or st == St.PLUNGE
 	var ghost := st == St.ATTRACT
 	if st == St.RISE and s != S.DRAIN: return
-	if st == St.PLUNGE and s != S.DRAIN and at.x < 5.2:
+	if st == St.PLUNGE and s != S.DRAIN and (at.x < 5.2 or s == S.DOOR or s == S.EAR_IN):
 		st = St.PLAY
 		idle = 0.0
 		if save_armed:
@@ -783,6 +833,10 @@ func _switch(s: int, b: Sim.Ball, f: float, at: Vector2) -> void:
 		_points(25000 * lap * (1 + combo))
 		_glow(6, at)
 		_shot("ramp_l" if i == 0 else "ramp_r", at)
+		if i == 1:
+			# every second one goes to the ear instead
+			_fork_n += 1
+			after(0.4, func() -> void: _set_fork(_fork_n % 2 == 1))
 	elif s == S.LID_L or s == S.LID_R or s == S.MOUTH:
 		stage.face.flinch = 1.0
 		if ghost: return
@@ -792,6 +846,35 @@ func _switch(s: int, b: Sim.Ball, f: float, at: Vector2) -> void:
 			after(0.6, func() -> void: spit(b, s - S.EYE_L))
 			return
 		if cue == null or not cue.owns_face: _look(s - S.EYE_L, b)
+	elif s == S.DOOR:
+		if ghost: return
+		snd.hit("flap", 0.9, 1.1, at.x)
+		_points(5000 * lap)
+		_voice(0, at)
+	elif s == S.EAR_IN:
+		if ghost: return
+		snd.ring("swirl", 0.0, 0.8, at.x)
+		_points(10000 * lap)
+		if skill_on: _voice(1, at)
+		else: _joke("thought", 1)
+	elif s == S.THOUGHT:
+		stage.face.flinch = maxf(stage.face.flinch, 0.5)
+		if ghost: return
+		snd.ring("think", 0.0, 0.7)
+		after(0.36, func() -> void: snd.ring("unwind", 0.0, 0.6, -6.0))
+		_glow(5, at)
+		_points(10000 * lap)
+		lamps.ripple(Vector2(at.x, 15.6), lamps.pal_c, 1.5, 9.0, 0.9, 1.4)
+	elif s == S.EAR_OUT:
+		if ghost: return
+		snd.hit("flap", 0.8, 0.9, at.x)
+		lamps.ripple(Vector2(-5.0, 16.6), lamps.pal_a, 1.0, 12.0, 0.7, 1.0)
+	elif s == S.LIFTED:
+		if ghost: return
+		snd.hit("flap", 0.4, 0.7, at.x)
+		after(0.24, func() -> void: snd.ring("unwind", 0.0, 0.55, -6.0))
+	elif s == S.KICK_L or s == S.KICK_R:
+		_kicked(s - S.KICK_L, at)
 	elif s == S.DRAIN:
 		_drain(b)
 		return
@@ -837,17 +920,7 @@ func _both_banks() -> void:
 func _lane(i: int, at: Vector2, ghost: bool) -> void:
 	lamps.pop(L.SUN_S + i, 3.0)
 	if ghost: return
-	if skill_on:
-		skill_on = false
-		after(0.9, func() -> void: sim.set_tag("up_post", level == 0))
-		if i == skill_lane:
-			var pts := 100000 * lap * (level + 1)
-			_points(pts)
-			_glow(8, at)
-			snd.ring("skill")
-			out.say("SKILL SHOT", Display.commas(pts), 1.8, 2, Display.Fx.FLASH)
-			snd.say("skill")
-			note("skill")
+	if skill_on: _voice(2, at, i)
 	if sun[i]:
 		snd.ring("lane", 0.0, 0.4, at.x)
 		_points(1000 * lap)
@@ -884,21 +957,67 @@ func _floor_lane(i: int, b: Sim.Ball, at: Vector2, ghost: bool) -> void:
 			after(0.7, func() -> void: stay = [false, false, false, false])
 	else:
 		_points(1000 * lap)
-	if i == 0 or i == 3:
-		var side := 0 if i == 0 else 1
-		if kick[side]:
-			kick[side] = false
-			b.v = Vector2(0.0, 24.0)
-			b.p.x = -4.92 if side == 0 else 4.92
-			snd.hit("kickout", 1.0, 1.0, at.x)
-			snd.ring("save", 0.0, 0.6, at.x)
-			lamps.flash_at(4 + side, lamps.pal_c, 2.0)
-			stage.rig.shake = maxf(stage.rig.shake, 0.4)
-			out.say("CAUGHT YOU", "", 1.3, 2, Display.Fx.FLASH)
-			note("kickback")
+	if (i == 0 or i == 3) and not kick[0 if i == 0 else 1]:
+		note("out")
+		if save_t <= 0.0 and in_play() <= 1: snd.hit("heart", 0.8)
+
+
+## the piston at the bottom of an outlane has caught one
+func _kicked(side: int, at: Vector2) -> void:
+	kick[side] = false
+	stage.view.works.kicked[side] = 1.0
+	snd.hit("kickout", 1.0, 1.0, at.x)
+	lamps.flash_at(4 + side, lamps.pal_c, 2.0)
+	stage.rig.shake = maxf(stage.rig.shake, 0.4)
+	if st == St.ATTRACT: return
+	snd.ring("save", 0.0, 0.6, at.x)
+	out.say("CAUGHT YOU", "", 1.3, 2, Display.Fx.FLASH)
+	note("kickback")
+
+
+func _set_fork(on: bool) -> void:
+	if sim.fork_on == on: return
+	sim.fork_on = on
+	snd.hit("lid", 0.5, 1.5, 4.0)
+
+
+## it heard how you said that. If it was the voice it had asked for, so much the better
+func _voice(z: int, at: Vector2, lane := -1) -> void:
+	skill_on = false
+	after(0.9, func() -> void: sim.set_tag("up_post", level == 0))
+	note("voice %s, asked for %s" % [VOICES[z], VOICES[ask]])
+	if z == ask and (z < 2 or lane == skill_lane):
+		var pts := 100000 * lap * (level + 1)
+		_points(pts)
+		_glow(8, at)
+		snd.ring("skill", 0.0, 1.0, at.x)
+		lamps.flash_all(lamps.pal_c, 0.9)
+		note("skill")
+		if z == 2:
+			out.say("SKILL SHOT", Display.commas(pts), 1.8, 2, Display.Fx.FLASH)
+			snd.say("skill")
 		else:
-			note("out")
-			if save_t <= 0.0 and in_play() <= 1: snd.hit("heart", 0.8)
+			speak("whisper" if z == 0 else "ear1", 1.5, 2)
+			after(1.6, func() -> void:
+				if z == 1: speak("ear2", 1.4, 2, Display.Fx.SPLIT)
+				after(0.0 if z == 0 else 1.5, func() -> void: out.say("SKILL SHOT", Display.commas(pts), 1.6, 2, Display.Fx.FLASH)))
+		return
+	# not what it asked for. It has something to say about that, once
+	if z == 0: _joke("louder", 2)
+	elif z == 1:
+		_joke("ear1", 2)
+		after(1.6, func() -> void: _joke("ear2", 2))
+	elif ask < 2: _joke("shout", 2)
+
+
+## something it says out loud only once a game, and otherwise just shows
+func _joke(n: String, prio: int) -> void:
+	if _told.has(n):
+		var w: Array = LINES[n]
+		out.say(w[0], w[1], 1.4, prio)
+	else:
+		_told[n] = true
+		speak(n, 1.6, prio, Display.Fx.TYPE, false)
 
 
 func _shot(k: String, at: Vector2) -> void:
@@ -986,7 +1105,8 @@ func _drain(b: Sim.Ball) -> void:
 	if save_t > 0.0 and not tilted:
 		snd.ring("save", 0.0, 0.8)
 		if in_play() == 0 or not wizard: speak("save", 1.5, 2, Display.Fx.FLASH)
-		after(0.5, func() -> void: auto_ball(""))
+		var hue := b.hue
+		after(0.4, func() -> void: lift_ball("", hue))
 		if in_play() == 0 and not wizard: save_t = minf(save_t, 6.0)
 		note("saved")
 		return
@@ -1169,7 +1289,7 @@ func _hands(dt: float) -> void:
 			snd.hit("flip_dn", 0.4, rng.randf_range(0.97, 1.03), -2.0 if i == 0 else 2.0)
 	_was = now
 	# both hands: get on with it
-	hurry = 3.2 if ((left and right) or pull) and st in [St.RISE, St.BONUS, St.OVER] else 1.0
+	hurry = 3.2 if ((left and right) or (pull and not _opening)) and st in [St.RISE, St.BONUS, St.OVER] else 1.0
 	if hurry > 1.0 and st == St.RISE and stage.rig.seat != CameraRig.Seat.PLAY: _sit_down()
 
 
@@ -1208,36 +1328,49 @@ func nudge(dir: float) -> void:
 		speak("warn", 1.3, 3)
 
 
+## how far you pull is how loudly you speak: 0 a whisper, 1 out loud, 2 a shout
+static func zone(p: float) -> int:
+	return 0 if p < WHISPER else (1 if p < ALOUD else 2)
+
+
+## and each of those is a speed that reaches one door and not the next
+static func launch_speed(p: float) -> float:
+	match zone(p):
+		0: return lerpf(8.0, 17.0, p / WHISPER)
+		1: return lerpf(18.4, 20.8, (p - WHISPER) / (ALOUD - WHISPER))
+	# a shout goes over the top. The harder it is, the further left it comes down
+	var k := (p - ALOUD) / (1.0 - ALOUD)
+	if k < 0.34: return lerpf(23.72, 24.22, k / 0.34)
+	if k < 0.67: return lerpf(24.34, 24.56, (k - 0.34) / 0.33)
+	return lerpf(25.9, 27.4, (k - 0.67) / 0.33)
+
+
+## The plunger answers to the hand and not to the ball: it can be pulled whenever
+## there is a hand on it, and whatever is resting on it comes too.
 func _plunger(dt: float) -> void:
-	var waiting: Sim.Ball = null
-	for b in sim.balls:
-		if b.p.x > 5.4 and b.p.y < 3.6 and b.mode == Sim.Mode.FREE and absf(b.v.y) < 1.5: waiting = b
-	if waiting == null:
-		stage.view.plunger_pull = move_toward(stage.view.plunger_pull, 0.0, dt * 9.0)
-		power = 0.0
-		return
-	if st == St.PLAY and in_play() <= 1 and not wizard:
+	var b := sim.waiting()
+	if b != null and st == St.PLAY and in_play() <= 1 and not wizard:
 		# it rolled back down: you get to try that again
 		st = St.PLUNGE
 		skill_on = true
 		sim.set_tag("up_post", true)
-	var hold := pull
-	if auto or (st == St.PLAY):
-		_demo_t += dt
-		hold = _demo_t < 0.9
-		if _demo_t > 0.95: _demo_t = 0.0
+	if sim.tip_v > 0.0: return          # on its way back up
+	var hold := pull and not tilted
+	if auto: hold = (b != null or power > 0.0) and power < _demo_p
 	if hold:
 		var was := power
-		power = minf(power + dt * 1.15, 1.0)
-		if int(was * 12.0) != int(power * 12.0): snd.hit("pull", 0.6, 0.8 + power * 0.7, 5.5)
+		if was <= 0.0 and st == St.PLUNGE and not out.busy(3): out.clear()       # the glass shows the pull instead
+		# the spring gets stiffer the further you go
+		power = minf(power + dt * 0.74 * (1.0 - 0.45 * power), 1.0)
+		sim.tip = -Layout.PULL * power
 		idle = 0.0
-	elif power > 0.02:
-		if auto: power = rng.randf_range(0.1, 1.0)
+		if int(was * 14.0) != int(power * 14.0): snd.hit("pull", 0.45 + 0.35 * power, 0.75 + power * 0.75, 5.5)
+		if was < 1.0 and power >= 1.0: snd.hit("knock", 0.30, 0.75, 5.5)              # that is as far as it goes
+		if b != null and zone(was) != zone(power): snd.ring("move", snd.degree(zone(power) * 2), 0.6, 5.5)
+	elif power > 0.0:
 		launch()
-	stage.view.plunger_pull = lerpf(stage.view.plunger_pull, power, 1.0 - exp(-dt * 30.0))
-	# the ball rides back on the tip
-	if power > 0.0 and waiting.p.y < 2.9:
-		waiting.p.y = Layout.PLUNGER_Y - 0.0
+	elif sim.tip < 0.0:
+		sim.tip = minf(sim.tip + dt * 5.0, 0.0)
 
 
 # ------------------------------------------------------------------------- frame
@@ -1254,7 +1387,10 @@ func update(real: float) -> void:
 		if st == St.PLAY and not wizard and not tilted: rise(cue != null and cue.finished)
 	_run_t = maxf(_run_t - dt, 0.0)
 	card = maxf(card - dt, 0.0)
-	combo_t = maxf(combo_t - dt, 0.0)
+	# the name of the hour has been read: out of the way, there is a spring to look at
+	if power > 0.0 and st == St.PLUNGE and card_for - card > 0.9: card = minf(card, 0.4)
+	if not riding(): combo_t = maxf(combo_t - dt, 0.0)
+	for i in 2: sim.set_tag("kick%d" % i, kick[i])
 	if combo_t <= 0.0: combo = 0
 	heat = maxf(heat - dt * 0.42, 0.0)
 	for id: int in _gone.keys():
@@ -1266,7 +1402,7 @@ func update(real: float) -> void:
 	_spinners()
 	if st == St.PLAY and not tilted:
 		_hour_t += dt
-		if save_t > 0.0 and not (wizard and in_play() == 0): save_t = maxf(save_t - dt, 0.0)
+		if save_t > 0.0 and not riding(): save_t = maxf(save_t - dt, 0.0)
 		if eyes_open > 0.0:
 			eyes_open -= dt
 			if eyes_open <= 0.0:
@@ -1365,8 +1501,7 @@ func _title(dt: float) -> void:
 		_demo_t += dt
 		if _demo_t > 1.0:
 			_demo_t = 0.0
-			var b := sim.add_ball(Vector2(rng.randf_range(-1.2, 1.2), 20.7), Vector2(rng.randf_range(-3, 3), -1))
-			b.hue = rng.randf()
+			_demo_ball()
 	else:
 		for b in sim.balls:
 			var s: Array = _stuck.get(b.id, [b.p, 0.0])
@@ -1402,6 +1537,21 @@ func _title(dt: float) -> void:
 						speak(["attract1", "attract2", "attract3"][rng.randi() % 3], 3.2, 0)
 
 
+## while nobody is there it shows itself all the ways in
+func _demo_ball() -> void:
+	var b := sim.add_ball(Vector2(rng.randf_range(-1.2, 1.2), Layout.ATTIC_Y), Vector2(rng.randf_range(-3, 3), -1))
+	b.hue = rng.randf()
+	_title_n += 1
+	match _title_n % 4:
+		1:
+			sim.set_tag("up_post", true)
+			b.p = Vector2(Layout.PLUNGER_X, Layout.PLUNGER_Y)
+			b.v = Vector2.ZERO
+			sim.strike(launch_speed(rng.randf()))
+			after(3.0, func() -> void: sim.set_tag("up_post", false))
+		2: sim.send(b, Layout.Way.LIFT)
+
+
 ## flippers on the title choose which hour to begin in
 func title_pick(d: int) -> void:
 	start_level = posmod(level + d, 7)
@@ -1425,6 +1575,8 @@ func _lights() -> void:
 			lamps.set_lamp(i, M.ON if w > 0.35 else M.OFF, a if i % 3 else lamps.pal_b)
 		lamps.bump_level = PackedFloat32Array([0.6, 0.6, 0.6])
 		stage.props.energy = PackedFloat32Array([0.6, 0.6, 0.6])
+		_works()
+		_bulbs()
 		return
 	if level != 0:
 		lamps.bump_level = PackedFloat32Array([0.5, 0.5, 0.5])
@@ -1435,7 +1587,7 @@ func _lights() -> void:
 	for i in 3:
 		lamps.set_lamp(L.SUN_S + i, M.ON if sun[i] else M.OFF, a)
 		lamps.set_lamp(L.KNOCK_1 + i, M.ON if i < knocks else M.OFF, a)
-	if skill_on: lamps.set_lamp(L.SUN_S + skill_lane, M.FAST, c)
+	if skill_on and ask == 2: lamps.set_lamp(L.SUN_S + skill_lane, M.FAST, c)
 	for i in 7: lamps.set_lamp(L.HOUR_1 + i, M.ON if i < level else (M.PULSE if i == level else M.OFF), a if i < level else c)
 	for i in 4: lamps.set_lamp(L.X2 + i, M.ON if mult >= i + 2 else M.OFF, a)
 	if save_t > 0.0 or save_armed: lamps.set_lamp(L.NOT_YET, M.FAST if save_t < 3.0 and not save_armed else M.BLINK, c)
@@ -1465,6 +1617,65 @@ func _lights() -> void:
 		lamps.cue_strength = 1.0
 	else:
 		lamps.cue_strength = 0.0
+	_works()
+	_bulbs()
+
+
+## what the moving parts need to know
+func _works() -> void:
+	var w := stage.view.works
+	var home := st == St.ATTRACT or st == St.OVER or st == St.NAME
+	w.balls_left = 3 if st == St.ATTRACT else (0 if home else clampi(BALLS - ball_no + extras, 0, 4))
+	w.hour = 7 if wizard else level
+	w.strain = 1.0 if power >= 1.0 else 0.0
+	w.ajar[0] = 1.0 if skill_on and ask == 0 else 0.0
+	w.ajar[1] = 1.0 if skill_on and ask == 1 or sim.fork_on else 0.0
+
+
+## The small bulbs. Along the edge of the case they show how far your voice would carry;
+## the stretch it would like to hear from blinks. Wherever a ball goes, they light the way.
+func _bulbs() -> void:
+	var la := lamps.pal_a.srgb_to_linear()
+	var lb := lamps.pal_b.srgb_to_linear()
+	var lc := lamps.pal_c.srgb_to_linear()
+	var gi := lamps.gi_level
+	var show := st == St.ATTRACT
+	var reach := -1.0
+	if power > 0.0: reach = Layout.PLUNGER_Y + pow(launch_speed(power), 2.0) / (2.0 * 14.8)
+	var wants := skill_on and st in [St.PLUNGE, St.PLAY]
+	var blink := fposmod(_time * 2.4, 1.0) < 0.55
+	var near: Array[Vector3] = []
+	for b in sim.balls: near.append(Vector3(b.p.x, b.p.y, b.z))
+	for i in lamps.chain.size():
+		var p := stage.lay.chain_pos[i]
+		var c := la.lerp(lb, 0.5 + 0.5 * sin(i * 0.9)) * (0.15 * gi)
+		if show:
+			var w := fposmod(i * 0.093 - _time * 0.55, 1.0)
+			c = la.lerp(lc, w) * (0.08 + 0.95 * pow(w, 5.0))
+		elif i < Layout.CHAIN:
+			if wants and blink and (0 if p.y < 17.4 else (1 if p.y < 21.4 else 2)) == ask: c = lc * 0.75
+			if p.y <= reach: c = la.lerp(lc, clampf((p.y - 7.0) / 17.0, 0.0, 1.0)) * (1.25 if p.y > reach - 1.0 or power >= 1.0 and blink else 0.8)
+		for b in near:
+			var d := Vector2(b.x - p.x, b.y - p.y).length_squared()
+			if d < 4.0 and b.z > -0.7: c += lc * (1.7 * exp(-d * 1.3))
+		lamps.chain[i] = c
+	for i in lamps.ears.size():
+		var q := stage.lay.ear_pos[i]
+		var k := i % Layout.EAR_LAMPS
+		var c := la * (0.13 * gi)
+		if show or i >= Layout.EAR_LAMPS and (wants and ask == 1 or sim.fork_on):
+			c = la.lerp(lc, 0.5) * (0.10 + 1.15 * pow(fposmod(k / float(Layout.EAR_LAMPS) - _time * 1.3, 1.0), 3.0))
+		for b in near:
+			var d := Vector2(b.x - q.x, b.y - q.y).length_squared()
+			if d < 5.0 and b.z > -1.0: c += lc * (1.5 * exp(-d * 1.6))
+		lamps.ears[i] = c
+	for i in lamps.crown.size():
+		var p := stage.lay.crown_pos[i]
+		var c := la * ((0.08 + 0.10 * pow(0.5 + 0.5 * sin(_time * 1.3 + i * 2.4), 6.0)) * gi)
+		# a ball that went in one ear crosses behind the eyes: here is where it is now
+		for b in near:
+			if b.z < -0.9: c += lc * (2.4 * exp(-pow((b.x * 0.55 - p.x) / 0.62, 2.0)))
+		lamps.crown[i] = c
 
 
 # ------------------------------------------------------------------------- words
@@ -1483,8 +1694,14 @@ func _glass() -> void:
 		St.OVER:
 			out.base("GAME OVER", Display.commas(score))
 		St.PLUNGE:
-			var b := cue.status() if cue != null and fposmod(_time, 5.0) < 2.5 else "HOLD, THEN LET GO"
-			out.base(Display.commas(score), b)
+			if power > 0.0:
+				# a voice getting louder
+				out.base(VOICES[zone(power)], ">".repeat(maxi(ceili(power * 16.0), 1)))
+			else:
+				var n := int(_time / 2.2) % 3
+				var b: String = "HOLD, THEN LET GO" if n == 0 or not skill_on else ASKS[ask]
+				if n == 2 and cue != null: b = cue.status()
+				out.base(Display.commas(score), b)
 		_:
 			if tilted: out.base("T I L T", "")
 			elif wizard: out.base(Display.commas(score), Display.spread("DAYBREAK", "%d/233" % int(field)))
@@ -1495,12 +1712,15 @@ func _glass() -> void:
 func _listen(dt: float) -> void:
 	var fast := 0.0
 	var rail := 0.0
+	var lifting := false
 	for b in sim.balls:
 		if b.mode == Sim.Mode.FREE and b.z < 0.1: fast = maxf(fast, b.v.length())
-		elif b.mode == Sim.Mode.RAIL: rail = maxf(rail, absf(b.sv))
+		elif b.mode == Sim.Mode.RAIL and b.rail == Layout.Way.LIFT and b.p.y < Layout.LIFT_Y1 + 0.2: lifting = true
+		elif b.mode == Sim.Mode.RAIL and b.z > 0.1: rail = maxf(rail, absf(b.sv))      # wires. The ears have a sound of their own
 	var on := st in [St.PLAY, St.PLUNGE]
 	snd.loop("roll", clampf(fast / 26.0, 0.0, 1.0) * 0.55 if on else 0.0, 0.7 + fast / 40.0)
 	snd.loop("rail", clampf(rail / 14.0, 0.0, 1.0) * 0.45 if on else 0.0, 0.7 + rail / 30.0)
+	snd.loop("lift", 0.62 if lifting and on else 0.0, pow(2.0, snd.key / 12.0))
 	if snd.talking > 0.0:
 		stage.face.talk = 0.45 + 0.55 * absf(sin(_time * 17.0) * sin(_time * 7.3))
 	stage.rig.push = lerpf(stage.rig.push, stage.rig.push_goal, 1.0 - exp(-dt * 2.6))
@@ -1509,6 +1729,9 @@ func _listen(dt: float) -> void:
 ## what the camera and the face should be looking at
 func focus() -> Vector2:
 	var low := Vector2(0, 100)
+	var lifted := Vector2(0, 5)
 	for b in sim.balls:
-		if not _gone.has(b.id) and b.p.y < low.y and not (b.mode == Sim.Mode.HELD and b.held_by < 90): low = b.p
-	return low if low.y < 50.0 else Vector2(0, 5)
+		if _gone.has(b.id) or (b.mode == Sim.Mode.HELD and b.held_by < 90): continue
+		if b.mode == Sim.Mode.RAIL and b.rail >= Layout.Way.DOOR: lifted = b.p     # looked at only if nothing else moves
+		elif b.p.y < low.y: low = b.p
+	return low if low.y < 50.0 else lifted

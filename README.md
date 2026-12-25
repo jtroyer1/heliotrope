@@ -20,13 +20,29 @@ Open the folder in **Godot 4.7** and press F5, or use one of the ready-made buil
 | | Keyboard | Gamepad | Touch |
 |---|---|---|---|
 | Flippers | ← → or Z / (or the mouse buttons) | shoulders or triggers | tap the left or right half |
-| Plunger | hold SPACE, let go | A | press and hold, let go |
+| Plunger | hold SPACE, let go: the longer, the further | A | press and hold, let go |
 | Nudge | ↑ | up | flick upward |
 | Pause | ESC | start | the button in the corner |
 | Sound on or off | M | | pause, then SOUND |
 
 On the title, ← and → choose which hour to begin in. Both flippers together hurry it along between
 hours. If your system is set to reduce motion, the camera stays in its seat.
+
+
+## Three ways in
+
+How far you pull the plunger is how loudly you speak, and each voice comes in by a door of its own.
+The bulbs along the edge of the table show how far your pull would carry.
+
+![The plunger pulled a little, halfway and all the way, with the words WHISPER, TALK and SHOUT on the display](docs/three_doors.jpg)
+
+| Pull | It hears | The ball goes |
+|---|---|---|
+| a little | a WHISPER | through the side door, over a little bridge and down a wire to your flipper |
+| halfway | TALK | in at one ear, across behind the eyes, and out of the other |
+| all the way | a SHOUT | over the top, past the turning disc and down through SUN |
+
+Before each ball it says which of the three it would like to hear. Give it that one for the skill shot.
 
 
 ## The night
@@ -49,12 +65,16 @@ After that there is a morning. After the morning, if you keep playing, there is 
 
 **Also on the table**
 
-- **SUN**, the top lanes: raises the bonus multiplier. One of them flashes before you launch: that is the skill shot.
-- **STAY**, the bottom lanes: spell it and both outlanes will throw the ball back once. The flippers move the letters.
+- **SUN**, the top lanes: raises the bonus multiplier. When it asks for a shout, the lane that flashes is the one to land in.
+- **STAY**, the bottom lanes: spell it and a piston at the foot of each outlane will throw the ball back once. The flippers move the letters.
+- **The ears**: every second trip up the right ramp is switched into one ear and comes out of the other. The small lights
+  in its crown follow the ball while it is in there.
+- **The lift**: a screw up the left side carries saved balls and extra ones back to the top, and they come out of an ear too.
 - **KNOCK** on the closed eyes three times and they open. Put the ball in one and it has a thought.
 - Different ramps and orbits in a row make a **combo**.
 - **NOT YET** glows between the flippers while a lost ball will be given back.
-- HELLO and YOU on the same ball, or reaching MEMORY, is worth **one more ball**.
+- HELLO and YOU on the same ball, or reaching MEMORY, is worth **one more ball**. The tray by the plunger holds what you have left,
+  and the seven small gears by the lift light up one for each hour.
 
 
 ## How it is made
@@ -62,8 +82,10 @@ After that there is a morning. After the morning, if you keep playing, there is 
 - **Physics** (`src/sim.gd`, `src/layout.gd`): a small pinball solver written for this table, advanced
   one to three thousandths of a second at a time so that a fast ball can never slip through a flipper.
   The engine's own physics is not used.
+- **Moving parts** (`src/works.gd`): the plunger and its spring, the doors, the ears, the screw and the gears
+  that turn it, the disc, the fork, the pistons and the tray.
 - **Light** (`src/lamps.gd`, `shaders/`): every lamp is drawn as a soft pool into one small buffer, and
-  everything on the table, ball included, is lit by reading it. That is why 276 lamps cost about as much as one.
+  everything on the table, ball included, is lit by reading it. That is why 350 lamps cost about as much as one.
 - **Seven hours** (`src/levels.gd`, `src/prop_set.gd`, `src/world_props.gd`, `shaders/world/`): palettes,
   props and skies, two of them alive at once while one is becoming the other.
 - **Cues** (`src/cues.gd`) and **rules** (`src/game.gd`).
@@ -76,15 +98,24 @@ After that there is a morning. After the morning, if you keep playing, there is 
 
 ### Tests
 
-They need a display, because the game waits for its first picture. A tiny window is enough.
+Every file in `tests/` runs by itself. The ones about physics and rules need no display:
+
+```bash
+godot --headless --path . --script tests/ways.gd
+```
+
+`ways` pulls the plunger to every depth and checks which door the ball takes, `kicks` drops balls onto the
+pistons, `soak` and `stuck` play for hours looking for a ball that stops somewhere, `shots` maps what each
+flipper can reach, `play` and `rates` play whole games at different levels of skill to see how long a night lasts.
+
+The others draw the game, so they need one, though a tiny window is enough:
 
 ```bash
 godot --path . --audio-driver Dummy --resolution 320x180 --script tests/hasty.gd -- --test
 ```
 
-`soak` looks for stuck balls over an hour of play, `shots` maps what each flipper can reach, `novice`
-and `rates` play whole games at different levels of skill to see how long a night lasts, `hasty` presses
-everything before it is ready, `film` records an autopilot game as a video.
+`hasty` presses everything before it is ready, `hands` plays moves you write down and takes pictures of them,
+`film` records an autopilot game as a video.
 
 ### The browser version
 

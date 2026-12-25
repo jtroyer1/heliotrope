@@ -7,12 +7,14 @@ extends RefCounted
 ## Units: the ball is 0.54 across. x runs right, y runs up-table (away from you).
 
 const BALL_R := 0.27
-const TOP_Y := 21.95
+const TOP_Y := 24.95
+## the part of the world that is printed on and lit (shaders/common.gdshaderinc knows it too)
+const MAP := Rect2(-8.55, -1.0, 18.0, 27.0)
 
 # physics primitive shapes
 enum Shape { SEG, ARC_IN, ARC_OUT, CIRCLE }
 # surface materials
-enum Mat { METAL, WOOD, RUBBER, TARGET, SLING, BUMPER, LID, GATE }
+enum Mat { METAL, WOOD, RUBBER, TARGET, SLING, BUMPER, LID, GATE, KICK }
 
 # switches: everything the ball can touch that the machine can feel
 enum Sw {
@@ -28,7 +30,12 @@ enum Sw {
 	RAMP_L, RAMP_R, RAMP_L_DONE, RAMP_R_DONE,
 	LID_L, LID_R, EYE_L, EYE_R,
 	SHOOTER_EXIT, DRAIN, MOUTH,
+	DOOR, EAR_IN, THOUGHT, EAR_OUT, LIFTED,
+	KICK_L, KICK_R,
 }
+
+# the ways a ball can travel without touching the wood
+enum Way { RAMP_L, RAMP_R, DOOR, EARS, LIFT, FORK }
 
 # lamps on the second row of the lamp texture (the first row is the 233-lamp field)
 enum Lamp {
@@ -62,12 +69,48 @@ const FLIP_REST := -30.0
 const FLIP_UP := 32.0
 
 const PLUNGER_X := 5.82
-const PLUNGER_Y := 2.42
+const PLUNGER_Y := 6.9             # where the ball waits
+const PULL := 2.5                  # and how far down the plunger can take it
+const SERVE_Y := 8.0               # where a new ball comes up through the floor of the lane
+const ATTIC_Y := 23.9              # where a ball is let go above the turning disc
 
-const C1 := Vector2(0.45, 16.2)
+const C1 := Vector2(0.45, 19.2)
 const R1 := 5.75
-const C3 := Vector2(0.45, 17.1)
+const C3 := Vector2(0.45, 20.1)
 const R3 := 4.85
+
+# three ways in. How far you pull decides how loudly you speak to it.
+const DOOR_Y := 8.2                # a whisper falls back to here, and a side door takes it
+const EAR_Y := 17.5                # an ordinary voice falls back to here, and goes in one ear
+const EARS: Array[Vector2] = [Vector2(-6.8, 16.5), Vector2(7.7, 16.5)]    # and out of the other
+const EAR_R := 1.2
+const EAR_TILT := 0.56
+const EAR_Z := -0.20
+const EAR_DEEP := 0.46
+
+# a shout goes over the top, where something is being turned over
+const DISC_C := Vector2(0.0, 22.2)
+const DISC_R := 1.28
+
+# the screw that carries lost balls back up
+const SCREW_X := -6.45
+const SCREW_R := 0.40
+const LIFT_X := -5.80
+const LIFT_Y0 := 1.35
+const LIFT_Y1 := 13.9
+const SCREW_PITCH := 2.2
+const LIFT_SPEED := 9.0
+
+const KICK_X := 4.9                # the pistons that wait in the outlanes
+const KICK_Y := 3.55
+
+# where the walls have doors in them: from y, to y
+const CHAIN := 22
+const EAR_LAMPS := 9
+const CROWN := 13
+const FLAP_SIDE := Vector2(7.42, 8.36)
+const FLAP_IN := Vector2(16.70, 17.74)
+const FLAP_OUT := Vector2(16.70, 17.74)
 
 const HELLO_X := -5.0
 const HELLO_Y: Array[float] = [11.32, 10.66, 10.0, 9.34, 8.68]
@@ -79,7 +122,7 @@ const SLING_A := Vector2(3.42, 6.55)
 const SLING_B := Vector2(3.42, 4.95)
 const SLING_C := Vector2(2.0, 4.05)
 
-const UP_POST := Vector2(-1.52, 21.29)
+const UP_POST := Vector2(-1.52, 24.29)
 
 
 ## One collision primitive.
@@ -106,14 +149,30 @@ class Sensor:
 
 
 class Rail:
+	## how far along it a place is
+	func find(p: Vector3, from: float, to: float) -> float:
+		var best := int(from / step)
+		for i in range(best, mini(int(to / step) + 1, pts.size())):
+			if pts[i].distance_squared_to(p) < pts[best].distance_squared_to(p): best = i
+		return best * step
+
 	var pts: PackedVector3Array   # x, y, height, evenly spaced
 	var step: float
 	var length: float
 	var top: float                # distance along it to the highest point
-	var entry_a: Vector2
-	var entry_b: Vector2
-	var sw_in: int
-	var sw_done: int
+	var entry_a := Vector2.INF    # the line a ball crosses to get on, and which way
+	var entry_b := Vector2.INF
+	var entry_dir := Vector2(0, 1)
+	var entry_v := 0.0            # it must be going at least this fast
+	var push := 0.0               # something shoves it: it sets off at least this fast
+	var sw_in := 0
+	var marks: Array = []         # [distance, switch]: what it touches on the way
+	var pace := PackedFloat32Array()    # where a motor does the work: how fast, at each point
+	var next := -1                # leads into another one of these
+	var next_s := 0.0             # this far along it
+	var sw_next := 0
+	var fork := -1                # or may be switched into another
+	var fork_s := 0.0
 
 
 var prims: Array[Prim] = []
@@ -124,6 +183,9 @@ var lamp_pos := PackedVector2Array()     # inserts
 var lamp_dir := PackedFloat32Array()     # rotation of arrows, radians
 var field_pos := PackedVector2Array()
 var gi_pos := PackedVector2Array()
+var chain_pos := PackedVector2Array()    # CHAIN on the right from the plunger to the top, then down the left
+var ear_pos := PackedVector3Array()      # EAR_LAMPS round each ear, with their heights
+var crown_pos := PackedVector2Array()    # CROWN across the top of the head, left to right
 var walls_visual: Array = []             # [{pts, r, h, closed, mat}]
 
 
@@ -133,7 +195,9 @@ func _init() -> void:
 	_banks()
 	_upper()
 	_face()
+	_attic()
 	_ramps()
+	_ways()
 	_sensors()
 	_lamps()
 
@@ -209,20 +273,27 @@ static func arc_pts(c: Vector2, r: float, a0: float, a1: float, n: int) -> Array
 
 # ------------------------------------------------------------------ outer walls
 func _walls() -> void:
-	seg(Vector2(-5.3, -1.0), Vector2(-5.3, 16.2), 0.0, Mat.METAL)
+	seg(Vector2(-5.3, -1.0), Vector2(-5.3, C1.y), 0.0, Mat.METAL)
 	arc(C1, R1, 0.0, PI, true, Mat.METAL)
-	seg(Vector2(6.2, -1.0), Vector2(6.2, 16.2), 0.0, Mat.METAL)
+	seg(Vector2(6.2, -1.0), Vector2(6.2, C1.y), 0.0, Mat.METAL)
 	# the wall between the playfield and the shooter lane
-	seg(Vector2(5.37, 1.0), Vector2(5.37, 17.1), 0.07, Mat.METAL)
+	seg(Vector2(5.37, 1.0), Vector2(5.37, C3.y), 0.07, Mat.METAL)
 	arc(C3, R3, 0.0, PI * 0.5, true, Mat.METAL)          # felt only from inside: a one-way gate
 	arc(C3, R3 + 0.14, 0.0, deg_to_rad(9.0), false, Mat.METAL)
-	# plunger tip
-	seg(Vector2(5.44, PLUNGER_Y - 0.29), Vector2(6.2, PLUNGER_Y - 0.29), 0.0, Mat.WOOD, 0, "plunger")
-	# visual shell
-	visual([Vector2(-5.42, -1.0), Vector2(-5.42, 16.2)], 0.12, 0.95, "shell")
-	visual(arc_pts(C1, R1 + 0.12, PI, 0.0, 56), 0.12, 0.95, "shell")
-	visual([Vector2(6.32, 16.2), Vector2(6.32, -1.0)], 0.12, 0.95, "shell")
-	var inner := [Vector2(5.37, -1.0), Vector2(5.37, 17.1)]
+	# visual shell, with a door on each side where the ears are
+	visual([Vector2(-5.42, -1.0), Vector2(-5.42, FLAP_OUT.x)], 0.12, 0.95, "shell")
+	var top := [Vector2(-5.42, FLAP_OUT.y)]
+	top.append_array(arc_pts(C1, R1 + 0.12, PI, 0.0, 56))
+	top.append(Vector2(6.32, FLAP_IN.y))
+	visual(top, 0.12, 0.95, "shell")
+	visual([Vector2(6.32, FLAP_IN.x), Vector2(6.32, -1.0)], 0.12, 0.95, "shell")
+	# the column the screw stands in
+	var side := [Vector2(-5.42, 15.22)]
+	side.append_array(arc_pts(Vector2(-6.68, 14.88), 0.34, PI * 0.5, PI, 6))
+	side.append(Vector2(-7.02, -1.0))
+	visual(side, 0.12, 0.95, "shell")
+	visual([Vector2(5.37, -1.0), Vector2(5.37, FLAP_SIDE.x)], 0.07, 0.7, "rail")
+	var inner := [Vector2(5.37, FLAP_SIDE.y), Vector2(5.37, C3.y)]
 	inner.append_array(arc_pts(C3, R3 + 0.07, 0.0, deg_to_rad(9.0), 4).slice(1))
 	visual(inner, 0.07, 0.7, "rail")
 	visual(arc_pts(C3, R3 + 0.03, deg_to_rad(10.0), deg_to_rad(42.0), 10), 0.022, 0.42, "wire")
@@ -230,11 +301,12 @@ func _walls() -> void:
 
 # --------------------------------------------- flippers, slings, lanes, outlanes
 func _lower() -> void:
-	var guide := [Vector2(-4.5, 6.6), Vector2(-4.5, 4.62), Vector2(-2.32, 3.25)]
+	# (the two posts at the top decide how hard this table is: tests/rates.gd, tests/play.gd)
+	var guide := [Vector2(-4.36, 6.6), Vector2(-4.5, 4.62), Vector2(-2.32, 3.25)]
 	both(guide, 0.07, Mat.METAL)
 	visual_both(guide, 0.07, 0.5, "rail")
-	circle(Vector2(-4.5, 6.6), 0.11, Mat.RUBBER)
-	circle(Vector2(4.5, 6.6), 0.11, Mat.RUBBER)
+	circle(Vector2(-4.36, 6.6), 0.11, Mat.RUBBER)
+	circle(Vector2(4.36, 6.6), 0.11, Mat.RUBBER)
 	for s: float in [-1.0, 1.0]:
 		var a := Vector2(SLING_A.x * s, SLING_A.y)
 		var b := Vector2(SLING_B.x * s, SLING_B.y)
@@ -247,6 +319,9 @@ func _lower() -> void:
 		seg(b, c, 0.10, Mat.RUBBER)
 		circle(a, 0.12, Mat.RUBBER)
 		circle(c, 0.12, Mat.RUBBER)
+		# a piston waits in the outlane. While it is up it sends the ball straight back
+		var k := seg(Vector2((KICK_X - 0.34) * s, KICK_Y), Vector2((KICK_X + 0.34) * s, KICK_Y), 0.05, Mat.KICK, Sw.KICK_L if s < 0.0 else Sw.KICK_R, "kick%d" % (0 if s < 0.0 else 1))
+		k.on = false
 	# floor under the apron
 	both([Vector2(-5.3, 1.7), Vector2(-1.2, 0.1)], 0.05, Mat.WOOD)
 
@@ -257,16 +332,18 @@ func _banks() -> void:
 		var y := HELLO_Y[i]
 		var p := seg(Vector2(HELLO_X, y - TARGET_HALF), Vector2(HELLO_X, y + TARGET_HALF), 0.06, Mat.TARGET, Sw.T_H + i, "hello%d" % i)
 		p.block = Vector2.RIGHT
-	poly([Vector2(-5.36, 12.4), Vector2(-5.02, 11.86), Vector2(-5.02, 11.66)], 0.05, Mat.METAL)
-	poly([Vector2(-5.02, 8.34), Vector2(-5.02, 8.14), Vector2(-5.36, 7.6)], 0.05, Mat.RUBBER)
-	visual([Vector2(-5.36, 12.4), Vector2(-5.05, 11.86), Vector2(-5.05, 11.66)], 0.06, 0.6)
-	visual([Vector2(-5.05, 8.34), Vector2(-5.05, 8.14), Vector2(-5.36, 7.6)], 0.06, 0.6)
+	# (the angle of these two is what sends a falling ball to the far flipper, and not between them: tests/guides.gd)
+	poly([Vector2(-5.36, 12.28), Vector2(-5.02, 11.86), Vector2(-5.02, 11.66)], 0.05, Mat.METAL)
+	# with the last targets down a ball can roll in behind them, so what is under them is a slope and not a shelf
+	poly([Vector2(-5.36, 8.50), Vector2(-5.02, 8.14), Vector2(-5.36, 7.6)], 0.05, Mat.RUBBER)
+	visual([Vector2(-5.36, 12.28), Vector2(-5.05, 11.86), Vector2(-5.05, 11.66)], 0.06, 0.6)
+	visual([Vector2(-5.36, 8.48), Vector2(-5.05, 8.14), Vector2(-5.36, 7.6)], 0.06, 0.6)
 	for i in 3:
 		var y := YOU_Y[i]
 		seg(Vector2(YOU_X, y - TARGET_HALF), Vector2(YOU_X, y + TARGET_HALF), 0.06, Mat.TARGET, Sw.T_Y + i, "you%d" % i)
-	poly([Vector2(5.36, 11.95), Vector2(5.02, 11.4), Vector2(5.02, 11.2)], 0.05, Mat.METAL)
+	poly([Vector2(5.36, 11.83), Vector2(5.02, 11.4), Vector2(5.02, 11.2)], 0.05, Mat.METAL)
 	poly([Vector2(5.02, 9.2), Vector2(5.02, 9.0), Vector2(5.36, 8.45)], 0.05, Mat.RUBBER)
-	visual([Vector2(5.36, 11.95), Vector2(5.05, 11.4), Vector2(5.05, 11.2)], 0.06, 0.6)
+	visual([Vector2(5.36, 11.83), Vector2(5.05, 11.4), Vector2(5.05, 11.2)], 0.06, 0.6)
 	visual([Vector2(5.05, 9.2), Vector2(5.05, 9.0), Vector2(5.36, 8.45)], 0.06, 0.6)
 
 
@@ -339,11 +416,114 @@ func _ramps() -> void:
 			for i in ctrl.size():
 				ctrl[i].x = -ctrl[i].x
 		var rail := _resample(ctrl, 0.08)
-		rail.entry_a = Vector2(-3.50 * s, 13.1)
-		rail.entry_b = Vector2(-2.30 * s, 13.1)
+		rail.entry_a = Vector2(-3.52 * s, 13.1)
+		rail.entry_b = Vector2(-2.28 * s, 13.1)
+		rail.entry_v = 3.0
 		rail.sw_in = Sw.RAMP_L if s > 0.0 else Sw.RAMP_R
-		rail.sw_done = Sw.RAMP_L_DONE if s > 0.0 else Sw.RAMP_R_DONE
+		rail.marks = [[rail.top, Sw.RAMP_L_DONE if s > 0.0 else Sw.RAMP_R_DONE]]
 		rails.append(rail)
+
+
+# ------------------------------------------------- side door, ears, screw and fork
+## a place in the dish of an ear: u across, w up the slope, `lift` off its skin
+static func ear_at(i: int, u: float, w: float, lift := 0.0) -> Vector3:
+	var d := lift - EAR_DEEP * (1.0 - (u * u + w * w) / (EAR_R * EAR_R))
+	return Vector3(EARS[i].x + u, EARS[i].y + w * cos(EAR_TILT) - d * sin(EAR_TILT), EAR_Z + w * sin(EAR_TILT) + d * cos(EAR_TILT))
+
+
+## the same, for a ball rolling there
+static func ear_ball(i: int, u: float, w: float) -> Vector3:
+	return ear_at(i, u, w, BALL_R) - Vector3(0, 0, BALL_R)
+
+
+## how a ball goes round an ear: 0 at the rim .. 1 at the hole
+static func ear_turn(u: float) -> Vector2:
+	return Vector2.from_angle(deg_to_rad(136.0) - TAU * 2.35 * u) * lerpf(0.97, 0.09, pow(u, 0.85))
+
+
+func _ways() -> void:
+	# --- in one ear, behind the eyes, and out of the other
+	var c := PackedVector3Array([Vector3(PLUNGER_X, EAR_Y, 0.0), Vector3(5.98, EAR_Y - 0.27, 0.0), Vector3(6.38, EAR_Y - 0.31, 0.0)])
+	var n := 34
+	for k in n + 1:
+		var q := ear_turn(float(k) / n)
+		c.append(ear_ball(1, q.x, q.y))
+	var under := [Vector3(7.55, 16.4, -1.25), Vector3(6.6, 16.0, -1.6), Vector3(4.6, 15.4, -1.7), Vector3(2.5, 14.9, -1.7), Vector3(0.45, 14.7, -1.7)]
+	for p: Vector3 in under: c.append(p)
+	for k in range(under.size() - 2, -1, -1): c.append(Vector3(0.9 - under[k].x, under[k].y, under[k].z))
+	for k in range(n, -1, -1):
+		var q := ear_turn(float(k) / n)
+		c.append(ear_ball(0, -q.x, q.y))
+	c.append(Vector3(-5.48, EAR_Y - 0.31, 0.0))
+	c.append(Vector3(-5.06, EAR_Y - 0.42, 0.0))
+	c.append(Vector3(-4.86, EAR_Y - 0.85, 0.0))
+	var ears := _resample(c, 0.08)
+	var hole_in := ears.find(ear_ball(1, 0.0, 0.0), 0.0, ears.length * 0.5)
+	var hole_out := ears.find(ear_ball(0, 0.0, 0.0), ears.length * 0.5, ears.length)
+	var middle := ears.find(under[under.size() - 1], hole_in, hole_out)
+	var rim := ears.find(ear_ball(0, -ear_turn(0.0).x, ear_turn(0.0).y), hole_out, ears.length)
+	ears.pace.resize(ears.pts.size())
+	for i in ears.pts.size():
+		var d := i * ears.step
+		var k := 0.0
+		if d < hole_in: k = lerpf(8.5, 13.0, d / hole_in)
+		elif d < hole_out: k = 13.0 + 24.0 * sin(PI * (d - hole_in) / (hole_out - hole_in))
+		elif d < rim: k = lerpf(13.0, 8.0, (d - hole_out) / (rim - hole_out))
+		ears.pace[i] = k
+	ears.entry_a = Vector2(5.40, EAR_Y)
+	ears.entry_b = Vector2(6.24, EAR_Y)
+	ears.entry_dir = Vector2(0, -1)
+	ears.push = 6.0
+	ears.sw_in = Sw.EAR_IN
+	ears.marks = [[middle, Sw.THOUGHT], [rim, Sw.EAR_OUT]]
+	# --- the side door: over the outlane, onto the wire that comes home from the ramp
+	var door := _resample(PackedVector3Array([
+		Vector3(PLUNGER_X, DOOR_Y, 0.0), Vector3(5.70, 8.02, 0.14), Vector3(5.37, 7.95, 0.42), Vector3(4.95, 7.95, 0.66),
+		Vector3(4.55, 7.80, 0.73), Vector3(4.28, 7.60, 0.69)]), 0.08)
+	door.entry_a = Vector2(5.40, DOOR_Y)
+	door.entry_b = Vector2(6.24, DOOR_Y)
+	door.entry_dir = Vector2(0, -1)
+	door.push = 11.5
+	door.sw_in = Sw.DOOR
+	door.next = Way.RAMP_R
+	door.next_s = rails[Way.RAMP_R].find(Vector3(4.24, 7.55, 0.68), rails[Way.RAMP_R].length * 0.5, rails[Way.RAMP_R].length)
+	# --- the screw: from under the apron up the left side, and out through the ear
+	var lift := _resample(PackedVector3Array([
+		Vector3(-4.9, 0.55, -0.5), Vector3(-5.45, 0.85, -0.35), Vector3(LIFT_X, LIFT_Y0, 0.0), Vector3(LIFT_X, 4.0, 0.0), Vector3(LIFT_X, 8.0, 0.0),
+		Vector3(LIFT_X, 12.0, 0.0), Vector3(LIFT_X, LIFT_Y1, 0.0), Vector3(-5.90, 14.6, -0.18), Vector3(-6.15, 15.3, -0.62),
+		Vector3(-6.50, 16.0, -1.0), ear_ball(0, 0.0, 0.0) + Vector3(0, -0.1, -0.35), ear_ball(0, 0.0, 0.0)]), 0.08)
+	lift.pace.resize(lift.pts.size())
+	for i in lift.pts.size(): lift.pace[i] = LIFT_SPEED if lift.pts[i].y < LIFT_Y1 else 11.0
+	lift.marks = [[lift.find(Vector3(LIFT_X, LIFT_Y1, 0.0), 0.0, lift.length), Sw.LIFTED]]
+	lift.push = LIFT_SPEED
+	lift.next = Way.EARS
+	lift.next_s = hole_out
+	# --- the fork at the top of the right ramp: every other ball goes to the ear instead
+	var ramp := rails[Way.RAMP_R]
+	var fork := _resample(PackedVector3Array([
+		ramp.pts[int(ramp.top / ramp.step)], Vector3(4.55, 17.74, 1.70), Vector3(5.25, 17.84, 1.62), Vector3(5.95, 17.80, 1.42),
+		Vector3(6.45, 17.66, 1.12), Vector3(6.78, 17.45, 0.62), ear_ball(1, ear_turn(0.03).x, ear_turn(0.03).y)]), 0.08)
+	fork.next = Way.EARS
+	fork.sw_next = Sw.EAR_IN
+	fork.next_s = ears.find(ear_ball(1, ear_turn(0.03).x, ear_turn(0.03).y), 0.0, hole_in * 0.4)
+	rails.append_array([door, ears, lift, fork])
+	ramp.fork = Way.FORK
+	ramp.fork_s = ramp.top
+
+
+# ---------------------------------------------------------------------- the attic
+## Two slopes that lead back to the top lanes, and between them a disc that is
+## always turning something over.
+func _attic() -> void:
+	for s: float in [-1.0, 1.0]:
+		var a := Vector2(-3.86, 20.98) if s < 0.0 else Vector2(4.09, 21.08)
+		var b := Vector2(2.46 * s, 20.26)
+		seg(a, b, 0.06, Mat.WOOD)
+		visual([a, b], 0.06, 0.34, "low")
+		# the post is sunk level with the slope: proud of it, it would make a dimple for a slow ball to sleep in
+		var up := (b - a).normalized().orthogonal() * s
+		circle(b - up * 0.05, 0.11, Mat.RUBBER)
+	circle(DISC_C, 0.19, Mat.RUBBER, 0, "hub")
 
 
 static func _catmull(p0: Vector3, p1: Vector3, p2: Vector3, p3: Vector3, t: float) -> Vector3:
@@ -406,7 +586,7 @@ func _sensors() -> void:
 	_sensor(Vector2(4.2, 13.9), Vector2(5.3, 13.9), Sw.SPIN_R)
 	_sensor(Vector2(-5.3, 16.9), Vector2(-4.2, 16.9), Sw.ORBIT_L, Vector2(0, 1))
 	_sensor(Vector2(4.2, 16.9), Vector2(5.3, 16.9), Sw.ORBIT_R, Vector2(0, 1))
-	_sensor(Vector2(0.45, 20.7), Vector2(0.45, 22.0), Sw.ORBIT_TOP)
+	_sensor(Vector2(0.45, 23.7), Vector2(0.45, 25.0), Sw.ORBIT_TOP)
 	_sensor(Vector2(-5.3, 0.9), Vector2(5.3, 0.9), Sw.DRAIN, Vector2(0, -1))
 
 
@@ -473,4 +653,19 @@ func _lamps() -> void:
 		gi_pos.append(Vector2(2.75 * s, 2.35))
 		gi_pos.append(Vector2(1.55 * s, 1.35))
 	gi_pos.append(Vector2(0.0, 18.7))
-	gi_pos.append(Vector2(0.0, 21.2))
+	gi_pos.append(Vector2(0.45, 24.5))
+	# and in the new rooms: the attic, the screw's column, the ears, the plunger
+	for p: Vector2 in [Vector2(-2.9, 21.7), Vector2(3.2, 21.7), Vector2(-6.2, 3.6), Vector2(-6.2, 9.8), EARS[0], EARS[1], Vector2(5.82, 3.0)]: gi_pos.append(p)
+	# a string of bulbs along the top of the case: up the right side, over, and down the left
+	var up: Array[Vector2] = []
+	for y: float in [7.7, 8.65, 9.6, 10.55, 11.5, 12.45, 13.4, 14.35, 15.3, 16.25, 18.2, 19.15]: up.append(Vector2(C1.x + R1 + 0.12, y))
+	for k in 10: up.append(C1 + Vector2.from_angle(deg_to_rad(9.0 + 9.0 * k)) * (R1 + 0.12))
+	for p in up: chain_pos.append(p)
+	for k in range(up.size() - 2, -1, -1): chain_pos.append(Vector2(2.0 * C1.x - up[k].x, up[k].y))
+	for k in CROWN:
+		var x := lerpf(-3.9, 3.9, k / (CROWN - 1.0))
+		crown_pos.append(Vector2(x, lerpf(16.38, 15.45, absf(x) / 4.2)))
+	for i in 2:
+		for k in EAR_LAMPS:
+			var a := deg_to_rad(270.0 + (k - (EAR_LAMPS - 1) * 0.5) * 30.0) if i == 1 else deg_to_rad(270.0 - (k - (EAR_LAMPS - 1) * 0.5) * 30.0)
+			ear_pos.append(ear_at(i, cos(a) * (EAR_R + 0.10), sin(a) * (EAR_R + 0.10), -0.02))

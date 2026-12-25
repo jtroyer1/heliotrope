@@ -30,7 +30,7 @@ global uniform highp sampler2D lamp_tex : filter_nearest, repeat_disable;
 const float LB_SCALE = 4.0;
 
 vec2 tbl(vec3 w) { return vec2(w.x, -w.z); }
-vec2 tuv(vec2 p) { return vec2((p.x + 5.75) / 12.0, (23.0 - p.y) / 24.0); }
+vec2 tuv(vec2 p) { return vec2((p.x + 8.55) / 18.0, (26.0 - p.y) / 27.0); }     // Layout.MAP
 
 float wiped(vec2 p) { return smoothstep(-0.12, 0.12, wipe.z - distance(p, wipe.xy)); }
 float wipe_edge(vec2 p) {

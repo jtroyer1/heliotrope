@@ -12,7 +12,7 @@ enum Seat {
 var cam: Camera3D
 var pitch := 50.0
 var fov := 33.0
-var look := Vector2(0.45, 9.6)
+var look := Vector2(0.45, 10.6)
 var dist := 30.0
 var base := Transform3D.IDENTITY
 var shake := 0.0
@@ -62,8 +62,12 @@ func fit(size: Vector2) -> void:
 		frame = Rect2(0.02, 0.150, 0.96, 0.87)
 	cam.fov = fov
 	var pts := []
-	for p: Vector2 in [Vector2(-5.6, 0.35), Vector2(6.5, 0.35), Vector2(-5.6, 6.0), Vector2(6.5, 6.0), Vector2(-5.6, 16.2), Vector2(6.5, 16.2), Vector2(0.45, 22.2), Vector2(-3.8, 20.6), Vector2(4.6, 20.6)]:
+	for p: Vector2 in [Vector2(-7.15, 0.2), Vector2(6.5, 0.2), Vector2(5.9, -1.75), Vector2(-7.15, 15.3), Vector2(6.5, 19.2), Vector2(-5.6, 19.2), Vector2(0.45, 25.2), Vector2(-3.8, 23.6), Vector2(4.6, 23.6)]:
 		pts.append(Geo.w3(p, 0.5))
+	for i in 2:
+		for a: float in [0.0, 0.8, 2.34, PI]:
+			var q := Layout.ear_at(i, cos(a) * 1.28, sin(a) * 1.28)
+			pts.append(Vector3(q.x, q.z, -q.y))
 	var b := Basis(Vector3.RIGHT, deg_to_rad(-pitch))
 	# the view frustum is a pyramid: solve the seat directly in camera space
 	var ty := tan(deg_to_rad(fov) * 0.5)

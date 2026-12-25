@@ -56,9 +56,9 @@ static func _vary(f: Font, w: int, sp: int) -> FontVariation:
 
 ## how much room there is beside the table, in pixels
 func side_room() -> Vector2:
-	var a := stage.rig.from_play(Geo.w3(Vector2(-5.6, 9.0), 0.8)).x
-	var b := size.x - stage.rig.from_play(Geo.w3(Vector2(6.5, 9.0), 0.8)).x
-	return Vector2(a, b)
+	var a := minf(stage.rig.from_play(Geo.w3(Vector2(-7.2, 8.0), 0.8)).x, stage.rig.from_play(Geo.w3(Vector2(-8.05, 16.5), 0.0)).x)
+	var b := maxf(stage.rig.from_play(Geo.w3(Vector2(6.5, 8.0), 0.8)).x, stage.rig.from_play(Geo.w3(Vector2(8.95, 16.5), 0.0)).x)
+	return Vector2(a, size.x - b)
 
 
 func portrait() -> bool:

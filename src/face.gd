@@ -28,6 +28,10 @@ var talk := 0.0
 var wake := 0.0
 var wake_goal := 0.1
 var flinch := 0.0
+var brow := PackedFloat32Array([0.0, 0.0])         # raised, 0..1: each answers to its own flipper
+var brow_goal := PackedFloat32Array([0.0, 0.0])
+var _brow_v := PackedFloat32Array([0.0, 0.0])
+var _brows: Array[Node3D] = []
 var _t := 0.0
 var _blink := 3.0
 var _blinking := 0.0
@@ -126,12 +130,24 @@ func _mask() -> void:
 		pts.append(Geo.w3(Vector2(0.0, 13.92), 0.50))
 		pts.append(Geo.w3(Vector2(0.035 * s, 14.25), 0.62))
 		pts.append(Geo.w3(Vector2(0.08 * s, 14.7), 0.74))
+		var e := Layout.EYES[1] if s > 0.0 else Layout.EYES[0]
+		var root_ := e + Vector2(cos(deg_to_rad(150.0)) * s, sin(deg_to_rad(150.0))) * 0.98
+		pts.append(Geo.w3(root_, height(root_) + 0.09))
+		ln.tube(_smooth(pts), 0.062, 8, 0.9)
+		# the brow itself hangs from the bridge of the nose, and lifts
+		var hinge := Node3D.new()
+		hinge.position = pts[pts.size() - 1]
+		add_child(hinge)
+		var arch := PackedVector3Array()
 		for k in 15:
 			var a := deg_to_rad(lerpf(150.0, 22.0, k / 14.0))
-			var e := Layout.EYES[1] if s > 0.0 else Layout.EYES[0]
 			var q := e + Vector2(cos(a) * s, sin(a)) * lerpf(0.98, 1.06, sin(PI * k / 14.0))
-			pts.append(Geo.w3(q, height(q) + 0.09))
-		ln.tube(_smooth(pts), 0.062, 8, 0.25)
+			arch.append(Geo.w3(q, height(q) + 0.09) - hinge.position)
+		var bg := Geo.new()
+		bg.tube(_smooth(arch), 0.088, 8, 0.30)
+		for i in bg.uv2.size(): bg.uv2[i] = Vector2(0.20, 0)
+		_mi(bg.commit(), mat_line, hinge)
+		_brows.append(hinge)
 	for i in ln.uv2.size():
 		ln.uv2[i] = Vector2(0.20, 0)
 	_mi(ln.commit(), mat_line)
@@ -248,6 +264,11 @@ func update(delta: float, beat: float) -> void:
 	var g := Vector2(clampf(to.x / 5.0, -1.0, 1.0), clampf(to.y / 8.0, -1.0, 1.0))
 	gaze = gaze.lerp(g, 1.0 - exp(-delta * 9.0))
 	for i in 2:
+		var dt := minf(delta, 0.03)
+		_brow_v[i] += ((brow_goal[i] - brow[i]) * 700.0 - _brow_v[i] * 26.0) * dt
+		brow[i] = clampf(brow[i] + _brow_v[i] * dt, -0.2, 1.3)
+		var s := -1.0 if i == 0 else 1.0
+		_brows[i].rotation = Vector3(0.10 * brow[i], s * 0.20 * brow[i], s * 0.05 * brow[i])
 		open[i] = lerpf(open[i], open_goal[i], 1.0 - exp(-delta * 7.0))
 		held[i] = lerpf(held[i], held_goal[i], 1.0 - exp(-delta * 8.0))
 		var o := open[i] * (1.0 - sin(_blinking * PI) * 0.9 * (1.0 if held_goal[i] < 0.5 else 0.0))

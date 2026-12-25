@@ -1,0 +1,70 @@
+extends SceneTree
+## Plays the real game with hands you write down, and takes pictures on the way.
+##   godot --path . --resolution 1600x900 --script tests/hands.gd -- --test hour=1 seed=1 \
+##         do=1.5:pull+,2.6:pull-,6:left+,6.1:left- at=2.5,3,4 out=/tmp/x
+## `do` presses (+) and lets go (-) of left, right and pull at game times; `log=1` lists what happened;
+## `save=T` keeps lost balls coming back until T; `cam=low|face` sits somewhere else, and
+## `near=x,y,distance,down` goes right up to one part of the table (`bare` takes the words away,
+## and with `follow` x and y count from the ball).
+
+var a := {"hour": "1", "seed": "1", "at": "3", "out": "", "do": "", "log": "0", "save": "0"}
+var main: Node
+const DT := 1.0 / 60.0
+
+
+func _initialize() -> void:
+	for s in OS.get_cmdline_user_args():
+		var kv := s.split("=")
+		if kv.size() == 2 and not s.begins_with("--"): a[kv[0]] = kv[1]
+	_go()
+
+
+func _go() -> void:
+	await process_frame
+	seed(int(a.seed))
+	main = load("res://main.tscn").instantiate()
+	root.add_child(main)
+	while not main.up: await process_frame
+	main.set_process(false)
+	var g: Game = main.game
+	g.auto = a.has("auto")
+	g.start(int(a.hour) - 1)
+	g.rng.seed = int(a.seed)
+	g.pilot._rng.seed = int(a.seed)
+	var todo := []
+	for e in (a.do as String).split(",", false): todo.append([float(e.get_slice(":", 0)), e.get_slice(":", 1)])
+	var t := 0.0
+	var k := 0
+	for w in (a.at as String).split(","):
+		while t < float(w):
+			for e: Array in todo:
+				if e[0] >= 0.0 and t >= e[0]:
+					e[0] = -1.0
+					var what: String = e[1]
+					g.set(what.left(-1), what.ends_with("+"))
+			if t < float(a.save): g.save_for(2.0)
+			main._process(DT)
+			t += DT
+		if a.has("bare"):
+			for n: CanvasItem in [main.hud, main.glass, main.title]: n.visible = false
+			main.hud.shade.visible = false
+		if a.has("near"):              # near=x,y,distance,degrees down[,degrees round]: a closer look at one place
+			var q: PackedFloat64Array = (a.near as String).split_floats(",")
+			if a.has("follow") and not g.sim.balls.is_empty():
+				q[0] += g.sim.balls[0].p.x; q[1] += g.sim.balls[0].p.y
+			var bs := Basis(Vector3.UP, deg_to_rad(q[4] if q.size() > 4 else 0.0)) * Basis(Vector3.RIGHT, deg_to_rad(-q[3]))
+			main.stage.rig.override = Transform3D(bs, Geo.w3(Vector2(q[0], q[1]), 0.3) + bs.z * q[2])
+			main.stage.rig.override_w = 1.0
+		if a.has("cam"): main.stage.rig.sit({"low": CameraRig.Seat.LOW, "face": CameraRig.Seat.FACE}[a.cam])
+		if a.out != "":
+			main._process(0.0)
+			for i in 2:
+				await process_frame
+				await RenderingServer.frame_post_draw
+			root.get_texture().get_image().save_png("%s_%d.png" % [a.out, k])
+		if a.log != "0":
+			print("%.2f st=%s power=%.2f balls=%s" % [t, Game.St.keys()[g.st], g.power, g.sim.balls.map(func(b: Sim.Ball) -> String: return "%.2f,%.2f z%.1f m%d" % [b.p.x, b.p.y, b.z, b.mode])])
+		k += 1
+	if a.log != "0":
+		for e: Array in g.log_: print(e)
+	quit()

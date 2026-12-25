@@ -18,8 +18,12 @@ const FLASH0 := 48        # big flashers
 const BALL0 := 60         # the light the ball carries
 const BEAM0 := 70         # cue beams and moving lights
 const FACE0 := 90
+const CHAIN0 := 100       # the bulbs along the edge of the case: up the right side, over the top, down the left
+const EAR0 := 145         # nine round each ear, the left one first
+const CROWN0 := 165       # and a row over the brow
 
-const FLASHERS: Array[Vector2] = [Vector2(-4.7, 18.6), Vector2(4.9, 18.6), Vector2(-3.0, 13.6), Vector2(3.0, 13.6), Vector2(-4.9, 7.2), Vector2(4.9, 7.2), Vector2(0, 16.0), Vector2(0, 4.6)]
+const BUF := Vector2i(288, 432)       # the light buffer, 16 to a unit
+const FLASHERS: Array[Vector2] = [Vector2(-4.7, 20.6), Vector2(4.9, 20.6), Vector2(-3.0, 13.6), Vector2(3.0, 13.6), Vector2(-4.9, 7.2), Vector2(4.9, 7.2), Vector2(0, 16.0), Vector2(0, 4.6)]
 
 var layout: Layout
 var time := 0.0
@@ -53,6 +57,10 @@ var beams: Array = []          # [position, colour, power, radius]
 var blackout := 0.0
 var face_glow := 0.0
 var idle_mode := 0             # attract patterns
+## how bright each of the small bulbs is, and in what colour. The rules write these every frame
+var chain := PackedColorArray()
+var ears := PackedColorArray()
+var crown := PackedColorArray()
 
 var _data := PackedFloat32Array()
 var _img: Image
@@ -73,6 +81,9 @@ func setup(l: Layout) -> void:
 	ins_col.resize(Layout.Lamp.COUNT)
 	ins_flash.resize(Layout.Lamp.COUNT)
 	for i in 8: flash_col.append(Color.WHITE)
+	chain.resize(l.chain_pos.size())
+	ears.resize(l.ear_pos.size())
+	crown.resize(l.crown_pos.size())
 	for p in l.field_pos:
 		var d := p - Layout.FIELD_C
 		_fr.append(d.length())
@@ -87,7 +98,7 @@ func setup(l: Layout) -> void:
 
 func _build_buffer() -> void:
 	viewport = SubViewport.new()
-	viewport.size = Vector2i(192, 384)
+	viewport.size = BUF
 	viewport.disable_3d = true
 	viewport.transparent_bg = false
 	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
@@ -96,7 +107,7 @@ func _build_buffer() -> void:
 	add_child(viewport)
 	var bg := ColorRect.new()
 	bg.color = Color.BLACK
-	bg.size = Vector2(192, 384)
+	bg.size = Vector2(BUF)
 	viewport.add_child(bg)
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_2D
@@ -119,13 +130,19 @@ func _build_buffer() -> void:
 	for i in 8:
 		list.append([FLASHERS[i], 7.5, FLASH0 + i, 2, 0.8])
 	list.append([Vector2(0, 14.4), 4.0, FACE0, 2, 0.8])
+	for i in chain.size():
+		list.append([layout.chain_pos[i], 1.5, CHAIN0 + i, 2, 0.45])
+	for i in ears.size():
+		list.append([Vector2(layout.ear_pos[i].x, layout.ear_pos[i].y), 1.5, EAR0 + i, 2, 0.45])
+	for i in crown.size():
+		list.append([layout.crown_pos[i], 1.1, CROWN0 + i, 2, 0.40])
 	_dyn0 = list.size()
 	for i in 4:
 		list.append([Vector2(0, -50), 2.7, BALL0 + i, 2, 0.9])
 	for i in 12:
 		list.append([Vector2(0, -50), 2.4, BEAM0 + i, 2, 0.8])
 	mm.instance_count = list.size()
-	var k := 192.0 / 12.0
+	var k := BUF.x / Layout.MAP.size.x
 	for i in list.size():
 		var e: Array = list[i]
 		mm.set_instance_transform_2d(i, Transform2D(0.0, Vector2.ONE * float(e[1]) * k, 0.0, _to_px(e[0])))
@@ -148,7 +165,7 @@ static func _white() -> Texture2D:
 
 
 func _to_px(p: Vector2) -> Vector2:
-	return Vector2((p.x + 5.75) / 12.0 * 192.0, (23.0 - p.y) / 24.0 * 384.0)
+	return Vector2((p.x - Layout.MAP.position.x) / Layout.MAP.size.x * BUF.x, (Layout.MAP.end.y - p.y) / Layout.MAP.size.y * BUF.y)
 
 
 func _build_halos() -> void:
@@ -170,6 +187,12 @@ func _build_halos() -> void:
 		list.append([Layout.BUMPERS[i], 0.7, BUMP0 + i, 2, 1.7, 0.42])
 	for i in 8:
 		list.append([FLASHERS[i], 0.6, FLASH0 + i, 2, 3.4, 0.5])
+	for i in chain.size():
+		list.append([layout.chain_pos[i], 0.99, CHAIN0 + i, 2, 0.50, 0.75])
+	for i in ears.size():
+		list.append([Vector2(layout.ear_pos[i].x, layout.ear_pos[i].y), layout.ear_pos[i].z + 0.06, EAR0 + i, 2, 0.46, 0.75])
+	for i in crown.size():
+		list.append([layout.crown_pos[i], 0.35, CROWN0 + i, 2, 0.40, 0.75])
 	_dynh0 = list.size()
 	for i in 4:
 		list.append([Vector2(0, -50), 0.27, BALL0 + i, 2, 1.40, 0.46])
@@ -187,7 +210,7 @@ func _build_halos() -> void:
 	mat.shader = load("res://shaders/halo.gdshader")
 	mat.render_priority = 10
 	mi.material_override = mat
-	mi.custom_aabb = AABB(Vector3(-8, -2, -26), Vector3(18, 8, 32))
+	mi.custom_aabb = AABB(Vector3(-10, -3, -28), Vector3(21, 9, 32))
 	add_child(mi)
 
 
@@ -235,6 +258,18 @@ func _put(row: int, i: int, c: Color) -> void:
 	_data[o + 1] = c.g
 	_data[o + 2] = c.b
 	_data[o + 3] = 1.0
+
+
+## one of the small bulbs: what it was told, and whatever is sweeping across the table
+func _small(i: int, c: Color, p: Vector2, dim: float, out: float) -> void:
+	c = c * (0.35 + 0.65 * dim)
+	for rp: Array in ripples:
+		var dd := absf(p.distance_to(rp[0]) - rp[1] * rp[2])
+		if dd < rp[3]: c += (rp[4] as Color) * ((1.0 - dd / rp[3]) * (1.0 - rp[1] / rp[5]) * 0.7)
+	if not shows.is_empty():
+		var d := p - Layout.FIELD_C
+		for s: Array in shows: c += s[0].call(p, d.length(), atan2(d.y, d.x), s[1]) * 0.8
+	_put(2, i, c * out)
 
 
 static func _lin(c: Color) -> Color:
@@ -345,6 +380,9 @@ func update(delta: float) -> void:
 			for s: Array in shows:
 				c += s[0].call(p, d.length(), atan2(d.y, d.x), s[1]) * 0.8
 		_put(2, GI0 + i, c * out)
+	for i in chain.size(): _small(CHAIN0 + i, chain[i], layout.chain_pos[i], dim, out)
+	for i in ears.size(): _small(EAR0 + i, ears[i], Vector2(layout.ear_pos[i].x, layout.ear_pos[i].y), dim, out)
+	for i in crown.size(): _small(CROWN0 + i, crown[i], layout.crown_pos[i], dim, out)
 	for i in 3:
 		bump_flash[i] *= exp(-delta * 8.0)
 		_put(2, BUMP0 + i, (la.lerp(lb, i * 0.35) * bump_level[i] * (0.8 + 0.3 * beat) + (la + Color(0.35, 0.3, 0.25)) * bump_flash[i] * 1.6) * out)
@@ -353,7 +391,7 @@ func update(delta: float) -> void:
 		_put(2, FLASH0 + i, _lin(flash_col[i]) * flash[i] * 1.3)
 	face_glow = maxf(face_glow - delta * 1.5, 0.0)
 	_put(2, FACE0, lc * (0.10 * gi_level + face_glow * 0.8) * out)
-	var k2 := 192.0 / 12.0
+	var k2 := BUF.x / Layout.MAP.size.x
 	for i in 4:
 		if i < nb:
 			var bp: Vector3 = balls_in[i]

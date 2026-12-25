@@ -149,7 +149,7 @@ func _place() -> void:
 	# centred over the arch rather than over the window
 	stage.rig.fit(s)
 	stage.rig.cam.transform = stage.rig.base
-	var cx := stage.rig.cam.unproject_position(Geo.w3(Vector2(0.45, 21.0))).x
+	var cx := stage.rig.cam.unproject_position(Geo.w3(Vector2(0.45, 24.0))).x
 	cx = clampf(cx, w * 0.5 + 4.0, s.x - w * 0.5 - 4.0)
 	if tall: cx = minf(cx, 6.0 + room - w * 0.5)
 	glass.place(Rect2(cx - w * 0.5, s.y * (0.014 if not tall else 0.03), w, h))
@@ -196,27 +196,33 @@ func _key(e: InputEventKey) -> void:
 	var is_left := k in [KEY_LEFT, KEY_Z, KEY_A] or (k == KEY_SHIFT and e.location != KEY_LOCATION_RIGHT)
 	var is_right := k in [KEY_RIGHT, KEY_SLASH, KEY_D, KEY_APOSTROPHE] or (k == KEY_SHIFT and e.location == KEY_LOCATION_RIGHT)
 	var is_go := k in [KEY_SPACE, KEY_DOWN, KEY_ENTER, KEY_KP_ENTER, KEY_S]
+	if not on:
+		# letting go counts wherever you are, so nothing is ever left held down
+		if is_left: g.left = false
+		elif is_right: g.right = false
+		elif is_go: g.pull = false
+		return
 	if g.st == Game.St.NAME:
-		if on:
-			if k == KEY_LEFT: g.name_move(-1)
-			elif k == KEY_RIGHT: g.name_move(1)
-			elif k in [KEY_SPACE, KEY_ENTER, KEY_KP_ENTER, KEY_DOWN]: g.name_next()
-			elif k == KEY_BACKSPACE: g.name_back()
-			elif e.unicode > 0: g.name_type(char(e.unicode))
+		if k == KEY_LEFT: g.name_move(-1)
+		elif k == KEY_RIGHT: g.name_move(1)
+		elif k in [KEY_SPACE, KEY_ENTER, KEY_KP_ENTER, KEY_DOWN]: g.name_next()
+		elif k == KEY_BACKSPACE: g.name_back()
+		elif e.unicode > 0: g.name_type(char(e.unicode))
 		return
 	if g.st == Game.St.ATTRACT:
-		if on:
-			if is_left: g.title_pick(-1)
-			elif is_right: g.title_pick(1)
-			elif is_go: _act("start")
-			elif k >= KEY_1 and k <= KEY_7: _act("hour%d" % (k - KEY_1))
+		if is_left: g.title_pick(-1)
+		elif is_right: g.title_pick(1)
+		elif is_go:
+			_act("start")
+			g.pull = true          # still holding it? Then you are already holding the plunger
+		elif k >= KEY_1 and k <= KEY_7: _act("hour%d" % (k - KEY_1))
 		return
-	if is_left: g.left = on
-	elif is_right: g.right = on
-	elif is_go: g.pull = on
-	elif on and k in [KEY_UP, KEY_W]: g.nudge(g.rng.randf_range(-0.35, 0.35))
-	elif on and k == KEY_Q: g.nudge(1.0)
-	elif on and k == KEY_E: g.nudge(-1.0)
+	if is_left: g.left = true
+	elif is_right: g.right = true
+	elif is_go: g.pull = true
+	elif k in [KEY_UP, KEY_W]: g.nudge(g.rng.randf_range(-0.35, 0.35))
+	elif k == KEY_Q: g.nudge(1.0)
+	elif k == KEY_E: g.nudge(-1.0)
 
 
 func _act(what: String) -> void:
@@ -234,9 +240,10 @@ func _act(what: String) -> void:
 		"pause":
 			paused = true
 			hud.paused = true
-			snd.loop("roll", 0.0); snd.loop("rail", 0.0); snd.loop("rain", 0.0)
+			for n in Sound.LOOPS: snd.loop(n, 0.0)
 			snd.pause(true)
 			game.left = false; game.right = false; game.pull = false
+			game.let_down()
 		"resume": _unpause()
 		"again":
 			_unpause()
@@ -258,24 +265,32 @@ func _unpause() -> void:
 	snd.pause(false)
 
 
+## is a press on the table a hand on the plunger, rather than on a flipper?
+func _at_plunger() -> bool:
+	return game.st in [Game.St.PLUNGE, Game.St.BONUS, Game.St.OVER]
+
+
 func _mouse(e: InputEventMouseButton) -> void:
 	title.hover = e.position
 	hud.hover = e.position
-	if e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+	if not e.pressed:
+		if e.button_index == MOUSE_BUTTON_LEFT:
+			game.left = false
+			game.pull = false
+		elif e.button_index == MOUSE_BUTTON_RIGHT: game.right = false
+		return
+	if e.button_index == MOUSE_BUTTON_LEFT:
 		var b := title.pressed(e.position) if game.st == Game.St.ATTRACT else hud.pressed(e.position)
 		if b != "":
 			_act("resume" if b == "pause" and paused else b)
+			if b == "start": game.pull = true
 			return
-	if paused or game.st == Game.St.ATTRACT: return
-	if game.st == Game.St.NAME: return
-	if game.st == Game.St.OVER:
-		game.pull = e.pressed
-		return
+	if paused or game.st == Game.St.ATTRACT or game.st == Game.St.NAME: return
 	if e.button_index == MOUSE_BUTTON_LEFT:
-		if game.st == Game.St.PLUNGE or game.pull: game.pull = e.pressed
-		else: game.left = e.pressed
+		if _at_plunger(): game.pull = true
+		else: game.left = true
 	elif e.button_index == MOUSE_BUTTON_RIGHT:
-		game.right = e.pressed
+		game.right = true
 
 
 func _touch(e: InputEventScreenTouch) -> void:
@@ -286,11 +301,12 @@ func _touch(e: InputEventScreenTouch) -> void:
 		var b := title.pressed(e.position) if game.st == Game.St.ATTRACT else hud.pressed(e.position)
 		if b != "":
 			_act("resume" if b == "pause" and paused else b)
-			return
-		if paused or game.st == Game.St.ATTRACT: return
-		if game.st == Game.St.NAME: return
-		_down[e.index] = [e.position, Time.get_ticks_msec()]
-		_fingers[e.index] = "pull" if game.st in [Game.St.PLUNGE, Game.St.OVER] else ("left" if e.position.x < _size.x * 0.5 else "right")
+			if b != "start": return
+			_fingers[e.index] = "pull"
+		else:
+			if paused or game.st == Game.St.ATTRACT or game.st == Game.St.NAME: return
+			_down[e.index] = [e.position, Time.get_ticks_msec()]
+			_fingers[e.index] = "pull" if _at_plunger() else ("left" if e.position.x < _size.x * 0.5 else "right")
 	else:
 		_fingers.erase(e.index)
 		_down.erase(e.index)
@@ -318,27 +334,34 @@ func _pad(e: InputEventJoypadButton) -> void:
 	var l := b in [JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_DPAD_LEFT]
 	var r := b in [JOY_BUTTON_RIGHT_SHOULDER, JOY_BUTTON_DPAD_RIGHT, JOY_BUTTON_B]
 	var go := b in [JOY_BUTTON_A, JOY_BUTTON_DPAD_DOWN]
-	if on and b == JOY_BUTTON_START:
+	if not on:
+		if l: g.left = false
+		elif r: g.right = false
+		elif go: g.pull = false
+		return
+	if b == JOY_BUTTON_START:
 		if g.st == Game.St.ATTRACT: _act("start")
 		else: _act("resume" if paused else "pause")
 		return
 	if paused:
-		if on and go: _act("resume")
+		if go: _act("resume")
 		return
 	match g.st:
 		Game.St.ATTRACT:
-			if on and l: g.title_pick(-1)
-			elif on and r: g.title_pick(1)
-			elif on and go: _act("start")
+			if l: g.title_pick(-1)
+			elif r: g.title_pick(1)
+			elif go:
+				_act("start")
+				g.pull = true
 		Game.St.NAME:
-			if on and l: g.name_move(-1)
-			elif on and r: g.name_move(1)
-			elif on and go: g.name_next()
+			if l: g.name_move(-1)
+			elif r: g.name_move(1)
+			elif go: g.name_next()
 		_:
-			if l: g.left = on
-			elif r: g.right = on
-			elif go: g.pull = on
-			elif on and b in [JOY_BUTTON_Y, JOY_BUTTON_DPAD_UP, JOY_BUTTON_X]: g.nudge(g.rng.randf_range(-0.4, 0.4))
+			if l: g.left = true
+			elif r: g.right = true
+			elif go: g.pull = true
+			elif b in [JOY_BUTTON_Y, JOY_BUTTON_DPAD_UP, JOY_BUTTON_X]: g.nudge(g.rng.randf_range(-0.4, 0.4))
 
 
 func _stick(e: InputEventJoypadMotion) -> void:

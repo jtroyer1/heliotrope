@@ -219,6 +219,15 @@ ln("skill", [("Nice hands.", "D3 F3")], .18, crunch_=.5, speed=118)
 ln("combo", [("Again.", "D3 A3"), ("Again!", "F3 C4")], .16, crunch_=.45, speed=135)
 ln("over", [("Thank you", "G3 A#3 D4"), ("for the light.", "D3 F#3 A3")], .36, .3, crunch_=.3, vib=.03, speed=104)
 ln("name", [("Some one should", "D3"), ("remember this.", "F3 A3"), ("_", ".2"), ("Leave your name.", "D3 A3")], .24, crunch_=.45, speed=122)
+# --- how loudly you spoke to it, and where that went
+ln("whisper", [("I heard", "D3"), ("that.", "D3>F3")], .22, crunch_=.4, speed=112, air=1.4)
+ln("ear1", [("In one ear.", "D3>F3")], .20, crunch_=.5, speed=116)
+ln("ear2", [("Out", "F3"), ("the other.", "D3")], .20, crunch_=.5, speed=116)
+ln("shout", [("No need", "F3"), ("to shout.", "D3 A3")], .18, crunch_=.5, speed=118)
+ln("louder", [("Speak up.", "D3>G3")], .18, crunch_=.5, speed=114)
+ln("thought", [("Something", "D3"), ("crossed", "F3"), ("my mind.", "D3 A3")], .20, crunch_=.5, speed=118)
+# where in the room it is said: -1 left .. 1 right
+SIDE = {"ear1": .62, "ear2": -.62}
 
 
 # Settings a speech recogniser needed before it could write these lines down
@@ -241,6 +250,9 @@ TUNED = {
     "eyes": (None, 0.17, {"crunch_": 0.27}),
     "over": (None, 0.25, {"voice": "en-gb+m3"}),
     "name": (None, 0.24, {"crunch_": 0.27}),
+    "whisper": (None, 0.15, {}),
+    "ear1": (None, 0.20, {"voice": "en-gb+m3"}),
+    "ear2": (None, 0.20, {"voice": "en-gb+m3", "crunch_": 0.30}),
 }
 
 
@@ -260,6 +272,9 @@ def render(name):
     y = space(robot(words, **kw), wet, dly=dly)
     y = comp(y, .3, 2.5, loop=False)
     y *= 10 ** ((-15.5 - loud(y)) / 20)
+    if name in SIDE:
+        a = (SIDE[name] + 1) * np.pi / 4
+        y = y * np.array([np.cos(a), np.sin(a)]) * np.sqrt(2)
     pk = np.abs(y).max()
     if pk > .95:
         y = soft(y / pk * .95 * 1.6, 1.0) * .95 / np.tanh(1.6)

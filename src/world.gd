@@ -97,11 +97,11 @@ func update(delta: float, cam: Camera3D, wipe: Vector4) -> void:
 	quad_mat.set_shader_parameter("aspect", asp)
 	# where the machine stands in front of it, from wherever the camera is sitting
 	var near := maxf(0.5, 4.0 - cam.global_position.z)          # (a point behind the lens has no place on it)
-	var tl := cam.unproject_position(Geo.w3(Vector2(-5.4, 16.2), 0.9)) / size
-	var tr := cam.unproject_position(Geo.w3(Vector2(6.3, 16.2), 0.9)) / size
-	var bl := cam.unproject_position(Geo.w3(Vector2(-5.4, near), 0.9)) / size
-	var br := cam.unproject_position(Geo.w3(Vector2(6.3, near), 0.9)) / size
-	var top := cam.unproject_position(Geo.w3(Vector2(0.45, 22.0), 0.9)) / size
+	var tl := cam.unproject_position(Geo.w3(Vector2(-5.9, 18.6), 0.9)) / size
+	var tr := cam.unproject_position(Geo.w3(Vector2(6.8, 18.6), 0.9)) / size
+	var bl := cam.unproject_position(Geo.w3(Vector2(-6.7, near), 0.9)) / size
+	var br := cam.unproject_position(Geo.w3(Vector2(7.0, near), 0.9)) / size
+	var top := cam.unproject_position(Geo.w3(Vector2(0.45, 25.0), 0.9)) / size
 	var low := lerpf(tr.x - tl.x, br.x - bl.x, (1.0 - tl.y) / maxf(bl.y - tl.y, 0.05))
 	quad_mat.set_shader_parameter("body", Vector4((tl.x + tr.x) * 0.5, (tr.x - tl.x) * 0.5, low * 0.5, top.y))
 	quad_mat.set_shader_parameter("shoulder", tl.y)

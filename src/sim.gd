@@ -56,9 +56,10 @@ const MAX_SPEED := 50.0
 const BUMPER_KICK := 16.0
 const SLING_KICK := 17.0
 const RAIL_G := 66.0
-const REST: Array[float] =    [0.52, 0.42, 0.78, 0.34, 0.70, 0.55, 0.52, 0.30]   # by material
-const REST_K: Array[float] =  [0.045, 0.05, 0.040, 0.03, 0.05, 0.02, 0.03, 0.05]
-const FRIC: Array[float] =    [0.03, 0.06, 0.28, 0.12, 0.20, 0.10, 0.15, 0.02]
+const GRIP := 8.0           # how hard the disc in the attic holds on to a ball
+const REST: Array[float] =    [0.52, 0.42, 0.78, 0.34, 0.70, 0.55, 0.52, 0.30, 0.30]   # by material
+const REST_K: Array[float] =  [0.045, 0.05, 0.040, 0.03, 0.05, 0.02, 0.03, 0.05, 0.05]
+const FRIC: Array[float] =    [0.03, 0.06, 0.28, 0.12, 0.20, 0.10, 0.15, 0.02, 0.05]
 
 var layout: Layout
 var balls: Array[Ball] = []
@@ -67,7 +68,12 @@ var events: Array = []       # [switch, ball, impact, position]; negative switch
 var sinks_on: Array[bool] = [false, false]
 var time := 0.0
 var next_id := 1
-var up_post_on := false
+var tip := 0.0               # how far down the plunger has been pulled, 0 .. -PULL
+var tip_v := 0.0             # and how fast it is coming back
+var disc_v := 0.0            # the disc in the attic, rad/s
+var fork_on := false         # the next ball up the right ramp goes to the ear
+## what each outlane piston does to a ball: up the lane, leaning in, and down onto its own flipper
+var kick_v: Array[Vector2] = [Vector2(1.5, 17.5), Vector2(-1.5, 17.5)]
 
 # static geometry, flattened for speed
 var _n := 0
@@ -86,10 +92,11 @@ var _cool := PackedFloat32Array()
 var _e := PackedFloat32Array()
 var _cells: Array[PackedInt32Array] = []
 var _scells: Array[PackedInt32Array] = []
+var _rcells: Array[PackedInt32Array] = []
 const GX0 := -7.0
 const GY0 := -2.0
 const GW := 15
-const GH := 26
+const GH := 29
 
 
 func _init(lay: Layout) -> void:
@@ -111,7 +118,7 @@ func ghost() -> Sim:
 	g.layout = layout
 	g._n = _n; g._shape = _shape; g._mat = _mat; g._sw = _sw; g._on = _on
 	g._a = _a; g._ab = _ab; g._il2 = _il2; g._r = _r; g._a0 = _a0; g._a1 = _a1
-	g._block = _block; g._e = _e; g._cool = _cool.duplicate(); g._cells = _cells; g._scells = _scells
+	g._block = _block; g._e = _e; g._cool = _cool.duplicate(); g._cells = _cells; g._scells = _scells; g._rcells = _rcells
 	return g
 
 
@@ -120,6 +127,7 @@ func copy_dynamic(from: Sim, only: Ball) -> void:
 	gravity = from.gravity
 	wind = from.wind
 	time = from.time
+	disc_v = from.disc_v
 	sinks_on = from.sinks_on.duplicate()
 	events.clear()
 	for i in 2:
@@ -145,6 +153,7 @@ func _bake() -> void:
 		_r.append(p.r); _a0.append(p.a0); _a1.append(p.a1); _block.append(p.block); _cool.append(0.0); _e.append(p.e)
 	_cells.resize(GW * GH)
 	_scells.resize(GW * GH)
+	_rcells.resize(GW * GH)
 	for gy in GH:
 		for gx in GW:
 			var cell := Rect2(GX0 + gx, GY0 + gy, 1, 1)
@@ -160,6 +169,12 @@ func _bake() -> void:
 				if box.intersects(cell):
 					sl.append(i)
 			_scells[gy * GW + gx] = sl
+			var rl := PackedInt32Array()
+			for i in layout.rails.size():
+				var r := layout.rails[i]
+				if r.entry_a != Vector2.INF and Rect2(r.entry_a, Vector2.ZERO).expand(r.entry_b).grow(0.35).intersects(cell):
+					rl.append(i)
+			_rcells[gy * GW + gx] = rl
 
 
 func _touches(i: int, cell: Rect2) -> bool:
@@ -204,6 +219,38 @@ func add_ball(p: Vector2, v := Vector2.ZERO) -> Ball:
 	return b
 
 
+## put a ball on one of the ways, `at` this far along it
+func send(b: Ball, way: int, at := 0.0) -> void:
+	var rl := layout.rails[way]
+	var q := rl.pts[clampi(int(at / rl.step), 0, rl.pts.size() - 1)]
+	b.mode = Mode.RAIL
+	b.held_by = 0
+	b.rail = way
+	b.s = at
+	b.sv = rl.push
+	b.off = Vector2.ZERO
+	b.p = Vector2(q.x, q.y)
+	b.z = q.z
+
+
+## let the plunger go: it comes back up at this speed and takes the ball with it
+func strike(v: float) -> void:
+	tip = minf(tip, -0.02)
+	tip_v = v
+
+
+## the ball that is waiting on the plunger, if there is one
+func waiting() -> Ball:
+	for b in balls:
+		if b.mode == Mode.FREE and b.p.x > 5.4 and b.p.y < Layout.PLUNGER_Y + tip + 0.35 and absf(b.v.y) < 3.0: return b
+	return null
+
+
+## the disc in the attic turns just slowly enough that nothing can live on it
+func turn_disc(dir := 1.0) -> void:
+	disc_v = dir * 0.65 * gravity / GRIP / Layout.DISC_R
+
+
 func remove_ball(b: Ball) -> void:
 	balls.erase(b)
 
@@ -246,6 +293,8 @@ func step(delta: float) -> void:
 		var dt := clampf(0.05 / fast_enough(), 0.0009, 0.0035)
 		if moving:
 			dt = minf(dt, 0.0010)
+		if tip_v > 0.0:
+			dt = minf(dt, 0.0020)
 		dt = minf(dt, left)
 		left -= dt
 		time += dt
@@ -255,6 +304,7 @@ func step(delta: float) -> void:
 func _substep(dt: float) -> void:
 	for f in flippers:
 		_move_flipper(f, dt)
+	if tip_v > 0.0: tip = minf(tip + tip_v * dt, 0.0)
 	var k := 0
 	while k < balls.size():
 		var b := balls[k]
@@ -268,6 +318,7 @@ func _substep(dt: float) -> void:
 				b.p = b.p.lerp(Vector2(b.hold.x, b.hold.y), t)
 				b.z = lerpf(b.z, b.hold.z, t)
 		k += 1
+	if tip >= 0.0: tip_v = 0.0
 	if balls.size() > 1:
 		_pairs()
 
@@ -333,12 +384,27 @@ func _free(b: Ball, dt: float) -> void:
 					events.append([Layout.Sw.EYE_L + i, b, 1.0, p])
 					return
 
+	if p.x > 5.4:
+		# the plunger: a ball rests on it, rides down with it, and leaves with it
+		var ty := Layout.PLUNGER_Y + tip
+		if p.y < ty:
+			p.y = ty
+			if v.y < tip_v: v.y = tip_v
+			elif v.y < 0.0:
+				if v.y < -2.5: events.append([-(Layout.Mat.RUBBER + 1), b, -v.y, p])
+				v.y = -v.y * 0.24 if v.y < -1.6 else 0.0
+	elif p.y > 20.6 and b.z < 0.1:
+		# the disc: whatever lands on it goes round with it for a while
+		var d := p - Layout.DISC_C
+		if d.length_squared() < Layout.DISC_R * Layout.DISC_R:
+			v += (Vector2(-d.y, d.x) * disc_v - v) * minf(GRIP * dt, 1.0)
+
 	var gx := int(p.x - GX0)
 	var gy := int(p.y - GY0)
-	if gx < 0 or gy < 0 or gx >= GW or gy >= GH:
+	if p.x < GX0 or p.y < GY0 or gx >= GW or gy >= GH:
 		b.p = p
 		b.v = v
-		if p.y < -1.5 or p.y > 24.0 or p.x < -7.0 or p.x > 8.0:
+		if p.y < -1.5 or p.y > 26.5 or p.x < -7.0 or p.x > 8.0:
 			events.append([Layout.Sw.DRAIN, b, 0.0, p])
 			b.mode = Mode.HELD
 			b.hold = Vector3(p.x, p.y, -2)
@@ -421,6 +487,15 @@ func _free(b: Ball, dt: float) -> void:
 				v = v.rotated(sin(time * 53.0) * 0.07)
 				events.append([_sw[i], b, hit, p - n * R])
 				continue
+		elif m == Layout.Mat.KICK:
+			# the piston fires, and the ball goes back the way it came
+			if v.y < 0.0:
+				var i2 := 0 if p.x < 0.0 else 1
+				p.x = signf(p.x) * 4.92
+				v = kick_v[i2] * sqrt(gravity / 14.8)
+				b.w = 0.0
+				events.append([_sw[i], b, hit, p])
+			continue
 		elif _sw[i] != 0 and hit > 1.2 and time > _cool[i]:
 			_cool[i] = time + 0.10
 			events.append([_sw[i], b, hit, p - n * R])
@@ -440,20 +515,17 @@ func _free(b: Ball, dt: float) -> void:
 	b.p = p
 	b.v = v
 
-	# ramp mouths
-	if p.y > 12.9 and p.y < 13.4 and v.y > 3.0:
-		for i in 2:
-			var rl := layout.rails[i]
-			if prev.y < rl.entry_a.y and p.y >= rl.entry_a.y:
-				var lo := minf(rl.entry_a.x, rl.entry_b.x)
-				if p.x > lo - 0.02 and p.x < lo + 1.22:
-					b.mode = Mode.RAIL
-					b.rail = i
-					b.s = 0.0
-					b.sv = v.length() * 0.96
-					b.off = p - Vector2(rl.pts[0].x, rl.pts[0].y)
-					events.append([rl.sw_in, b, b.sv, p])
-					return
+	# the ways in and out that are not wood: ramps, doors, an ear
+	for i: int in _rcells[ci]:
+		var rl := layout.rails[i]
+		if v.dot(rl.entry_dir) > rl.entry_v and _crosses(prev, p, rl.entry_a, rl.entry_b):
+			b.mode = Mode.RAIL
+			b.rail = i
+			b.s = 0.0
+			b.sv = maxf(v.length() * 0.96, rl.push)
+			b.off = p - Vector2(rl.pts[0].x, rl.pts[0].y)
+			events.append([rl.sw_in, b, b.sv, p])
+			return
 
 	for si: int in _scells[ci]:
 		var s := layout.sensors[si]
@@ -541,11 +613,18 @@ func _rail(b: Ball, dt: float) -> void:
 	var a := rl.pts[i]
 	var c := rl.pts[i + 1]
 	var dir := (c - a) / rl.step
-	b.sv += (-gravity * dir.y - RAIL_G * dir.z - b.sv * 0.10) * dt
+	var motor := 0.0 if rl.pace.is_empty() else rl.pace[i]
+	if motor > 0.0: b.sv = move_toward(b.sv, motor, 90.0 * dt)
+	else: b.sv += (-gravity * dir.y - RAIL_G * dir.z - b.sv * 0.10) * dt
 	var was := b.s
 	b.s += b.sv * dt
-	if was < rl.top and b.s >= rl.top:
-		events.append([rl.sw_done, b, b.sv, b.p])
+	for m: Array in rl.marks:
+		if was < m[0] and b.s >= m[0]: events.append([m[1], b, b.sv, b.p])
+	if fork_on and rl.fork >= 0 and was < rl.fork_s and b.s >= rl.fork_s:
+		b.rail = rl.fork
+		b.s = 0.0
+		fork_on = false
+		return
 	if b.s < 0.0:
 		b.mode = Mode.FREE
 		b.p = Vector2(rl.pts[0].x, rl.pts[0].y) + b.off * 0.5 + Vector2(0, -0.06)
@@ -554,6 +633,15 @@ func _rail(b: Ball, dt: float) -> void:
 		return
 	if b.s >= rl.length:
 		var e := rl.pts[rl.pts.size() - 1]
+		if rl.next >= 0:
+			# one way leads into another
+			var to := layout.rails[rl.next]
+			var q := to.pts[clampi(int(rl.next_s / to.step), 0, to.pts.size() - 1)]
+			if rl.sw_next != 0: events.append([rl.sw_next, b, b.sv, b.p])
+			b.off = b.p - Vector2(q.x, q.y)
+			b.rail = rl.next
+			b.s = rl.next_s
+			return
 		b.mode = Mode.FREE
 		b.p = Vector2(e.x, e.y)
 		b.v = Vector2(dir.x, dir.y).normalized() * minf(b.sv, 7.0)
