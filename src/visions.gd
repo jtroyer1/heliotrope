@@ -1,11 +1,10 @@
 class_name Visions
 extends WorldProps
-## What there is around the table in the hours that are bigger than the table: a tower and
-## everyone on the way to it, a dark in which nothing can be trusted, a dark in which
+## What there is around the table in the hours that are bigger than the table: eight people
+## who all have the same desk, a dark in which nothing can be trusted, a dark in which
 ## nothing is allowed to be wrong, and seven houses with the lights on.
 
-const SITE := Vector3(11.3, -9.6, -25.5)       # the tower stands here in the bright ones, and hangs here in the first dark
-const APEX := Vector3(0.45, -2.4, -29.5)       # and here when it is finished, for as long as everybody agrees
+const SITE := Vector3(11.3, -9.6, -25.5)       # what grew out of the tower stands here in the end. In the dark it hangs here
 
 var tower: Tower
 var homes: Array = []
@@ -19,7 +18,7 @@ func setup(l: int) -> void:
 	level = l
 	seed(Levels.DATA[l].dice)
 	match l:
-		Levels.UNIFICATION: _babel()
+		Levels.BABEL: _babel()
 		Levels.HALLUCINATION: _mirage()
 		Levels.SYCOPHANCY: _theatre()
 		Levels.ABUNDANCE: _plenty()
@@ -37,8 +36,8 @@ func finished() -> void:
 	goal = Tower.STOREYS
 	have = goal
 	for h: Dictionary in homes:
-		h.goal = [1.0, 1.0, 1.0]
-		h.has = [1.0, 1.0, 1.0]
+		h.goal.fill(1.0)
+		h.has.fill(1.0)
 
 
 ## as it is before anybody has done anything
@@ -46,21 +45,26 @@ func begin() -> void:
 	goal = 0.0
 	have = 0.0
 	for h: Dictionary in homes:
-		h.goal = [0.0, 0.0, 0.0]
+		h.goal.fill(0.0)
+		h.has.fill(0.0)
 
 
 func window(i: int) -> Vector3:
-	if tower != null and level == Levels.UNIFICATION: return tower.door(i)
 	if i < homes.size(): return homes[i].n.to_global(Vector3(0, 0.9, 0.5))
 	return super(i)
 
 
 func arrive(i: int, what := 0) -> void:
-	if level == Levels.UNIFICATION:
-		tower.heat = 1.0
-	elif i < homes.size():
+	if i < homes.size():
 		homes[i].goal[what] = 1.0
 		homes[i].pop = 1.0
+
+
+## .. and somebody has come to fetch it
+func take(i: int) -> void:
+	if i < homes.size():
+		homes[i].goal[0] = 0.0
+		homes[i].pop = 0.6
 
 
 # ---------------------------------------------------------------- building blocks
@@ -153,77 +157,118 @@ static func impossible(r: float, t: float) -> Mesh:
 	return g.commit()
 
 
-# --------------------------------------------------------------- 3  UNIFICATION
+# -------------------------------------------------------------------- 3  BABEL
+## where the eight of them stand. Held upright there is only room behind the table
+const ROOFS := [Vector3(-21.0, 0.9, -24.0), Vector3(-9.8, 0.5, -28.2), Vector3(-11.9, -1.5, -15.9), Vector3(-10.7, -1.3, -22.6),
+	Vector3(10.9, -1.3, -23.2), Vector3(12.5, -1.5, -16.2), Vector3(11.8, -1.7, -9.8), Vector3(11.3, -1.9, -3.8)]
+const BEHIND := [Vector3(-9.1, -2.9, -21.6), Vector3(-6.7, -3.7, -25.0), Vector3(-5.9, 1.9, -30.6), Vector3(-2.7, 2.9, -32.4),
+	Vector3(2.9, 2.9, -32.4), Vector3(8.9, -2.3, -23.6), Vector3(6.6, -1.7, -27.0), Vector3(9.7, -3.9, -20.6)]
+## and where they stand when you have time to look at them
+const SKYLINE := [Vector3(-8.6, -2.2, -23.6), Vector3(-8.9, 0.6, -28.6), Vector3(-6.0, 1.9, -30.6), Vector3(-2.7, 2.9, -32.4),
+	Vector3(2.9, 2.9, -32.4), Vector3(6.2, 1.9, -30.6), Vector3(9.1, 0.6, -28.6), Vector3(9.0, -2.2, -23.6)]
+var desks: MultiMesh
+var clerks: MultiMesh
+
+
 func _babel() -> void:
-	tower = Tower.new()
-	tower.position = SITE
-	add_child(tower)
-	_palms()
-	# everybody brings one
-	var mesh := Flights.brick_mesh(1.0, 0.445, 0.24, 0.045)
-	for i in 14:
-		var d := _item(Vector3.ZERO, randf_range(0.50, 0.72), {"at": i / 14.0, "v": 1.0, "side": -1.0 if i % 2 == 0 else 1.0, "lane": randf()})
-		var m := Mats.make("brick", {"we_tex": Mats.t("res://assets/art/we.png"), "cell": float((i * 5 + 2) % 34), "side": float(i % 3 == 1), "lit": 0.12})
-		_mi(mesh, m, d.n)
+	var mesh := Babylon.block()
+	var mat := Mats.make("paint", {"gloss": 0.30, "lit": 0.10})
+	desks = _many(Babylon.desk(), 8, mat)
+	clerks = _many(Babylon.clerk(), 8, mat)
+	for i in 8:
+		var n := Node3D.new()
+		add_child(n)
+		var h := {"n": n, "goal": [0.0], "has": [0.0], "pop": 0.0, "ph": randf() * TAU}
+		h.block = Mats.make("office", {"coat": Babylon.PEOPLE[i][3], "roof": Color(Babylon.LAWN[i]), "dice": float(i) + 1.0})
+		_mi(mesh, h.block, n)
+		h.own = Node3D.new()
+		n.add_child(h.own)
+		_mi(Babylon.thing(i), mat, h.own)
+		h.who = _mi(Babylon.person(i), mat, n)
+		match i:
+			0: h.many = _many(Babylon.bee(), 9, mat)
+			1: h.many = _many(Babylon.drop(), 16, Mats.make("paint", {"lit": 0.7, "gloss": 0.0}))
+			2: h.many = _many(Babylon.note(), 5, Mats.make("paint", {"lit": 0.6, "gloss": 0.2}))
+			3: h.kite = _kite(0)
+			4: h.part = _mi(Babylon.whale(), mat, h.own)
+			5:
+				h.part = _mi(Babylon.door(), mat, h.own)
+				h.part.position = Vector3(-0.52, 0, 0)
+			6:
+				h.part = _mi(Babylon.fish(), mat, h.own)
+				var g := Geo.new()
+				var bowl := PackedVector2Array()
+				for k in 15:
+					var a := lerpf(-1.18, 0.98, k / 14.0)
+					bowl.append(Vector2(cos(a) * 0.78, 1.18 + sin(a) * 0.72))
+				g.lathe(Vector3.ZERO, bowl, 30)
+				_mi(g.commit(), Mats.make("glass", {"body": 0.16, "rim": 1.0, "tint": Color(0.45, 0.88, 1.0, 0.5)}), h.own).sorting_offset = 1.0
+		homes.append(h)
 
 
-func _palms() -> void:
-	var spots := [[-9.0, 21.5, 1.0], [-10.8, 18.5, 1.25], [-12.4, 21.0, 0.9], [-11.3, 11.6, 1.1], [-13.0, 8.0, 0.95], [-11.6, 4.2, 1.15], [11.8, 10.6, 1.0], [12.6, 5.2, 1.2], [9.4, 32.0, 0.8]]
-	var dates := Geo.new()
-	dates.tint = ink("b4501e")
-	for k in 40:
-		var a := k * Layout.GOLDEN
-		dates.sphere(Vector3(cos(a) * (0.16 + 0.10 * (k % 3)), -0.20 - 0.018 * k, sin(a) * (0.16 + 0.10 * (k % 3))), 0.075, 6, 4)
-	var dm := dates.commit()
-	var crowns := []
-	for v in 2:
-		var f := Geo.new()
-		for k in 15:
-			var a := TAU * k / 15.0 + randf() * 0.25
-			_frond(f, Vector2(cos(a), sin(a)), [2.7, 2.3, 2.5][k % 3], [0.95, 0.5, 0.18][k % 3], [-2.1, -1.7, -1.5][k % 3])
-		crowns.append(f.commit())
-	var mat := Mats.make("paint", {"gloss": 0.35})
-	for i in spots.size():
-		var s: Array = spots[i]
-		var d := _item(Vector3(s[0], randf_range(-1.6, 0.4), -s[1]), s[2], {"palm": true})
-		var g := Geo.new()
-		var pts := PackedVector3Array()
-		var bend := Vector2(randf_range(-1.0, 1.0), randf_range(-0.6, 1.0)) * 1.4
-		for k in 15:
-			var u := k / 14.0
-			pts.append(Vector3(bend.x * (1.0 - u) * (1.0 - u), -10.0 * (1.0 - u), bend.y * (1.0 - u) * (1.0 - u)))
-		g.tint = ink("8a5a34")
-		g.tube(pts, 0.19, 9, 0.72)
-		g.tint = ink("a8764a")
-		for k in 30:
-			var u := k / 30.0 * 14.0
-			var c := pts[int(u)].lerp(pts[mini(int(u) + 1, 14)], fposmod(u, 1.0))
-			g.torus(c, 0.185 * lerpf(1.0, 0.74, u / 14.0), 0.035, 9, 4)
-		_mi(g.commit(), mat, d.n)
-		_mi(crowns[i % 2], mat, d.n).rotation.y = randf() * TAU
-		_mi(dm, mat, d.n)
+func _roof(i: int) -> Vector3:
+	var p: Vector3 = ROOFS[i]
+	if i == 0: p.x = 4.0 - 14.06 * wide               # over the words on the left, and those stay at the edge of the window
+	return p.lerp((BEHIND[i] as Vector3).lerp(SKYLINE[i], away), thin)
 
 
-func _frond(g: Geo, dir: Vector2, long: float, lift: float, curl: float) -> void:
-	var side := Vector3(-dir.y, 0, -dir.x)
-	var P := func(u: float) -> Vector3:
-		return Vector3(dir.x, 0, -dir.y) * long * u * cos(lift * u * 0.6) + Vector3(0, sin(lift) * long * u + curl * u * u, 0)
-	var spine := PackedVector3Array()
-	for k in 9: spine.append(P.call(k / 8.0))
-	g.tint = ink("7f9a3c")
-	g.tube(spine, 0.035, 5, 0.3)
-	for k in 17:
-		var u := 0.10 + 0.90 * k / 16.0
-		var p: Vector3 = P.call(u)
-		var q: Vector3 = P.call(minf(u + 0.045, 1.0))
-		var along := (q - (P.call(u - 0.045) as Vector3)).normalized()
-		var w := 0.62 * sin(PI * pow(u, 0.7)) + 0.10
-		g.tint = ink("2f7d3a").lerp(ink("a6c84a"), u * 0.8 + randf() * 0.2)
-		for s: float in [-1.0, 1.0]:
-			var tip := p + side * s * w + along * w * 0.55 + Vector3(0, -0.28 * w, 0)
-			var n := (along.cross(side * s) * s).normalized()
-			if n.y < 0.0: n = -n
-			g.tri(g.vert(p - along * 0.055, n), g.vert(p + along * 0.075, n), g.vert(tip, n))
+## where everybody is, and whether they are themselves today
+func _go_home(h: Dictionary, i: int, delta: float, beat: float, gg: float) -> void:
+	h.has[0] = move_toward(h.has[0], h.goal[0], delta * (1.25 if h.goal[0] > 0.5 else 2.4))
+	h.pop = maxf(h.pop - delta * 1.6, 0.0)
+	var me: float = h.has[0]
+	var n: Node3D = h.n
+	var sq: float = 0.09 * sin(h.pop * PI * 3.0) * h.pop
+	n.position = _roof(i) + Vector3(0, -(1.0 - gg) * 8.0, 0)
+	n.rotation.y = -signf(n.position.x) * lerpf([0.30, 0.20, 0.28, 0.22][i] if i < 4 else [0.22, 0.28, 0.36, 0.42][i - 4], 0.12, thin)
+	n.scale = Vector3(1.0 + sq, 1.0 - sq, 1.0 + sq) * maxf(gg, 0.001) * lerpf(1.12, 0.86, thin)
+	h.block.set_shader_parameter("mine", me)
+	# the walls go first
+	var work := 1.0 - smoothstep(0.02, 0.22, me)
+	desks.set_instance_transform(i, n.transform * Transform3D(Basis.from_scale(Vector3(1.0, maxf(work, 0.001), 1.0)), Vector3.ZERO))
+	var nod := Basis(Vector3.RIGHT, -0.10 - 0.30 * smoothstep(0.1, 0.8, beat))
+	clerks.set_instance_transform(i, n.transform * Transform3D(nod * Basis.from_scale(Vector3.ONE * maxf(work * 1.12, 0.001)), Vector3(0, 0, 0.46)))
+	var up := clampf((me - 0.18) / 0.82, 0.0, 1.0)
+	var spring := maxf(1.0 - pow(1.0 - up, 3.0) * cos(up * 9.0), 0.001) if up > 0.0 else 0.001
+	h.own.scale = Vector3(lerpf(0.6, 1.0, minf(up * 2.0, 1.0)), spring, lerpf(0.6, 1.0, minf(up * 2.0, 1.0))) if up > 0.0 else Vector3.ONE * 0.001
+	var ph: float = h.ph
+	var hop: float = absf(sin(t * [2.6, 1.7, 3.4, 2.2, 2.0, 1.4, 1.9, 2.8][i] + ph)) * [0.10, 0.03, 0.16, 0.05, 0.12, 0.04, 0.05, 0.09][i]
+	var out := smoothstep(0.0, 0.7, up)
+	var side := 1.0 if i in [0, 2, 5, 7] else -1.0
+	var at := Vector3(0, 0, 0.46).lerp(Vector3(0.98 * side, 0, 0.62) if i != 1 else Vector3(-0.10, 0, 0.06), out)
+	h.who.position = at + Vector3(0, hop * out + 0.9 * sin(PI * clampf(up * 1.6, 0.0, 1.0)), 0)
+	h.who.rotation.y = -side * 0.35 + 0.35 * sin(t * 0.8 + ph) + TAU * (1.0 - out)
+	h.who.scale = Vector3.ONE * maxf(smoothstep(0.0, 0.25, up) * 1.12, 0.001)
+	match i:
+		0:
+			for k in 9:
+				var a := t * (1.3 + 0.21 * k) * (1.0 if k % 2 == 0 else -1.0) + k * 2.4
+				var r := (0.95 + 0.10 * k) * up
+				var p := Vector3(cos(a) * r, 0.95 + 0.55 * sin(a * 1.7 + k) + 0.05 * sin(t * 31.0 + k), sin(a) * r * 0.8)
+				h.many.set_instance_transform(k, n.transform * Transform3D(Basis(Vector3.UP, -a - PI * 0.5 * (1.0 if k % 2 == 0 else -1.0)) * Basis.from_scale(Vector3.ONE * maxf(up * 1.25, 0.001)), p))
+		1:
+			for k in 16:
+				var u := fposmod(t * 1.5 + k * 0.618, 1.0)
+				var p := Vector3(0.80 * sin(k * 2.4), lerpf(2.45, 0.0, u), 0.42 * cos(k * 3.7))
+				if Vector2(p.x, p.z).length() < 0.84: p.y = maxf(p.y, 1.80 - 0.45 * Vector2(p.x, p.z).length())
+				h.many.set_instance_transform(k, n.transform * Transform3D(Basis.from_scale(Vector3.ONE * maxf(up, 0.001)), p))
+		2:
+			for k in 5:
+				var u := fposmod(t * 0.42 + k * 0.2, 1.0)
+				var p := Vector3(0.10 + 0.55 * u + 0.16 * sin(u * 9.0 + k), 1.55 + 1.25 * u, 0.55 + 0.35 * u)
+				h.many.set_instance_transform(k, n.transform * Transform3D(Basis(Vector3.RIGHT, -0.6) * Basis(Vector3.BACK, 0.4 * sin(t * 3.0 + k * 2.0)) * Basis.from_scale(Vector3.ONE * maxf(sin(PI * u) * up * 1.15, 0.001)), p))
+		3: _fly(h, n.to_global(h.who.position + Vector3(0.36, 1.02, 0.08) * 1.1), signf(n.position.x), out if gg > 0.3 else 0.0)
+		4:
+			var a := t * 0.55 + ph
+			h.part.position = Vector3(cos(a) * 0.62, 1.78 + 0.16 * sin(t * 0.9), -sin(a) * 0.42)
+			h.part.rotation = Vector3(0.18 * sin(a * 2.0), a + PI * 0.5, 0.12 * sin(t * 1.3))
+			h.part.scale = Vector3.ONE * 0.92
+		5: h.part.rotation.y = -0.30 - 0.55 * (0.5 + 0.5 * sin(t * 0.55 + ph)) - h.pop * 1.4
+		6:
+			var a := t * 0.9 + ph
+			h.part.position = Vector3(cos(a) * 0.38, 1.12 + 0.12 * sin(t * 1.3), sin(a) * 0.38)
+			h.part.rotation = Vector3(0, -a - PI * 0.5, 0.12 * sin(t * 2.6))
+		7: h.own.rotation.z = 0.03 * sin(t * 1.1 + ph)
 
 
 # ------------------------------------------------------------- 7  HALLUCINATION
@@ -573,17 +618,8 @@ func _kite(i: int) -> Array:
 func _place(delta: float, beat := 0.0) -> void:
 	var gg := smoothstep(0.0, 1.0, grow)
 	match level:
-		Levels.UNIFICATION:
-			have = move_toward(have, goal, delta * maxf(1.1, (goal - have) * 2.6 - 1.6))
-			tower.built = have + 0.0001
-			if grow <= 0.02: risen = 0.0; risen_goal = 0.0
-			risen = move_toward(risen, risen_goal, delta / 1.5)
-			tower.position = _site().lerp(APEX, smoothstep(0.0, 1.0, risen)) - Vector3(0, (1.0 - gg) * 10.0, 0)
-			tower.mat.set_shader_parameter("light", clampf(have / Tower.STOREYS, 0.0, 1.0) * 0.6 + beat * 0.1)
-			tower.update(delta)
-			for d: Dictionary in items:
-				if d.has("palm"): _stand(d, gg, 0.035)
-				else: _carry(d, delta, gg)
+		Levels.BABEL:
+			for i in homes.size(): _go_home(homes[i], i, delta, beat, gg)
 		Levels.HALLUCINATION:
 			have = Tower.STOREYS
 			tower.built = have
@@ -611,32 +647,6 @@ func _plot(i: int) -> Vector3:
 	var p: Vector3 = PLOTS[i]
 	if i == 3: return p.lerp(Vector3(-7.9, -2.4, -25.4), thin)
 	return Vector3(p.x * lerpf(1.0, 0.82, thin), p.y, p.z)
-
-
-func _stand(d: Dictionary, gg: float, much: float) -> void:
-	var p: Vector3 = d.p
-	p.y += -(1.0 - gg) * 6.0
-	d.n.position = p
-	d.n.rotation = Vector3(sin(t * 0.7 + d.ph) * much, 0, cos(t * 0.6 + d.ph) * much)
-	d.n.scale = Vector3.ONE * maxf(d.s * gg, 0.001)
-
-
-## up one side of the table and round the back of it, to where the tower is
-func _carry(d: Dictionary, delta: float, gg: float) -> void:
-	d.at = fposmod(d.at + delta / 34.0, 1.0)
-	var u: float = d.at
-	var s: float = d.side
-	var out: float = 8.7 + 1.5 * d.lane
-	var p: Vector3
-	if s < 0.0:
-		p = Vector3(-out - 1.4 * sin(u * PI), lerpf(-3.0, 0.6, u) + 1.2 * sin(u * PI), lerpf(2.0, -30.0, u))
-		if u > 0.72: p.x = lerpf(p.x, 6.0, smoothstep(0.72, 1.0, u))
-	else:
-		p = Vector3(out + 0.8, lerpf(-4.0, -1.0, u), lerpf(1.0, SITE.z + 3.0, u))
-		if thin > 0.0: p.x = lerpf(p.x, 7.9, u * u)
-	p.y += 0.16 * sin(t * 1.1 + d.ph)
-	var size: float = d.s * gg * smoothstep(0.0, 0.08, u) * smoothstep(1.0, 0.92, u)
-	d.n.transform = Transform3D(Basis(Vector3.RIGHT, -0.72) * Basis(Vector3.UP, -0.30 * s + 0.22 * sin(t * 0.5 + d.ph)) * Basis(Vector3.BACK, 0.10 * sin(t * 0.8 + d.ph)) * Basis.from_scale(Vector3.ONE * maxf(size, 0.001)), p)
 
 
 func _dream(d: Dictionary, delta: float, gg: float) -> void:
@@ -717,13 +727,16 @@ func _live_in(h: Dictionary, i: int, delta: float, beat: float, gg: float) -> vo
 	h.who.scale = Vector3.ONE * spring.call(free)
 	h.who.position.y = 0.02 + hop * free
 	h.who.rotation.y = 0.5 * sin(t * 0.8 + h.ph)
+	_fly(h, n.to_global(h.who.position + Vector3(0, 0.80, 0.05)), signf(PLOTS[i].x), free if gg > 0.3 else 0.0)
+
+
+## a kite, and the string from it to somebody's hand
+func _fly(h: Dictionary, hand_: Vector3, s: float, free: float) -> void:
 	var kite: MeshInstance3D = h.kite[0]
 	var line: MeshInstance3D = h.kite[1]
-	kite.visible = free > 0.02 and gg > 0.3
+	kite.visible = free > 0.02
 	line.visible = kite.visible
 	if not kite.visible: return
-	var hand_ := n.to_global(h.who.position + Vector3(0, 0.80, 0.05))
-	var s := signf(PLOTS[i].x)
 	var air := hand_ + Vector3(s * (0.6 + 0.5 * sin(t * 0.45 + h.ph)) + 0.5 * sin(t * 0.9 + h.ph), 3.0 + 0.4 * sin(t * 0.7 + h.ph * 2.0), -1.6) * smoothstep(0.0, 1.0, free)
 	kite.global_transform = Transform3D(Basis(Vector3.RIGHT, -0.55) * Basis(Vector3.BACK, 0.30 * sin(t * 1.1 + h.ph)) * Basis.from_scale(Vector3.ONE * 1.05 * free), air)
 	var d := air - hand_

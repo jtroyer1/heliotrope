@@ -16,6 +16,11 @@ uniform vec4 mot_a1;   // and to the new one
 uniform vec4 mot_b1;
 uniform vec4 mot_c1;
 uniform vec4 mot_d1;
+uniform sampler2D signs : filter_linear_mipmap_anisotropic, repeat_disable;
+uniform float grid = 0.0;     // the old level has a company in it: one brick, as often as it fits
+uniform float many0 = 0.0;    // these are everybody's words, and everybody has a colour
+uniform float many = 0.0;
+uniform vec4 tower = vec4(0.0);   // something stands here: x, y, radius, height
 uniform float dark = 0.0;     // the storm: how far the dark has crept in
 uniform float swim = 0.0;     // the engraving will not keep still
 uniform float fault = 0.0;    // and here somebody has not been telling the truth about it
@@ -26,12 +31,31 @@ void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 
 float aa(float d, float e) { float w = max(fwidth(d), 0.0008); return smoothstep(e - w, e + w, d); }
 
+// the higher the ball, the further its shadow has to fall (tools/make_art.py: FALL)
 float shadow(vec4 b, vec2 p) {
 	if (b.y < -20.0) { return 0.0; }
 	float h = max(b.z, 0.0);
-	vec2 d = p - b.xy - vec2(0.10, -0.16) * (0.6 + h * 1.6);
-	float r = 0.27 + h * 0.22;
-	return exp(-dot(d, d) / (r * r * 1.1)) * 0.75 / (1.0 + h * 0.8);
+	vec2 d = p - b.xy - vec2(0.22, -0.34) * (0.26 + h);
+	float r = 0.27 + h * 0.09;
+	return exp(-dot(d, d) / (r * r * 1.1)) * 0.80 / (1.0 + h * 0.28);
+}
+
+const vec2 BRICK = vec2(1.28, 0.64);
+
+float bricks(vec2 p) {
+	vec2 q = p / BRICK;
+	q.x += 0.5 * mod(floor(q.y), 2.0);
+	vec2 f = fract(q);
+	vec2 e = min(f, 1.0 - f) * BRICK;
+	float w = max(fwidth(p.x), fwidth(p.y));
+	vec2 k = vec2(0.5, -0.25) / BRICK;
+	float t = textureGrad(signs, vec2(f.x * 0.5, 0.5 - f.y * 0.25), dFdx(p) * k, dFdy(p) * k).r;
+	return max(smoothstep(0.014 + w, 0.014 - w * 0.3, min(e.x, e.y)) * 0.85, t) * smoothstep(3.42, 3.46, distance(p, vec2(0.0, 8.55)));
+}
+
+vec3 own(vec2 p, vec3 c) {
+	float h = vnoise(p * 0.50 + 3.0) * 2.4 + vnoise(p * 0.17) * 1.5;
+	return mix(c, 0.62 + 0.52 * cos(6.2832 * (h + vec3(0.0, 0.34, 0.67))), 0.72);
 }
 
 void fragment() {
@@ -72,6 +96,9 @@ void fragment() {
 	vec3 sky = mix(p_sky0.rgb, p_sky1.rgb, w);
 	vec4 env = mix(p_env0, p_env1, w);
 	float m = mix(dot(ma, mot_a0) + dot(mb, mot_b0) + dot(mc, mot_c0) + md * mot_d0.x, dot(ma, mot_a1) + dot(mb, mot_b1) + dot(mc, mot_c1) + md * mot_d1.x, w);
+	if (grid > 0.0 && w < 1.0) { m += bricks(p) * (1.0 - w); }
+	float mine = mix(many0, many, w);
+	if (mine > 0.0) { cl = mix(cl, own(p, cl), mine); }
 
 	vec3 lamp = lamps_at(p) * env.w;
 	float ins = aa(b.g, 0.5);
@@ -113,6 +140,15 @@ void fragment() {
 	// --- ball shadows
 	float sh = shadow(ball0, p) + shadow(ball1, p) + shadow(ball2, p) + shadow(ball3, p);
 	c *= 1.0 - clamp(sh, 0.0, 0.85) * (1.0 - ins * 0.4);
+
+	if (tower.w > 0.0) {
+		vec2 d = p - tower.xy;
+		vec2 dir = vec2(0.22, -0.34) * tower.w;
+		float t = clamp(dot(d, dir) / dot(dir, dir), 0.0, 1.0);
+		float off = length(d - dir * t) - tower.z * (1.0 - 0.60 * t);
+		c *= 1.0 - 0.52 * smoothstep(0.10 + 0.30 * t, -0.10 - 0.10 * t, off);
+		c *= 1.0 - 0.45 * exp(-max(length(d) - tower.z, 0.0) * 4.0);
+	}
 
 	// --- the storm's dark comes up from the drain
 	if (dark > 0.001) {

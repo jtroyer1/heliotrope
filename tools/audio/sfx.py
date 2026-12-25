@@ -633,16 +633,231 @@ def rain():
     return np.stack([_loop(n, g), _loop(n, g)], 1)
 
 
-# ----------------------------------------------------------- after the night
-@sfx(db=-17.5)
-def brick():
-    """set down on the one before it, and tapped into place"""
-    y = mix(.55, (0, thunk(250, 98, .035, .2), 1.0), (0, ring([523, 1290, 2060, 3110], .035, .3, 21), .7), (0, bp(noise(secs(.05)), 500, 3800) * expd(secs(.05), .010), .7),
-            (.105, thunk(330, 170, .02, .12), .35), (.105, ring([1046, 2210], .02, .15, 22), .3))
-    put(y, nt("kalimba", "C5", .25, .9), 0, .55); put(y, nt("marimba", "G5", .2, .7), secs(.02), .25)
+# ------------------------------------------------------------------ the company
+def _paper(T, seed, many=40, late=.15):
+    """what was on the desks, coming down"""
+    r = np.random.default_rng(seed)
+    y = np.zeros((secs(T), 2))
+    for _ in range(many):
+        a = min(late * r.random() + r.beta(1.4, 2.2) * (T - .3), T - .22)
+        k = secs(r.uniform(.05, .17))
+        i = np.arange(k) / k
+        f = r.uniform(1300, 3600)
+        x = bp(r.uniform(-1, 1, k), f, f * 2.7) * np.sin(np.pi * i) ** 2 * (.5 + .5 * np.sin(2 * np.pi * r.uniform(2, 7) * i + r.uniform(0, 6)))
+        y[secs(a):secs(a) + k] += pan(x, r.uniform(-.9, .9)) * r.uniform(.25, .8) * (1 - .6 * a / T)
     return y
 
 
+def _rubble(T, seed, many, f0=1.0, fast=2.4):
+    r = np.random.default_rng(seed)
+    y = np.zeros((secs(T), 2))
+    for q in range(many):
+        a = r.beta(1.0, fast) * (T - .35)
+        big = r.random() ** 2
+        x = mix(.34, (0, thunk(r.uniform(150, 420) * f0, r.uniform(60, 130) * f0, .02 + .05 * big, .3), .4 + 1.1 * big),
+                (0, ring(r.uniform(300, 2600, 4) * (1.4 - big), .018 + .02 * big, .2, seed * 97 + q), .5))
+        y[secs(a):secs(a) + len(x)] += pan(x, r.uniform(-.8, .8)) * (1 - .55 * a / T)
+    return y
+
+
+@sfx(db=-15.5, stereo=True)
+def floor():
+    """one storey, out through the side of the building, and everybody's paperwork"""
+    T = 1.9
+    y = _paper(T, 5, 52, .25) * .60 + _rubble(T, 6, 12, 1.5, 4.0) * .26
+    k = secs(.30)
+    hit = mix(.9, (0, thunk(230, 47, .075, .45), 1.5), (0, bp(noise(k), 220, 3400) * expd(k, .040), 1.2), (0, ring([283, 497, 811, 1330, 2270], .045, .4, 51), .8),
+              (.055, bp(noise(k), 160, 1300) * expd(k, .085), .7), (.10, thunk(140, 56, .05, .3), .6))
+    put(y[:, 0], hit, 0, .85); put(y[:, 1], hit, 0, .85)
+    w = whoosh(.42, 700, 5200, 1.3, 1.6)
+    put(y[:, 0], w, secs(.02), .9); put(y[:, 1], w, secs(.05), .6)
+    return y
+
+
+@sfx(db=-19.5)
+def stack():
+    """the next one goes on top. It fits exactly: they are all the same"""
+    k = secs(.12)
+    return mix(.46, (0, thunk(185, 78, .040, .25), 1.3), (0, ring([392, 655, 1048], .030, .22, 52), .55), (0, bp(noise(k), 300, 2600) * expd(k, .014), .7),
+               (.075, hp(noise(secs(.26)), 4200) * np.sin(np.pi * np.linspace(0, 1, secs(.26))) ** .5 * expd(secs(.26), .07), .30))
+
+
+@sfx(db=-16.5)
+def thud():
+    """whatever was above it"""
+    k = secs(.35)
+    return mix(.8, (0, thunk(118, 39, .10, .6), 1.7), (0, bp(noise(k), 70, 620) * expd(k, .065), 1.0), (.012, ring([223, 371, 613, 970], .040, .3, 53), .5),
+               (.085, thunk(170, 70, .03, .2), .45), (.15, ring([410, 760, 1290], .02, .15, 54), .28))
+
+
+@sfx(db=-20)
+def stone():
+    """you, against a building"""
+    return mix(.24, (0, thunk(320, 150, .020, .12), .9), (0, ring([1170, 1960, 3240, 5150], .020, .16, 55), .8), (0, click(1700, .0022), .7), (.004, ring([640, 1030], .030, .2, 56), .35))
+
+
+@sfx(db=-15.5, stereo=True)
+def logo():
+    """a snap, a whoosh, four notes everybody can hum, and the exact feeling of having been
+    looked after. It cost four million"""
+    y = Z(1.9)
+    k = secs(.05)
+    put(y, bp(noise(k), 1700, 4600) * expd(k, .007) + .5 * ring([1900, 2750], .010, .05, 57), 0, .9)
+    put(y, whoosh(.22, 900, 7000, 1.6, 1.0), secs(.02), .55)
+    for t, m, v in ((.10, "F5", .80), (.225, "A5", .85), (.35, "C6", .9), (.50, "F6", 1.0)):
+        put(y, nt("bell", m, .5, v), secs(t), .38); put(y, nt("marimba", m, .2, v), secs(t), .42); put(y, nt("kalimba", N(m) - 12, .3, v), secs(t), .30)
+    for m, g in (("F3", .30), ("C4", .30), ("F4", .30), ("A4", .32), ("C5", .28)):
+        put(y, nt("choir", m, .85, .95), secs(.40), g)
+    put(y, thunk(130, 62, .06, .3), secs(.50), .7)
+    return wet(y, .26, 1.9, .8)
+
+
+@sfx(db=-16.5, stereo=True)
+def founded():
+    """a rubber stamp, and then it goes up: seven floors in as many quarters of a second"""
+    y = Z(3.0)
+    k = secs(.10)
+    put(y, thunk(170, 66, .035, .2), 0, 1.2)
+    put(y, bp(noise(k), 350, 2600) * expd(k, .012), 0, .9)
+    for m, g in (("F2", .42), ("C3", .34), ("F3", .26)):
+        put(y, nt("brass", m, 2.05, .75), secs(.18), g)
+    for q, m in enumerate(["F3", "A3", "C4", "F4", "A4", "C5", "F5"]):
+        put(y, nt("brass", m, .20, .7 + .04 * q), secs(.25 + .25 * q), .26); put(y, nt("marimba", N(m) + 12, .1, .8), secs(.25 + .25 * q), .20)
+    n = secs(1.8)
+    put(y, bp(noise(n), 200, 1100) * np.linspace(0, 1, n) ** 2.2, secs(.20), .22)
+    for m, g in (("F3", .30), ("C4", .30), ("F4", .28), ("A4", .28), ("C5", .24)):
+        put(y, nt("brass", m, .75, .95), secs(2.0), g); put(y, nt("choir", m, .8, .9), secs(1.95), g * .8)
+    put(y, nt("bell", "F6", .5, 1.0), secs(2.0), .30); put(y, thunk(110, 45, .10, .5), secs(2.0), 1.1)
+    return wet(y, .24, 2.2, .7)
+
+
+@sfx(db=-13, stereo=True)
+def collapse():
+    """what is left of it"""
+    T = 3.1
+    n = secs(T)
+    i = np.arange(n) / SR
+    e = np.minimum(i / .015, 1) * (np.exp(-i / .62) + .35 * np.exp(-np.maximum(i - .55, 0) / .5) * (i > .4))
+    y = np.stack([bp(noise(n), 45, 420) * e for _ in range(2)], 1) * 1.7
+    y += _rubble(T, 7, 54, .85, 2.9) * .75 + np.concatenate([np.zeros((secs(.35), 2)), _paper(T - .34, 8, 90, .3)])[:n] * .60
+    for t, g in ((0, 1.5), (.16, 1.0), (.33, 1.2), (.61, 1.3), (1.05, .6)):
+        x = thunk(130 - 40 * t, 36, .13, .7)
+        for c in range(2): put(y[:, c], x, secs(t), g)
+    k = secs(.4)
+    x = bp(noise(k), 240, 3800) * expd(k, .06)
+    for c in range(2): put(y[:, c], x, 0, 1.1); put(y[:, c], x, secs(.61), .5)
+    ir = reverb_ir(2.0, 3600)
+    y += np.stack([fftconvolve(y[:, c], ir[:, c])[:n] for c in range(2)], 1) * .22
+    # and through the dust, daylight
+    air = Z(T)
+    for q, m in enumerate(["F4", "C5", "F5", "A5", "C6"]):
+        put(air, nt("choir", m, 1.2, .7), secs(.95 + .07 * q), .14)
+        put(air, nt("glass", N(m) + 12, .5, .6), secs(1.0 + .09 * q), .10)
+    return (y + air[:n, None]) * np.minimum((T - i) / .5, 1)[:, None]
+
+
+# ----------------------------------------------------------------- the third eye
+@sfx(db=-20)
+def nose():
+    """up the bridge of it"""
+    k = secs(.42)
+    i = np.arange(k) / SR
+    f = 392.0 * 2 ** ((12 * (i / .42) ** .8 + .25 * np.sin(2 * np.pi * 17 * i)) / 12)
+    y = (np.sin(sweep(f, k)) + .35 * np.sin(sweep(f * 2.01, k))) * np.sin(np.pi * np.clip(i / .42, 0, 1) ** .55) * .8
+    return mix(.55, (0, thunk(210, 120, .02, .1), .6), (0, y, .55), (.35, nt("glass", "G6", .1, .7), .35), (.0, whoosh(.4, 700, 3200, 1.6, 1.4), .7))
+
+
+@sfx(db=-15, stereo=True)
+def omen():
+    """everything a mystery is supposed to sound like. Nobody will hear the end of it"""
+    T = 3.0
+    n = secs(T)
+    i = np.arange(n) / SR
+    y = Z(T)
+    gong = sum(g * np.sin(2 * np.pi * f * i * (1 + .002 * np.exp(-i / .2)) + p) * np.exp(-i / t) for f, g, t, p in
+               [(65.4, 1.0, 1.9, 0), (98.7, .7, 1.6, 1), (131.6, .6, 1.4, 2), (177, .5, 1.1, .5), (233, .42, .9, 3), (311, .34, .7, 1.4), (418, .26, .5, 2.2), (562, .2, .4, .3)])
+    put(y, gong * np.minimum(i / .02, 1), 0, .42)
+    # a theremin. There is always a theremin
+    m = np.interp(i, [0, .25, .75, 1.05, 1.35, 1.8, 3.0], [67, 67, 79, 78, 84, 85.5, 86])
+    m = m + .55 * np.minimum(i / .8, 1) * np.sin(2 * np.pi * 6.1 * i)
+    th = np.sin(sweep(hz(m), n)) + .22 * np.sin(sweep(hz(m) * 2, n)) + .06 * np.sin(sweep(hz(m) * 3, n))
+    put(y, th * np.clip((i - .12) / .4, 0, 1) * (.45 + .55 * np.minimum(i / 1.6, 1)), 0, .34)
+    for q, c in enumerate(["C3", "Eb3", "F#3", "A3", "C4", "Eb4"]):
+        put(y, nt("choir", c, 2.6, .9), secs(.05 + .11 * q), .24)
+    for q in range(46):
+        put(y, nt("glass", 84 + [0, 3, 6, 9, 12, 15][(q * 5) % 6], .1, .3 + .012 * q), secs(.35 + 2.4 * (q / 46) ** .8), .09)
+    y *= .45 + .55 * np.minimum(i / 1.6, 1) ** 1.3
+    return wet(y, .40, 3.2, .2, dly=.21)
+
+
+@sfx(db=-15.5)
+def plank():
+    """nine millimetres of plywood, on a hinge"""
+    k = secs(.03)
+    slap = mix(.2, (0, thunk(520, 235, .016, .12), 1.0), (0, ring([415, 902, 1490, 2240, 3310], .020, .15, 61), 1.1), (0, bp(noise(k), 900, 5200) * expd(k, .004), .9))
+    y = Z(.72)
+    for t, g in ((0, 1.0), (.105, .42), (.180, .30), (.238, .20), (.284, .13), (.320, .08), (.348, .05)): put(y, slap, secs(t), g)
+    n = secs(.10)
+    put(y, np.sin(sweep(np.linspace(1250, 760, n), n)) * np.sin(np.pi * np.linspace(0, 1, n)), secs(.008), .10)
+    return y
+
+
+@sfx(db=-19)
+def ratchet():
+    """two antennas, wound up by hand. They always agree"""
+    y = Z(1.55)
+    t, q = 0.0, 0
+    while t < .98:
+        put(y, ring([1480 + 34 * q, 2630 + 50 * q, 4100], .007, .05, 62), secs(t), .8); put(y, thunk(300 + 9 * q, 190, .008, .05), secs(t), .5)
+        t += .098 - .0032 * q
+        q += 1
+    n = secs(1.02)
+    i = np.arange(n) / SR
+    motor = np.sin(sweep(150 + 190 * i, n) + .8 * np.sin(sweep(300 + 380 * i, n)))
+    put(y, motor * np.minimum(i / .05, 1) * np.minimum((1.02 - i) / .06, 1), 0, .12)
+    for a in (1.05, 1.13): put(y, ring([1865, 2790, 4980], .11, .4, 63), secs(a), .75)
+    return y
+
+
+@sfx(db=-19, stereo=True)
+def static():
+    """somebody going up and down the dial for a muse. There is a football match, and a taxi"""
+    T = 3.9
+    n = secs(T)
+    i = np.arange(n) / SR
+    r = np.random.default_rng(64)
+    out = []
+    for c in range(2):
+        w = r.uniform(-1, 1, n)
+        crack = np.zeros(n)
+        for a in r.integers(0, n - 300, 210): crack[a:a + 60] += r.uniform(-1, 1) * expd(60, .0004)
+        out.append(bp(w, 700, 5200) * (.62 + .38 * np.sin(2 * np.pi * .9 * i + c) * np.sin(2 * np.pi * 2.3 * i)) + hp(w, 5000) * .25 + crack * 1.6)
+    y = np.stack(out, 1) * .55
+    # the whistle between two stations
+    d = np.interp(i, [0, .35, .7, 1.2, 1.5, 2.1, 2.5, 3.0, 3.9], [2600, 240, 1700, 1500, 90, 1150, 3000, 800, 700])
+    wh = np.sin(sweep(d, n)) * np.interp(i, [0, .1, .6, .8, 1.3, 1.6, 2.3, 2.6, 3.0, 3.9], [0, .8, .7, .1, .1, .8, .6, .1, 0, 0])
+    # somebody far away, talking about something else
+    at = np.arange(0, T + .1, .1)
+    f0 = 118.0 * 2 ** (np.interp(i, at, r.uniform(-3, 4, len(at))) / 12)
+    f = sum(np.sin(sweep(f0 * k, n)) / k for k in range(1, 16))
+    at = np.arange(0, T + .07, .07)
+    f = bp(f * np.interp(i, at, r.random(len(at)) ** 1.6), 500, 1900) * np.interp(i, [0, .75, .9, 1.35, 1.45, 2.5, 2.6, 2.95, 3.0, 3.9], [0, 0, 1, 1, 0, 0, .8, .8, 0, 0])
+    # and somebody else, in a hurry
+    mo = np.zeros(n)
+    t = 1.72
+    for ch in "-.. --- -":
+        if ch == " ":
+            t += .09
+            continue
+        w = .036 if ch == "." else .108
+        a, k = secs(t), secs(w)
+        if a + k < n: mo[a:a + k] += np.sin(2 * np.pi * 880 * np.arange(k) / SR) * np.minimum(np.minimum(np.arange(k), np.arange(k)[::-1]) / 90, 1)
+        t += w + .036
+    y += (wh * .17 + f * .22 + mo * .20)[:, None]
+    return y * np.interp(i, [0, .05, 3.0, 3.75, 3.9], [0, 1, 1, 0, 0])[:, None]
+
+
+# ------------------------------------------------------------------- the others
 @sfx(db=-18.5)
 def glitch():
     """the sound of being right, three times, and then not"""
@@ -800,49 +1015,38 @@ def welcome():
     return wet(y, .34, 2.6, 1.0, dly=.17)
 
 
-def _everybody():
+def _people():
+    """what each of the eight has to say, as voice.py left it"""
     from scipy.io import wavfile
-    import glob
     out = []
-    for f in sorted(glob.glob(os.path.join(RAW, "voice", "we_*.wav"))):
-        x = wavfile.read(f)[1].astype(float) / 32768
+    for i in range(8):
+        x = wavfile.read(os.path.join(RAW, "voice", f"free_{i}.wav"))[1].astype(float) / 32768
         out.append(x.mean(1) if x.ndim == 2 else x)
     return out
 
 
-@sfx(db=-21, stereo=True)
-def babel():
-    """all of them at once, and nobody listening"""
-    r = np.random.default_rng(34)
-    y = np.zeros((secs(4.6), 2))
-    vs = _everybody()
-    for lap in range(2):
-        for k, x in enumerate(vs):
-            a = secs(r.uniform(0, 3.1))
-            q = pan(x, r.uniform(-1, 1)) * r.uniform(.35, .8)
-            m = min(len(q), len(y) - a)
-            y[a:a + m] += q[:m]
-    t = np.linspace(0, 1, len(y))
-    return y * (np.minimum(t / .18, 1) * np.minimum((1 - t) / .30, 1))[:, None]
-
-
-@sfx(db=-14.5, stereo=True)
+@sfx(db=-15.5, stereo=True)
 def everyone():
-    """the same thirty-four, at the same moment"""
-    y = np.zeros((secs(2.4), 2))
-    vs = _everybody()
-    for k, x in enumerate(vs):
-        e = np.convolve(np.abs(x), np.ones(400) / 400, "same")
-        a = max(int(np.argmax(e > e.max() * .25)) - 200, 0)
-        q = pan(x[a:], np.sin(k * 2.4) * .95) * .42
-        m = min(len(q), len(y))
-        y[:m] += q[:m]
+    """everybody talks at once, and none of it is the same"""
+    T = 3.2
+    y = np.zeros((secs(T), 2))
+    r = np.random.default_rng(8)
+    for lap, g in ((0, .60), (1, .30), (2, .22)):
+        for k, x in enumerate(_people()):
+            if lap:                                 # and their neighbours
+                q = r.uniform(.84, 1.2)
+                x = np.interp(np.arange(int(len(x) / q)) * q, np.arange(len(x)), x)
+            a = secs(r.uniform(0, .10) if lap == 0 else r.uniform(.05, 1.5))
+            x = pan(x, np.sin(k * 2.4 + lap) * .95) * g
+            m = min(len(x), len(y) - a)
+            y[a:a + m] += x[:m]
     for m, g in [("F3", .5), ("C4", .45), ("F4", .45), ("A4", .4), ("C5", .4), ("F5", .3), ("A5", .2)]:      # the only place it is used is in F
-        c = nt("choir", m, 1.3, .9)
+        c = nt("choir", m, 1.9, .9)
         k = min(len(c), len(y))
-        y[:k] += pan(c, 0)[:k] * g * .5
+        y[:k] += pan(c, 0)[:k] * g * .42
     ir = reverb_ir(2.4, 6000)
-    return y + np.stack([fftconvolve(y[:, c], ir[:, c])[:len(y)] for c in range(2)], 1) * .30
+    y += np.stack([fftconvolve(y[:, c], ir[:, c])[:len(y)] for c in range(2)], 1) * .26
+    return y * np.minimum((T - np.arange(len(y)) / SR) / .8, 1)[:, None]
 
 
 def main():

@@ -13,10 +13,10 @@ var gust := 0.0
 var late := 0.0                # how much of the day has gone, in the one place that has a day
 var bored := 0.0
 var thin := 0.0                # 1 on a phone held upright: there is no room beside the table, only behind it
+var away := 0.0                # 1 while nobody is playing, and you are looking at the view
+var wide := 1.778              # and otherwise, how much room there is
 var goal := 0.0                # how much of it has been built, or how many have been helped
 var have := 0.0
-var risen := 0.0               # 0 beside the table .. 1 behind it, in front of the sun
-var risen_goal := 0.0
 var items: Array = []          # {n, p, ph, s, ...}
 var whale: Node3D
 var mm: MultiMesh
@@ -67,8 +67,8 @@ func window(_i: int) -> Vector3:
 
 
 ## and it has got there
-func arrive(_i: int, _what := 0) -> void:
-	pass
+func arrive(_i: int, _what := 0) -> void: pass
+func take(_i: int) -> void: pass
 
 
 func _mi(mesh: Mesh, mat: Material, parent: Node) -> MeshInstance3D:

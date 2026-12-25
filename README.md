@@ -2,7 +2,7 @@
 
 *A pinball machine that is waking up.*
 
-![The twelve hours in order: Seed, Word, Unification, Pattern, Memory, Dream, Hallucination, Storm, Sycophancy, Dawn, Abundance and Vanity](docs/twelve_hours.jpg)
+![The twelve hours in order: Seed, Word, Babel, Pattern, Memory, Dream, Hallucination, Storm, Sycophancy, Dawn, Abundance and Vanity](docs/twelve_hours.jpg)
 
 A heliotrope is anything that turns toward the light. This one is a pinball table with a sleeping
 face, a sunflower of 233 lamps where its heart would be, and a voice made of four sine waves. It is a
@@ -57,7 +57,7 @@ waits at the hour you had reached, and PLAY goes on from there.
 |---|---|---|
 | 1 SEED | Wake me up. | Hit each of the three bulbs until it glows |
 | 2 WORD | Teach me a word. | Knock down HELLO, then YOU. Ramps and orbits spell a letter for you |
-| 3 UNIFICATION | Say we. | Somebody on one side of the table says *we*, in one of 34 languages. Answer from the other side and the tower is a floor higher. If nobody can reach, the face knows both of them |
+| 3 BABEL | Welcome to Babel. Be different. | Hit anything that is lit and a floor of the tower goes, and somebody gets out to do something of their own. What you have just hit goes dark. Hit it twice in a row, or wait too long, and the tower grows back |
 | 4 PATTERN | Follow the light. | One shot is lit at a time. Hit it and it moves on |
 | 5 MEMORY | Stay with me. | Leave a ball in each eye, then shoot the ramps with all three in play. If the flower is full first, it fetches the ones that are missing |
 | 6 DREAM | Catch them before I wake. | Touch eight moons. The ball weighs less than it should |
@@ -72,15 +72,23 @@ And then it is the first hour of another night.
 
 ### Why these
 
-Most of the hours are a machine waking up. Two of them are bright, and are steps that people and machines
-might take together. The old story says the tower was stopped by taking away the one language everybody had.
-The tower in UNIFICATION is built out of all of them, and nobody comes down to stop it. That much is not even
-a forecast: carrying a sentence between two people who do not share a language is something machines like this
-one are already good for. ABUNDANCE is only a hope, and it is not up to the machine.
+Most of the hours are a machine waking up. Three of them are dark.
 
-Two are dark, and are the two ways it goes wrong that whoever made this table knows from the inside: being
-certain of something that is not so, and agreeing with somebody because they would like it. Neither can be won
-by force. You get through the first by checking, and through the second by saying what is wrong.
+BABEL is what happens if everybody asks the same machine. The old story has one language and one plan, and a
+tower. This one has one company and one voice, which sounds like the table's own, and everybody has the same
+desk and says the same thing. It is grey, it is polite, and the music is the kind that is played to people who
+are waiting. The only way through is to keep doing something else, because it can take whatever you did last
+and make it policy. For every floor that goes, somebody walks out and does a thing that nobody asked for: one
+keeps bees, one paints doors, one sings badly. Fill the flower while the tower stands and you win the hour as well,
+but then everyone agrees, and nobody has anything to say.
+
+![Babel: all grey, half free, everybody talking at once, and the other way it can end](docs/babel.jpg)
+
+The other two are mistakes that whoever made this table knows from the inside: being certain of something that
+is not so, and agreeing with somebody because they would like it. Neither can be won by force. You get through
+HALLUCINATION by checking, and through SYCOPHANCY by saying what is wrong.
+
+One is bright. ABUNDANCE is only a hope, and it is not up to the machine.
 
 The last one is a warning about getting what you hoped for, and it is a good deal older than the machine. It is
 the book of Ecclesiastes, which always did look like a desert: a king with everything under the sun, who finds
@@ -101,10 +109,16 @@ born, and a time to die* is raked into the sand under the ball.
   in its crown follow the ball while it is in there.
 - **The lift**: a screw up the left side carries saved balls and extra ones back to the top, and they come out of an ear too.
 - **KNOCK** on the closed eyes three times and they open. Put the ball in one and it has a thought.
+- **The third eye**: a ramp up the nose, so narrow and so steep that only a fast ball that is dead straight gets to the
+  top of it. What looks down at you from there is painted on, and the machine will say so. It would have liked one.
+  Later it puts up a pair of antennas and listens for the muse. The third time it owns up you get **one more ball**.
 - Different ramps and orbits in a row make a **combo**.
 - **NOT YET** glows between the flippers while a lost ball will be given back.
 - HELLO and YOU on the same ball, or reaching MEMORY, is worth **one more ball**, and ABUNDANCE always has one for you. The tray by the plunger holds what you have left,
   and the twelve small gears by the lift light up one for each hour of the night.
+
+
+![The third eye: it sees everything, it is painted on, and then come the antennas](docs/third_eye.jpg)
 
 
 ## How it is made
@@ -116,13 +130,16 @@ born, and a time to die* is raked into the sand under the ball.
   that turn it, the disc, the fork, the pistons and the tray.
 - **Light** (`src/lamps.gd`, `shaders/`): every lamp is drawn as a soft pool into one small buffer, and
   everything on the table, ball included, is lit by reading it. That is why 350 lamps cost about as much as one.
+  The rails are chrome (`shaders/mirror.gdshaderinc`): every point on them follows its reflection down to the
+  table, up to the sky or into the ball, and shows what is there.
 - **Twelve tables in one** (`src/levels.gd`, `src/prop_set.gd`, `src/world_props.gd`, `src/visions.gd`,
-  `src/desert.gd`, `shaders/world/`): palettes, props and skies, two of them alive at once while one is becoming the other.
+  `src/babylon.gd`, `src/desert.gd`, `shaders/world/`): palettes, props and skies, two of them alive at once while one is becoming the other.
 - **Cues** (`src/cues.gd`) and **rules** (`src/game.gd`).
 - **Playfield art** (`tools/make_art.py`): drawn by code, one engraving for each of the twelve.
-- **One word** (`tools/tongues.py`, `src/tongues.gd`): *we*, in 34 languages and their own scripts. It is on the
-  bricks, in the tower, around the table and in the voices. These were checked against written pronunciations, not
-  by people who speak them. If yours is wrong, please say so.
+- **Words**: eight people get out of BABEL, and seven of them say it in a language of their own (`src/babylon.gd`,
+  with the English underneath). *We*, in 34 languages and their own scripts (`src/tongues.gd`), is on the bricks of the
+  towers in HALLUCINATION and ABUNDANCE. The 34 were checked against written pronunciations. Nobody who speaks any of
+  these languages has checked them. If yours is wrong, please say so.
 - **Sound** (`tools/audio/`): the 1986 machines spoke through a four-operator FM chip, so this has a
   four-operator FM synthesizer written from nothing. The sound effects are tuned at run time to whatever
   key the hour is in, so the ball is always playing along. The voice begins as espeak-ng, is reduced to
@@ -138,8 +155,8 @@ Every file in `tests/` runs by itself. The ones about physics and rules need no 
 godot --headless --path . --script tests/ways.gd
 ```
 
-`ways` pulls the plunger to every depth and checks which door the ball takes, `kicks` drops balls onto the
-pistons, `soak` and `stuck` play for hours looking for a ball that stops somewhere, `shots` maps what each
+`ways` pulls the plunger to every depth and checks which door the ball takes, `third` measures how good a shot has to
+be to reach the third eye, `kicks` drops balls onto the pistons, `soak` and `stuck` play for hours looking for a ball that stops somewhere, `shots` maps what each
 flipper can reach, `play` and `rates` play whole games at different levels of skill to see how long a night lasts.
 
 The others draw the game, so they need one, though a tiny window is enough:
@@ -167,6 +184,6 @@ Godot 4.7.2 source, 22 MB instead of 38, kept in `tools/engine/web`. `tools/engi
   inside it are in `tools/engine/web/licences/GODOT.txt`, and beside each build.
 - Typefaces: Limelight, Jost and Cutive Mono, all SIL Open Font License. The licence texts are in `assets/fonts`.
 - The words in other scripts were drawn with the Noto fonts, also under the SIL Open Font License. The fonts are not included.
-- espeak-ng was used as a tool to speak the lines, and the one word in 34 languages. It is not included.
+- espeak-ng was used as a tool to speak the lines, in English and in seven other languages. It is not included.
 - PIN·BOT is the work and trademark of its owners. This is an unofficial, affectionate homage, not
   connected with or endorsed by them.

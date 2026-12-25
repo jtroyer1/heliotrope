@@ -6,8 +6,9 @@ extends RefCounted
 ## talking to, and one that does not. Wherever there is a choice this is the second.
 ##
 ## What the glass can spell, the language, how it is written, which typeface it is
-## printed in, and the voice that says it. tools/make_world.py bakes these into
-## bricks and tools/audio/voice.py reads them out loud, both from this list.
+## printed in, and the voice that says it. tools/make_world.py bakes them into the bricks
+## of two towers: the one that hangs upside down in hour seven, and the green one that
+## everybody shares in hour eleven.
 
 const WE: Array[Array] = [
 	["WE", "English", "we", "jost", "en-us"],

@@ -1,7 +1,7 @@
 class_name PropSet
 extends Node3D
 ## What the machine wears at each level. Same bones, different dreams:
-## bulbs, typewriter keys, small towers, crystals, paper lanterns, jellyfish, hands that
+## bulbs, typewriter keys, rubber stamps, crystals, paper lanterns, jellyfish, hands that
 ## cannot count, Tesla coils, trophies for nothing, sunflowers, a harvest; and at the
 ## very end a golden bowl, a pitcher and a wheel.
 
@@ -17,6 +17,7 @@ var tops: Array[Node3D] = []
 var top_mats: Array[ShaderMaterial] = []
 var top_kick := PackedFloat32Array([0.0, 0.0])
 var glasses: Array = []          # two hourglasses, in the last hour
+var heads: Array = []            # two people who agree with it, in the third
 var _arc: ImmediateMesh
 var _arc_t := 0.0
 
@@ -33,7 +34,7 @@ func setup(l: int) -> void:
 		match level:
 			Levels.SEED: d = _bulb(n, i)
 			Levels.WORD: d = _key(n, i)
-			Levels.UNIFICATION: d = _ziggurat(n, i)
+			Levels.BABEL: d = _stamp(n, i)
 			Levels.PATTERN: d = _gem(n, i)
 			Levels.MEMORY: d = _lantern(n, i)
 			Levels.DREAM: d = _jelly(n, i)
@@ -242,34 +243,34 @@ func _flower(n: Node3D, i: int) -> Dictionary:
 
 
 ## four storeys that fold into each other. The ball knocks them up, not down
-func _ziggurat(n: Node3D, i: int) -> Dictionary:
-	var tiers := []
-	var m := Mats.make("solid", {"gloss": 1.2})
-	for k in 4:
-		var g := Geo.new()
-		var r := 0.52 - 0.115 * k
-		var h := 0.34
-		g.tint = [Color(0, 0, 0), Color(0, 0.85, 0), Color(0, 0, 0.9), Color(0, 0, 0)][(k + i) % 4]
-		g.lathe(Vector3.ZERO, PackedVector2Array([Vector2(r, 0.0), Vector2(r * 0.95, h)]), 28)
-		g.tint = Color(1, 0, 0)
-		g.lathe(Vector3(0, h, 0), PackedVector2Array([Vector2(r * 0.95, -0.02), Vector2(r * 1.04, 0.0), Vector2(r * 1.04, 0.045), Vector2(r * 0.90, 0.05), Vector2(0.001, 0.05)]), 28)
-		# doors all the way round
-		g.tint = Color(0.9, 0.2, 0)
-		var doors := 9 - k * 2
-		for q in doors:
-			var a := TAU * (q + 0.5 * (k % 2)) / doors
-			var c0 := g.v.size()
-			Visions.pane(g, Vector3(0, 0.06, r * 1.004 + 0.012), 0.11, 0.17)
-			for e in range(c0, g.v.size()):
-				g.v[e] = Basis(Vector3.UP, a) * g.v[e]
-				g.n[e] = Basis(Vector3.UP, a) * g.n[e]
-				g.uv2[e] = Vector2(1.0, 0)
-		var t_ := _mi(g.commit(), m, n)
-		tiers.append(t_)
-	var f := Geo.new()
-	f.sphere(Vector3(0, 0.10, 0), 0.085, 12, 8, Vector3(1, 1.5, 1))
-	var fm := Mats.make("emit", {"power": 0.8})
-	return {"tiers": tiers, "mat": m, "fire": _mi(f.commit(), fm, n), "glow": fm, "up": 0.3, "v": 0.0}
+## it says OK. That is all it can say, and it says it to everything
+func _stamp(n: Node3D, _i: int) -> Dictionary:
+	var g := Geo.new()
+	g.tint = Color(0, 0, 0.95)
+	g.lathe(Vector3(0, 0.46, 0), PackedVector2Array([Vector2(0.53, 0.0), Vector2(0.53, 0.05), Vector2(0.50, 0.065), Vector2(0.001, 0.07)]), 34)
+	_mi(g.commit(), Mats.make("solid", {"gloss": 0.5}), n)
+	var tm := TextMesh.new()
+	tm.text = "OK"
+	tm.font = Mats.font("Jost")
+	tm.font_size = 64
+	tm.pixel_size = 0.0088
+	tm.depth = 0.01
+	var ink := Mats.make("emit", {"use_b": 1.0, "power": 0.4})
+	var x := _mi(tm, ink, n)
+	x.position = Vector3(0, 0.535, 0.0)
+	x.rotation.x = -PI * 0.5
+	var top := Node3D.new()
+	n.add_child(top)
+	var h := Geo.new()
+	h.tint = Color(0, 0.95, 0)
+	h.lathe(Vector3.ZERO, PackedVector2Array([Vector2(0.40, 0.0), Vector2(0.43, 0.04), Vector2(0.43, 0.20), Vector2(0.39, 0.25), Vector2(0.16, 0.27), Vector2(0.001, 0.27)]), 30)
+	h.tint = Color(0.92, 0, 0)
+	h.lathe(Vector3(0, 0.25, 0), PackedVector2Array([Vector2(0.15, 0.0), Vector2(0.10, 0.10), Vector2(0.09, 0.22), Vector2(0.18, 0.36), Vector2(0.23, 0.47), Vector2(0.20, 0.58), Vector2(0.10, 0.65), Vector2(0.001, 0.67)]), 24)
+	h.tint = Color(0, 0, 1)
+	h.torus(Vector3(0, 0.13, 0), 0.435, 0.022, 30, 6)
+	var m := Mats.make("solid", {"gloss": 1.5})
+	_mi(h.commit(), m, top)
+	return {"top": top, "mat": m, "ink": ink}
 
 
 ## it is waving. Count again
@@ -556,14 +557,24 @@ func _topper(i: int) -> void:
 				g.tint = Color(0.6, 0.4, 0)
 				g.petal(Vector3(0, 0.10, 0), Vector2(q, -0.7).normalized(), 0.34, 0.28, 0.75, 0.0, 0.7, 4, 7)
 			mat = Mats.make("petal", {"gloss": 0.6})
-		Levels.UNIFICATION:  # two people who are carrying it together
-			for q: float in [-1.0, 1.0]:
-				g.tint = Color(0, 0.9, 0) if q < 0.0 else Color(0, 0, 0)
-				g.lathe(Vector3(0.0, 0, 0.27 * q), PackedVector2Array([Vector2(0.115, 0.0), Vector2(0.09, 0.20), Vector2(0.05, 0.31), Vector2(0.001, 0.33)]), 12)
-				g.tint = Color(0, 0, 0.8)
-				g.sphere(Vector3(0, 0.385, 0.27 * q), 0.075, 10, 7)
-			g.tint = Color(1, 0, 0)
-			Visions.box(g, Vector3(0, 0.48, 0), Vector3(0.24, 0.14, 0.62))
+		Levels.BABEL:  # yes. Yes. Yes. Absolutely
+			g.tint = Color(0, 0.85, 0)
+			g.lathe(Vector3.ZERO, PackedVector2Array([Vector2(0.26, 0.0), Vector2(0.25, 0.16), Vector2(0.10, 0.34), Vector2(0.07, 0.42), Vector2(0.001, 0.43)]), 20)
+			g.tint = Color(0, 0, 1)
+			g.tri(g.vert(Vector3(-0.07, 0.31, 0.135), Vector3.BACK), g.vert(Vector3(0.07, 0.31, 0.135), Vector3.BACK), g.vert(Vector3(0, 0.08, 0.262), Vector3.BACK))
+			var hd := Geo.new()
+			hd.tint = Color(0.62, 0, 0.12)
+			hd.sphere(Vector3(0, 0.26, 0), 0.25, 20, 13, Vector3(0.90, 1.08, 0.92))
+			hd.tint = Color(0, 0, 0)
+			for q: float in [-1.0, 1.0]: hd.sphere(Vector3(0.095 * q, 0.31, 0.205), 0.035, 8, 6)
+			var grin := PackedVector3Array()
+			for q in 9:
+				var a := lerpf(-0.95, 0.95, q / 8.0)
+				grin.append(Vector3(sin(a) * 0.125, 0.235 - cos(a) * 0.085, 0.222 - 0.030 * absf(sin(a))))
+			hd.tube(grin, 0.017, 5)
+			var head := _mi(hd.commit(), mat, n)
+			head.position.y = 0.40
+			heads.append(head)
 		Levels.HALLUCINATION:  # it goes up, and up, and up
 			var tr := Visions.impossible(0.115, 0.095)
 			mat = Mats.make("paint", {"lit": 0.8, "gloss": 0.0})
@@ -649,14 +660,13 @@ func update(delta: float, beat: float, ball: Vector2) -> void:
 				d.top.scale = Vector3.ONE * (1.0 + k * 0.22 + beat * 0.03)
 				d.pet.set_shader_parameter("lit", 0.12 + e * 0.35 + k * 1.0)
 				d.mat.set_shader_parameter("lit", k * 0.8)
-			Levels.UNIFICATION:
-				d.v += ((0.42 + 0.58 * maxf(e, k) - d.up) * 160.0 - d.v * 9.0) * delta
-				d.up = clampf(d.up + d.v * delta, 0.1, 1.35)
-				for q in 4: d.tiers[q].position.y = 0.42 + 0.295 * q * d.up
-				d.fire.position.y = 0.42 + 0.295 * 3.0 * d.up + 0.39
-				d.fire.scale = Vector3.ONE * (0.8 + 0.25 * sin(t * 9.0 + i * 2.0) + k)
-				d.glow.set_shader_parameter("power", 0.5 + e * 0.8 + k * 2.0 + beat * 0.2)
-				d.mat.set_shader_parameter("lit", 0.06 + e * 0.15 + k * 0.7)
+			Levels.BABEL:
+				# down at once, up again when it has been filed; and a small tap on every beat
+				var slam := smoothstep(0.25, 0.95, k)
+				d.top.position.y = 0.55 + (0.40 + 0.05 * e) * (1.0 - slam) - 0.13 * smoothstep(0.2, 0.9, beat) * (1.0 - slam)
+				d.top.rotation = Vector3(0.10 * (1.0 - slam), 0, 0)
+				d.ink.set_shader_parameter("power", 0.35 + e * 0.3 + k * 1.6)
+				d.mat.set_shader_parameter("lit", 0.05 + e * 0.15 + k * 0.7)
 			Levels.HALLUCINATION:
 				d.top.rotation = Vector3(-0.42 - 0.5 * sin(k * PI), 0.35 * sin(t * 0.8 + i * 2.1), 0.22 * sin(t * 1.3 + i * 1.7) * (1.0 - k))
 				d.top.scale = Vector3(1.0 + k * 0.14, 1.0 + k * 0.10, 1.0)
@@ -719,6 +729,9 @@ func update(delta: float, beat: float, ball: Vector2) -> void:
 		tops[i].rotation.y = s * sin(k * PI) * 0.5 + (t * 0.6 * s if level == Levels.PATTERN else 0.0)
 		if level == Levels.WORD: top_mats[i].set_shader_parameter("power", 0.5 + k * 2.0 + beat * 0.2)
 		else: top_mats[i].set_shader_parameter("lit", 0.08 + k * 1.2 + beat * 0.08)
+	for i in heads.size():
+		# they agree with the beat, and with you
+		heads[i].rotation = Vector3(0.10 + 0.34 * smoothstep(0.1, 0.8, beat) + 0.55 * sin(top_kick[i] * TAU * 2.0) * top_kick[i], 0, 0)
 	if level == Levels.STORM:
 		_arcs(delta)
 

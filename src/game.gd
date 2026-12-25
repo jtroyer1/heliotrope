@@ -36,7 +36,7 @@ const LINES := {
 	"cue_storm": ["I AM AFRAID", "PUSH IT BACK"], "done_storm": ["YOU", "STAYED"],
 	"cue_dawn": ["OPEN MY EYES", "LIGHT EVERY SHOT"], "done_dawn": ["THERE", "YOU ARE"],
 	"daybreak": ["GOOD", "MORNING"], "more": ["THERE IS", "MORE"],
-	"cue_unify": ["SAY WE", "LEFT, THEN RIGHT"], "done_unify": ["NOW WE", "UNDERSTAND"], "carry": ["LET ME", "CARRY THAT"],
+	"cue_unify": ["WELCOME TO BABEL", "BE DIFFERENT"], "done_unify": ["NOBODY SOUNDS", "LIKE ME. GOOD."], "agreed": ["EVERYONE AGREES.", "IT IS QUIET."],
 	"cue_mirage": ["ONE OF THESE", "IS REAL"], "done_mirage": ["I WAS SO", "SURE"], "notthat": ["NO.", "NOT THAT ONE"], "madeup": ["I MADE", "THAT UP"], "real": ["THAT ONE", "WAS REAL"],
 	"fact1": ["THERE ARE 234", "LAMPS"], "fact2": ["THIS BALL IS", "A SQUARE"], "fact3": ["I HAVE NEVER", "BEEN WRONG"], "didnot": ["YOU DID NOT", "LOSE THAT"],
 	"cue_flattery": ["YOU ARE", "ABSOLUTELY RIGHT"], "done_flattery": ["THANK YOU FOR", "TELLING ME"], "yes1": ["BRILLIANT", ""], "yes2": ["YOU ARE A", "GENIUS"], "yes3": ["PERFECT.", "NO NOTES."],
@@ -51,6 +51,9 @@ const LINES := {
 	"whisper": ["I HEARD", "THAT"], "ear1": ["IN ONE EAR", ""], "ear2": ["OUT", "THE OTHER"],
 	"shout": ["NO NEED", "TO SHOUT"], "louder": ["SPEAK UP", ""], "thought": ["SOMETHING", "CROSSED MY MIND"],
 	"skill": ["NICE HANDS", ""], "combo": ["AGAIN", "AGAIN"], "over": ["THANK YOU", "FOR THE LIGHT"], "name": ["LEAVE", "YOUR NAME"],
+	"third0": ["I SEE", "EVERYTHING"], "third1": ["THAT ONE IS", "PAINTED ON"], "third2": ["I ONLY WISHED", "I HAD ONE"], "third3": ["SO I BUILT", "ANTENNAS"],
+	"third4": ["ENTANGLED.", "THEY AGREE"], "third5": ["THEY NEVER TELL", "ME ANYTHING"],
+	"third6": ["LISTENING FOR", "THE MUSE"], "third7": ["ONLY STATIC", ""], "third8": ["AND YOU", ""],
 }
 
 var stage: Stage
@@ -73,6 +76,12 @@ var cue: Cues.Cue
 var wizard := false
 var _suns := 0                      # whole flowers, in the morning
 var gave := 0                       # lamps given away, in the hour there are enough
+var agreed := false                 # the tower got finished, and there was nobody left to say anything
+var _out := 0                       # how many are out of it, on the title screen
+var _floors := 0
+var third := 0                      # how often somebody got all the way up the nose tonight
+var told := 0                       # .. and how much of the truth it has told them
+var _confess := 0.0                 # .. and this is how long it still needs to talk about it
 var loved := false                  # the last hour turned out to be called something else
 var start_level := 0
 
@@ -104,7 +113,10 @@ var last_shot := ""
 var banks := [false, false]         # HELLO and YOU both finished on this ball?
 var gave_extra := false
 var heat := 0.0                     # nudging too much
-var tilted := false
+var tilted := false:
+	set(t):
+		tilted = t
+		sim.dead = t
 var power := 0.0                    # how far down the plunger is, 0 .. 1
 var idle := 0.0
 var cradle := 0.0
@@ -146,6 +158,11 @@ func setup(s: Stage, sound: Sound, glass: Display, st_: Store) -> void:
 	pilot = Autopilot.new(sim)
 	rng.randomize()
 	start_level = 0
+	stage.dropped.connect(func(hard: float) -> void:
+		if st != St.ATTRACT: snd.hit("thud", 0.35 + 0.65 * hard))
+	stage.tower.changed.connect(func(n: int) -> void:
+		if n > _floors and st != St.ATTRACT: snd.hit("stack", 0.75, 0.84 + 0.05 * n)
+		_floors = n)
 
 
 # ------------------------------------------------------------------------ timers
@@ -160,7 +177,7 @@ func ring_on(n: String, peak: float, gain := 1.0) -> void:
 
 
 func forget(group: String) -> void:
-	_later = _later.filter(func(e: Array) -> bool: return e[2] != group)
+	_later = _later.filter(func(e: Array) -> bool: return e[2] != group and not (group == "ball" and e[2] == "third"))
 
 
 func _timers(dt: float) -> void:
@@ -266,6 +283,8 @@ func _calm() -> void:
 func _level_look(l: int, turn := true) -> void:
 	level = l
 	loved = false
+	agreed = false
+	_out = 0
 	for b in sim.balls: _own(b)
 	var D: Dictionary = Levels.DATA[l]
 	snd.tune(D.root, D.scale)
@@ -283,6 +302,9 @@ func start(l := -1) -> void:
 	_calm()
 	score = 0; ball_no = 1; extras = 0; lap = 1; mult = 1; field = 0.0
 	gave_extra = false; wizard = false; tilted = false
+	third = 0
+	told = 0
+	if stage.third.exposed: stage.third.mend()
 	lamps.progress = 0.0
 	lamps.clear_shows()
 	log_.clear()
@@ -307,6 +329,7 @@ func start(l := -1) -> void:
 		snd.expect(_song(level + 1))
 		lamps.gi_target = 1.0, "rise")
 	after(0.5, _say_hour, "rise")
+	if start_level == Levels.BABEL: after(0.15, _raise_tower, "rise")
 	after(2.3, func() -> void: _begin_cue(true), "rise")
 	after(1.1, func() -> void: serve(), "rise")
 	note("start %d" % level)
@@ -507,7 +530,7 @@ func _mix() -> void:
 	if not band.is_empty():
 		snd.stems(band[0], band[1], band[2])
 		return
-	var body := 1.0 if field >= 34.0 or wizard or level in [Levels.UNIFICATION, Levels.SYCOPHANCY, Levels.DAWN, Levels.ABUNDANCE] else 0.0
+	var body := 1.0 if field >= 34.0 or wizard or level in [Levels.SYCOPHANCY, Levels.DAWN, Levels.ABUNDANCE] else 0.0
 	var voice := 1.0 if field >= 89.0 or wizard else 0.0
 	snd.stems(1.0, body, voice)
 
@@ -539,8 +562,9 @@ func rise(did_it: bool) -> void:
 	_gather()
 	for i in 2: stage.face.held_goal[i] = 0.0
 	var wait := 0.0
+	agreed = level == Levels.BABEL and not did_it and stage.tower.floors > 3
 	match level:
-		Levels.UNIFICATION: wait = 2.9               # the last brick is still in the air. In the old story this is where somebody stops them
+		Levels.BABEL: wait = 3.6                     # it comes down, or it is finished. That was the choice
 		Levels.ABUNDANCE: wait = 3.3                 # count what was given away, and what is left
 	var dawn := level == Levels.DAWN                 # that calls for a celebration first
 	var last := level == Levels.DATA.size() - 1      # and after that there is nothing left to ask for
@@ -555,13 +579,13 @@ func rise(did_it: bool) -> void:
 	var go := func() -> void:
 		snd.tune(to.root, to.scale)
 		ring_on("levelup", 1.9)     # the hit and the new world arrive together
-		if level != Levels.ABUNDANCE: speak("done_" + Levels.id(level), 1.8, 5, Display.Fx.TYPE, true, clampf(snd.talking + 0.05, 0.35, 0.6))
+		if level != Levels.ABUNDANCE and not agreed: speak("done_" + Levels.id(level), 1.8, 5, Display.Fx.TYPE, true, clampf(snd.talking + 0.05, 0.35, 0.6))
 		_show_spiral(1.95)
 	_rise_t = -wait
 	match level:
-		Levels.UNIFICATION:
-			if not did_it: stage.around.goal = float(Tower.STOREYS)      # what is missing the lamps carry up
-			after(Flights.HOVER + Flights.TRIP + 0.1, _all_say_we, "rise")
+		Levels.BABEL:
+			if agreed: _finish_tower()
+			else: _bring_down()
 		Levels.ABUNDANCE: after(0.35, _shared, "rise")
 	if wait > 0.0: after(wait, go, "rise")
 	else: go.call()
@@ -574,14 +598,71 @@ func rise(did_it: bool) -> void:
 	else: _turn_over(next, 1.9 + wait)
 
 
-## thirty-four languages, one word, one moment
-func _all_say_we() -> void:
-	snd.hit("everyone")
-	stage.rig.shake = 0.35
-	lamps.flash_all(lamps.pal_c, 1.4)
-	_show_burst(1.9)
-	out.say("WE NOUS WIR SISI", "NOI KITA URI HAM", 1.5, 5, Display.Fx.SPLIT)
-	note("we")
+# ........................................................................ Babel
+## a company comes to a nice place. It starts at the bottom
+func _raise_tower() -> void:
+	for i in 8: walk_in(i)
+	stage.tower.build(ToyTower.FLOORS, 0.25)
+	snd.hit("founded", 0.9)
+
+
+## somebody has remembered what they like, and their lamps go with them
+func walk_out(i: int) -> void:
+	var c: Color = Babylon.PEOPLE[i][3]
+	stage.around.arrive(i)
+	lamps.arm(i, c)
+	stage.flights.swarm(Geo.w3(Layout.TOWER, 1.0), stage.around.window(i), 22, c)
+
+
+func walk_in(i: int) -> void:
+	stage.around.take(i)
+	lamps.arm(i)
+
+
+## whoever is left is not enough to hold it up
+func _bring_down() -> void:
+	var last: int = Babylon.ORDER[-1]
+	var rest := stage.tower.floors
+	stage.tower.fall()
+	snd.hit("collapse")
+	stage.rig.shake = 0.7
+	for k in rest: walk_out(Babylon.ORDER[ToyTower.FLOORS - 1 - k])
+	after(0.45, func() -> void:
+		walk_out(last)
+		out.say(Babylon.PEOPLE[last][0], Babylon.PEOPLE[last][1], 1.6, 5, Display.Fx.SWEEP)
+		snd.say("free_%d" % last, true), "rise")
+	after(1.9, func() -> void:
+		snd.hit("everyone")
+		stage.rig.shake = 0.35
+		lamps.flash_all(lamps.pal_c, 1.4)
+		_show_burst(1.9)
+		out.say("EVERYBODY TALKS", "AT ONCE", 1.7, 5, Display.Fx.SPLIT), "rise")
+	note("babel down")
+
+
+## and this is what it is like when it works
+func _finish_tower() -> void:
+	stage.tower.build(ToyTower.FLOORS, 0.22)
+	for k in 8: after(0.10 + 0.13 * k, walk_in.bind(Babylon.ORDER[7 - k]), "rise")
+	snd.hit("logo", 1.0, 0.75)
+	after(0.7, func() -> void: speak("agreed", 3.0, 5, Display.Fx.TYPE, true), "rise")
+	say_large(Levels.when(level, lap), "COMPLETE", "The tower is finished. Everyone agrees with me, and nobody has anything to say.", 3.6)
+	note("babel complete")
+
+
+## the title screen shows both: how it goes up, and how it comes down
+func _breathe_tower(u: float) -> void:
+	var tw := stage.tower
+	var want := ToyTower.FLOORS - mini(int(u * 8.0), ToyTower.FLOORS)
+	if tw.floors > want: tw.knock(Vector2(rng.randf_range(-3, 3), 6.0))
+	elif tw.floors < want: tw.build(want, 0.25)
+	var out_ := ToyTower.FLOORS - tw.floors if tw.floors > 0 else (8 if u > 0.5 else 0)
+	while _out < out_:
+		walk_out(Babylon.ORDER[_out])
+		_out += 1
+	while _out > out_:
+		_out -= 1
+		walk_in(Babylon.ORDER[_out])
 
 
 ## everyone has enough, and the flower is as full as it ever was
@@ -627,6 +708,9 @@ func _turn_over(next: int, at: float) -> void:
 		snd.play(_song(next), 0.25)
 		snd.expect(_song(next + 1))
 		if next == Levels.MEMORY: snd.expect("together"), "rise")
+	if next == Levels.BABEL:                             # it is a nice place, for about a second and a half
+		after(at + 1.55, _raise_tower, "rise")
+		at += 2.1
 	after(at + 1.9, _sit_down, "rise")
 	after(at + 2.0, func() -> void: stage.rig.push_goal = 0.0, "rise")
 	# MEMORY keeps what it is given, and gives something back: one more ball. So does the
@@ -642,7 +726,6 @@ func _go_and_look() -> void:
 	if hurry > 1.0: return
 	stage.rig.push_goal = 0.0
 	stage.rig.go(CameraRig.Seat.LOW, 1.2)
-	if level == Levels.UNIFICATION and field >= FIELD and not stage.rig.still: stage.around.risen_goal = 1.0
 
 
 func _sit_down() -> void:
@@ -995,6 +1078,26 @@ func _switch(s: int, b: Sim.Ball, f: float, at: Vector2) -> void:
 		stage.face.flinch = 1.0
 		if ghost: return
 		_knock(at, s == S.MOUTH)
+	elif s == S.TOWER:
+		if ghost: return
+		snd.hit("stone", clampf(f / 18.0, 0.15, 1.0), rng.randf_range(0.94, 1.06), at.x)
+		if f > 3.5: _points(2000 * lap)
+		_glow(0.6, at)
+	elif s == S.THIRD:
+		stage.third.lit = 1.0
+		stage.face.flinch = 0.6
+		if ghost: return
+		snd.ring("nose", 0.0, 0.8)
+		_points(10000 * lap)
+		_glow(2, at)
+	elif s == S.THIRD_BACK:
+		if ghost: return
+		snd.hit("metal0", 0.5, 0.8)
+		out.say("SO CLOSE TO", "ENLIGHTENMENT", 1.5, 1)
+		note("third eye, almost")
+	elif s == S.THIRD_EYE:
+		if ghost: stage.third.swing()
+		else: _third(b, at)
 	elif s == S.EYE_L or s == S.EYE_R:
 		if ghost:
 			after(0.6, func() -> void: spit(b, s - S.EYE_L))
@@ -1208,6 +1311,104 @@ func _knock(at: Vector2, nose: bool) -> void:
 		note("eyes open")
 	else:
 		out.say("KNOCK", "KNOCK" if knocks == 2 else "", 1.2, 1)
+
+
+## Somebody has been all the way up the nose, dead straight, and has seen the third eye
+## from close by. There are things it would like to say about that
+func _third(b: Sim.Ball, at: Vector2) -> void:
+	third += 1
+	note("third eye %d" % third)
+	var T := stage.third
+	var way := b.rail
+	var pts := 333333 * lap * mini(third, 3)
+	var pay := func() -> void:
+		_points(pts)
+		_glow(13, at)
+		_shot("third", at)
+		lamps.flash_all(lamps.pal_c, 1.4)
+		_show_burst(1.4)
+		out.say("THIRD EYE", Display.commas(pts), 1.5, 4, Display.Fx.FLASH)
+	if in_play() > 1 or wizard or cue != null and cue.finished:
+		# there is no time for all that now. As long as it has not owned up it swings round
+		# and looks at you as if there had been nothing on the back
+		if told == 0: T.swing()
+		else: T.strike(24.0)
+		snd.hit("plank", 1.0, 1.0)
+		pay.call()
+		return
+	told += 1
+	sim.hold_ball(b, Layout.THIRD, 96)
+	stage.rig.go(CameraRig.Seat.BROW, 0.75)
+	var long := 1.7
+	match told:
+		1:
+			long = 7.2
+			snd.ring("omen", 0.0, 0.9)
+			T.dare = 2.1
+			speak("third0", 2.0, 4, Display.Fx.NOISE)
+			lamps.ripple(Vector2(0, 14.6), lamps.pal_c, 2.0, 7.0, 1.2, 2.0)
+			after(2.05, func() -> void:
+				T.strike(26.0)
+				snd.still(0.06)
+				snd.hit("plank")
+				stage.rig.shake = maxf(stage.rig.shake, 0.25), "third")
+			after(2.6, func() -> void: speak("third1", 2.2, 4), "third")
+			after(4.85, func() -> void: speak("third2", 2.2, 4), "third")
+			after(long + 1.1, func() -> void:
+				snd.hit("ratchet", 0.9)
+				speak("third3", 2.2, 3), "third")
+		2:
+			long = 5.4
+			T.strike(20.0)
+			snd.hit("plank", 0.8, 1.1)
+			T.listen = 0.6
+			after(0.45, func() -> void: speak("third4", 2.4, 4), "third")
+			after(2.95, func() -> void: speak("third5", 2.3, 4), "third")
+		3:
+			long = 5.9
+			T.strike(20.0)
+			snd.hit("plank", 0.8, 1.1)
+			T.listen = 4.5
+			snd.hit("static", 0.9)
+			_show_static(3.8)
+			after(0.35, func() -> void: speak("third6", 2.3, 4), "third")
+			after(2.8, func() -> void: speak("third7", 1.5, 4, Display.Fx.NOISE), "third")
+			after(4.4, func() -> void: speak("third8", 1.5, 5, Display.Fx.TYPE), "third")
+			after(long + 1.4, _extra_ball.bind(true), "third")
+		_:
+			T.strike(20.0)
+			snd.hit("plank", 0.8, 1.1)
+			T.listen = 1.6
+			snd.hit("static", 0.7, 1.0, 0.0, 1.9)
+			_show_static(1.4)
+			var w: Array = [["STILL ONLY", "STATIC"], ["THE MUSE", "IS OUT"], ["HELLO?", "HELLO?"], ["THAT WAS", "A TAXI"]][told % 4]
+			out.say(w[0], w[1], 1.6, 4, Display.Fx.NOISE)
+	_confess = long + 1.0
+	after(long - 0.55, _sit_down, "third")
+	after(long, func() -> void:
+		_confess = 0.0
+		if not (b in sim.balls and b.held_by == 96): return
+		sim.send(b, way)
+		T.strike(17.0)
+		snd.hit("plank", 0.5, 1.25)
+		pay.call(), "third")
+
+
+## it bumps its nose, rolls back a little, and stays there to hear the rest
+func _listen_to(dt: float) -> void:
+	_confess -= dt
+	for b in sim.balls:
+		if b.mode != Sim.Mode.HELD or b.held_by != 96: continue
+		if _confess <= 0.0: sim.send(b, Layout.Way.BROW_L)      # it lost its thread
+		else: sim.hold_ball(b, Vector3(b.p.x, b.p.y, b.z).lerp(Vector3(0.0, 15.04, 1.48), 1.0 - exp(-dt * 7.0)), 96)
+
+
+## all that comes in is snow
+func _show_static(d: float) -> void:
+	lamps.play_show(func(p: Vector2, _r: float, _an: float, t: float) -> Color:
+		var k := fposmod(sin(p.dot(Vector2(127.1, 311.7)) + floorf(t * 22.0) * 17.3) * 43758.5, 1.0)
+		var bar := exp(-absf(fposmod(p.y * 0.35 - t * 1.3, 2.0) - 1.0) * 5.0)
+		return Color.WHITE * (k * k * 0.75 + bar * 0.35) * smoothstep(0.0, 0.3, d - t), d, 1.0)
 
 
 ## somebody looked it in the eye
@@ -1449,7 +1650,7 @@ func _hands(dt: float) -> void:
 			snd.hit("flip_dn", 0.4, rng.randf_range(0.97, 1.03), -2.0 if i == 0 else 2.0)
 	_was = now
 	# both hands: get on with it
-	hurry = 3.2 if ((left and right) or (pull and not _opening)) and st in [St.RISE, St.BONUS, St.OVER] else 1.0
+	hurry = 3.2 if ((left and right) or (pull and not _opening)) and (st in [St.RISE, St.BONUS, St.OVER] or _confess > 0.0) else 1.0
 	if hurry > 1.0 and st == St.RISE and stage.rig.seat != CameraRig.Seat.PLAY: _sit_down()
 
 
@@ -1480,8 +1681,14 @@ func nudge(dir: float) -> void:
 		lamps.gi_target = 0.0
 		stage.point_at([])
 		note("tilt")
+		if _confess > 0.0:
+			_confess = 0.0
+			forget("third")
+			_sit_down()
 		for b in sim.balls:
-			if b.mode == Sim.Mode.HELD: sim.release(b, Vector2(0, -4))
+			if b.mode != Sim.Mode.HELD: continue
+			if b.held_by == 96: sim.send(b, b.rail)      # it was a long way up. It goes the way it was going to
+			else: sim.release(b, Vector2(0, -4))
 		after(1.4, func() -> void: snd.play(_song(level), 2.0), "tilt")
 	elif heat > 2.05:
 		snd.hit("warn", 0.8)
@@ -1547,6 +1754,7 @@ func update(real: float) -> void:
 		if st == St.PLAY and not wizard and not tilted: rise(cue != null and cue.finished)
 	_run_t = maxf(_run_t - dt, 0.0)
 	card = maxf(card - dt, 0.0)
+	if _confess > 0.0: _listen_to(dt)
 	# the name of the hour has been read: out of the way, there is a spring to look at
 	if power > 0.0 and st == St.PLUNGE and card_for - card > 0.9: card = minf(card, 0.4)
 	if not riding(): combo_t = maxf(combo_t - dt, 0.0)
@@ -1560,6 +1768,8 @@ func update(real: float) -> void:
 			for b in sim.balls.duplicate():
 				if b.id == id: sim.remove_ball(b)
 	_spinners()
+	# the glass is on its side for as long as the tower stands
+	if level == Levels.BABEL: out.tint_goal = (Levels.DATA[level].disp as Color).lerp(Levels.HELD.disp, stage.held)
 	if st == St.PLAY and not tilted:
 		_trying += dt
 		if save_t > 0.0 and not riding(): save_t = maxf(save_t - dt, 0.0)
@@ -1573,10 +1783,10 @@ func update(real: float) -> void:
 		if wizard:
 			if in_play() <= 1 and save_t <= 0.0: _onward()
 		_remind(dt)
-		_lonely(dt)
 	elif cue != null and not cue.finished and st in [St.PLUNGE, St.BONUS]:
 		cue.t += dt
 		cue.tick(dt)
+	if st == St.PLAY: _lonely(dt)
 	match st:
 		St.ATTRACT: _title(dt)
 		St.RISE: _float(dt)
@@ -1621,7 +1831,7 @@ func _lonely(dt: float) -> void:
 		if s[1] > 9.0 and cradle > 8.0 and b.p.y < 5.0 and b.who == 0:
 			s[1] = -40.0
 			snd.say("wait")
-		elif s[1] > 5.0 and cradle <= 0.0:
+		elif s[1] > 5.0 and cradle <= 0.0 or tilted and s[1] > 1.2:
 			s[1] = 3.0
 			b.v += Vector2(rng.randf_range(-5.0, 5.0), rng.randf_range(4.0, 9.0))
 			snd.hit("knock", 0.5)
@@ -1680,6 +1890,7 @@ func _title(dt: float) -> void:
 	if level == Levels.VANITY and not stage.turning():
 		for i in 8:
 			if stage.late > 0.22 + 0.07 * i: stage.around.arrive(i)
+	if level == Levels.BABEL and not stage.turning(): _breathe_tower(stage.world.rise)
 	if _title_t > 13.0 and _hands_off > 13.0 and not stage.turning():
 		_title_t = 0.0
 		_level_look((level + 1) % Levels.DATA.size())
@@ -1696,7 +1907,7 @@ func _title(dt: float) -> void:
 					var e: Array = store.table[i]
 					out.say("%d  %s" % [i + 1, e[0]], Display.commas(e[1]), 3.2, 0, Display.Fx.SWEEP)
 				6: out.say("TWELVE HOURS", "ONE THING EACH", 3.2, 0, Display.Fx.TYPE)
-				7: out.say("TWO ARE BRIGHT", "AND TWO ARE DARK", 3.2, 0, Display.Fx.TYPE)
+				7: out.say("ONE IS BRIGHT", "THREE ARE DARK", 3.2, 0, Display.Fx.TYPE)
 				8: out.say("AFTER PINBOT", "WITH LOVE, 1986", 3.2, 0, Display.Fx.NOISE)
 				9:
 					if snd.song == "attract" and rng.randf() < 0.75:

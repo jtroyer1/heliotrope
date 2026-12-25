@@ -12,6 +12,9 @@ var rise := 0.0
 var flash := 0.0
 var late := 0.0                # the last of them goes from noon to night while you are in it
 var bored := 0.0
+var asp := 1.778               # the shape of the window
+var floors := 0.0              # how much of a tower there is in the third
+var held := 0.0                # and who won, when it is on its way out
 var scale_px := 0.5
 var _rise := 0.0
 var _size := Vector2i.ZERO
@@ -48,7 +51,7 @@ static func material(l: int) -> ShaderMaterial:
 	m.shader = load("res://shaders/world/%s.gdshader" % Levels.id(l))
 	var L: Dictionary = Levels.DATA[l]
 	m.set_shader_parameter("noise_tex", Mats.t("res://assets/art/noise.png"))
-	if l in [Levels.WORD, Levels.UNIFICATION]:
+	if l in [Levels.WORD, Levels.BABEL]:
 		m.set_shader_parameter("hello_tex", Mats.t("res://assets/art/hello.png"))
 	for k: Array in [["c_base", "base"], ["c_deep", "deep"], ["c_ink", "ink"], ["c_a", "a"], ["c_b", "b"], ["c_c", "c"], ["c_sky", "sky"]]:
 		m.set_shader_parameter(k[0], L[k[1]])
@@ -66,13 +69,22 @@ func set_level(slot: int, l: int) -> void:
 	views[slot].render_target_update_mode = SubViewport.UPDATE_ALWAYS
 
 
+## a ring on the table, as seen from here
+func _on_screen(cam: Camera3D, ring: Vector4, size: Vector2) -> Vector4:
+	var at := Geo.w3(Vector2(ring.x, ring.y))
+	var c := cam.unproject_position(at) / size
+	var e := cam.unproject_position(at + Vector3(1, 0, 0)) / size
+	return Vector4(c.x, c.y, ring.z * absf(e.x - c.x) * size.x / size.y if ring.z > 0.0 else -1.0, ring.w)
+
+
 ## the new world has arrived: it is simply the world now
 func settle() -> void:
 	set_level(0, level[1])
 	set_level(1, -1)
 
 
-func update(delta: float, cam: Camera3D, wipe: Vector4) -> void:
+## `wipe` is the ring between two hours, and `zone` the one between a company and everybody else
+func update(delta: float, cam: Camera3D, wipe: Vector4, zone := Vector4.ZERO) -> void:
 	var size := get_viewport().get_visible_rect().size
 	var want := Vector2i(size * scale_px).clamp(Vector2i(160, 160), Vector2i(1100, 1100))
 	if want != _size:
@@ -80,7 +92,7 @@ func update(delta: float, cam: Camera3D, wipe: Vector4) -> void:
 		for v in views: v.size = want
 	flash = maxf(flash - delta * 2.0, 0.0)
 	_rise = lerpf(_rise, rise, 1.0 - exp(-delta * 1.2))
-	var asp := size.x / size.y
+	asp = size.x / size.y
 	for i in 2:
 		if mats[i] != null:
 			mats[i].set_shader_parameter("aspect", asp)
@@ -89,14 +101,14 @@ func update(delta: float, cam: Camera3D, wipe: Vector4) -> void:
 			if level[i] == Levels.VANITY:
 				mats[i].set_shader_parameter("late", late)
 				mats[i].set_shader_parameter("bored", bored)
+			elif level[i] == Levels.BABEL:
+				mats[i].set_shader_parameter("floors", floors)
+				mats[i].set_shader_parameter("zone", _on_screen(cam, zone, size) if zone.z != 0.0 else Vector4(0.5, 0.5, -1.0 if i == 0 and held > 0.5 else 9.0, 0.0))
 	# keep the wall square to the camera and larger than the view
 	var d := cam.far * 0.92
 	var h := 2.0 * d * tan(deg_to_rad(cam.fov) * 0.5) * 1.1
 	quad.global_transform = cam.global_transform * Transform3D(Basis.IDENTITY.scaled(Vector3(h * asp, h, 1.0)), Vector3(0, 0, -d))
-	var c3 := Geo.w3(Vector2(wipe.x, wipe.y))
-	var c := cam.unproject_position(c3) / size
-	var e := cam.unproject_position(c3 + Vector3(1, 0, 0)) / size
-	quad_mat.set_shader_parameter("ring", Vector4(c.x, c.y, wipe.z * absf(e.x - c.x) * asp if wipe.z > 0.0 else -1.0, wipe.w))
+	quad_mat.set_shader_parameter("ring", _on_screen(cam, wipe, size))
 	quad_mat.set_shader_parameter("aspect", asp)
 	# where the machine stands in front of it, from wherever the camera is sitting
 	var near := maxf(0.5, 4.0 - cam.global_position.z)          # (a point behind the lens has no place on it)

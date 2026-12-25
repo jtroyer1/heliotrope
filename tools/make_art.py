@@ -11,7 +11,7 @@ occlusion under the walls, and twelve full-table engravings, one per level.
     PREVIEW=/tmp python3 tools/make_art.py         also saves contact sheets there
     NOTO=folder python3 tools/make_art.py          where the typefaces for the tower are
 """
-import json, math, os, sys
+import json, math, multiprocessing as mp, os, sys
 import numpy as np
 import skia
 from scipy import ndimage as ndi
@@ -409,17 +409,109 @@ for sgn in (-1, 1):
 wm = grab(s_w) > 0.5
 wm |= ~INSIDE
 d = half(ndi.distance_transform_edt(~wm).astype(np.float32) / S)
-ao = 1.0 - 0.62 * np.exp(-d / 0.16) - 0.25 * np.exp(-d / 0.7)
-# under the ramps
-s_r = surface()
-cv = s_r.getCanvas()
-for r in L["rails"][:2]:
-    seg = [q for q in r if q[2] > 0.25 and q[1] > 13.0 and abs(q[0]) < 4.4]
-    if len(seg) > 2:
-        cv.drawPath(path([(q[0], q[1]) for q in seg]), paint(1.0, 1.0))
-rm = ndi.gaussian_filter(half(grab(s_r)), 9)
-ao *= 1.0 - 0.45 * rm
-ao = np.clip(ao, 0, 1)
+ao = 1.0 - 0.62 * np.exp(-d / 0.16) - 0.20 * np.exp(-d / 0.7)
+
+print("shadows")
+# There is one lamp in the room, up on the left and behind the machine. Everything that
+# stands up from the wood, or hangs over it, throws its shadow a little to the right and
+# toward you: this far for every unit of height (shaders/playfield.gdshader does the ball's)
+FALL = (0.22, -0.34)
+todo = []
+
+
+def cast(*a):
+    todo.append(a)
+
+
+def fall(z0, z1, dark, draw, soft=1.0):
+    """something between two heights: `draw(canvas, dx, dy)` draws its footprint, moved"""
+    s = skia.Surface(W, H)
+    c = s.getCanvas()
+    c.clear(0xFF000000)
+    c.scale(1 / SS, 1 / SS)
+    for k in range(9 if z1 > z0 else 1):
+        z = z0 + (z1 - z0) * k / 8
+        draw(c, FALL[0] * z, FALL[1] * z)
+    return 1.0 - dark * ndi.gaussian_filter(grab(s), (0.020 + 0.040 * 0.5 * (z0 + z1)) * soft * S / SS)
+
+
+def share(k):
+    """one of four hands"""
+    out = np.ones((H, W), np.float32)
+    for a in todo[k::4]:
+        out = np.minimum(out, fall(*a))
+    return out
+
+
+move = lambda pts, dx, dy: [(p[0] + dx, p[1] + dy) for p in pts]
+for h in sorted({round(w["h"], 2) for w in L["walls"] if w["kind"] != "wire"}):
+    cast(0.0, h, 0.55, lambda c, dx, dy, h=h: [c.drawPath(path(move(w["pts"], dx, dy)), paint(1.0, 2 * w["r"])) for w in L["walls"] if w["kind"] != "wire" and round(w["h"], 2) == h])
+cast(0.0, 0.62, 0.50, lambda c, dx, dy: [c.drawPath(circ((x + dx, y + dy), r), paint(1.0)) for x, y, r in L["posts"]])
+cast(0.0, 0.95, 0.60, lambda c, dx, dy: [c.drawPath(circ((b[0] + dx, b[1] + dy), 0.55), paint(1.0)) for b in L["bumpers"]])
+cast(0.84, 0.84, 0.42, lambda c, dx, dy: [c.drawPath(path(move([(g * p[0], p[1]) for p in L["slings"]], dx, dy), True), paint(1.0)) for g in (-1, 1)])
+
+
+def face(p):
+    """the outline of the mask (src/face.gd)"""
+    x, y = p
+    sm = lambda a, b, k: np.minimum(a, b) - (np.maximum(k - np.abs(a - b), 0) / k) ** 2 * k * 0.25
+    a, b = np.hypot(x + 1.0, y - 14.35) - 0.97, np.hypot(x - 1.0, y - 14.35) - 0.97
+    c = (np.hypot(x / 1.62, (y - 15.0) / 1.22) - 1.0) * 1.3
+    return sm(sm(a, b, 0.12), c, 0.34)
+
+
+hx, hy = UX[::SS, ::SS], UY[::SS, ::SS]
+shade = np.ones((H, W), np.float32)
+m = np.max([face((hx - FALL[0] * z, hy - FALL[1] * z)) < 0 for z in np.linspace(0, 0.55, 8)], axis=0).astype(np.float32)
+shade = np.minimum(shade, 1.0 - 0.55 * ndi.gaussian_filter(m, 0.035 * S / SS))
+
+
+def across(r, i):
+    """which way is sideways, there"""
+    a, b = r[max(i - 1, 0)], r[min(i + 1, len(r) - 1)]
+    n = math.hypot(b[0] - a[0], b[1] - a[1]) or 1.0
+    return -(b[1] - a[1]) / n, (b[0] - a[0]) / n
+
+
+def strip(c, r, i0, i1, off, dz, width):
+    """the shadow of a line that runs along a rail, `off` to one side of it and `dz` above"""
+    out = []
+    for i in range(i0, i1):
+        nx, ny = across(r, i)
+        z = r[i][2] + dz
+        out.append((r[i][0] + nx * off + FALL[0] * z, r[i][1] + ny * off + FALL[1] * z))
+    if len(out) > 1:
+        c.drawPath(path(out), paint(1.0, width))
+
+
+WAY = {n: k for k, n in enumerate(L["ways"])}
+for n in ("RAMP_L", "RAMP_R"):                     # the plastic, to the top of the turn; then only wire
+    r = L["rails"][WAY[n]]
+    cut = next(i for i, q in enumerate(r) if q[1] > 17.45)
+    for i in range(3, cut - 8, 8):
+        z = r[i][2]
+        cast(z, z, 0.50, lambda c, dx, dy, r=r, i=i, cut=cut: strip(c, r, max(i - 1, 0), min(i + 10, cut), 0.0, 0.0, 2 * (0.60 + (0.46 - 0.60) * min(max((r[i][1] - 13.0) / 1.6, 0), 1))))
+    for g in (-1, 1):
+        for i in range(3, cut - 8, 8):
+            cast(r[i][2] + 0.5, r[i][2] + 0.5, 0.62, lambda c, dx, dy, r=r, i=i, g=g, cut=cut: strip(c, r, max(i - 1, 0), min(i + 10, cut), 0.50 * g, 0.5, 0.10), 0.6)
+wires = [("RAMP_L", None), ("RAMP_R", None), ("DOOR", 4), ("FORK", 4), ("BROW_L", 8), ("BROW_R", 8)]
+for n, i0 in wires:
+    r = L["rails"][WAY[n]]
+    if i0 is None:
+        i0 = next(i for i, q in enumerate(r) if q[1] > 17.45)
+    for i in range(i0, len(r) - 2, 10):
+        z = r[i][2]
+        cast(z, z, 0.58, lambda c, dx, dy, r=r, i=i: [strip(c, r, max(i - 1, 0), min(i + 12, len(r)), o, dz, 0.105) for o, dz in ((-0.17, 0), (0.17, 0), (-0.34, 0.26), (0.34, 0.26))], 0.45)
+        hoop = lambda c, dx, dy, r=r, i=i, z=z: [c.drawPath(path([(r[i][0] + across(r, i)[0] * o + FALL[0] * (z + 0.1), r[i][1] + across(r, i)[1] * o + FALL[1] * (z + 0.1)) for o in (-0.34, 0.34)]), paint(1.0, 0.09))]
+        cast(z, z, 0.40, hoop, 0.45)
+# the steel posts under the ramps
+for g in (-1, 1):
+    for x, y, z in ((3.46, 14.45, 1.1), (2.34, 14.45, 1.1), (3.46, 15.15, 1.6), (2.34, 15.15, 1.6)):
+        cast(0.0, z, 0.50, lambda c, dx, dy, g=g, x=x, y=y: c.drawPath(circ((g * x + dx, y + dy), 0.075), paint(1.0)), 0.7)
+with mp.get_context("fork").Pool(min(4, os.cpu_count() or 1)) as pool:
+    for m in pool.map(share, range(4)):
+        shade = np.minimum(shade, m)
+ao = np.clip(ao * shade, 0, 1)
 
 
 def to8(a):
@@ -1243,7 +1335,6 @@ def save(M):
 
 
 if __name__ == "__main__":
-    import multiprocessing as mp
     with mp.get_context("fork").Pool(min(4, os.cpu_count() or 1)) as pool:
         M = pool.map(job, SOME or range(len(JOBS)), chunksize=1)
     if SOME:

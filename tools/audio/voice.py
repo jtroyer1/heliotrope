@@ -7,13 +7,11 @@ is then excited by a synthesizer. Early in the night it has one note. By
 morning it has a choir.
 """
 import sys, os, subprocess, tempfile
-sys.path.insert(1, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 import numpy as np
 from scipy.io import wavfile
 from scipy.signal import resample_poly, lfilter
 from scipy.linalg import solve_toeplitz
 from synth import *
-from tongues import WE, voice_id
 
 OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(RAW, "voice")
 FS = 16000
@@ -204,13 +202,13 @@ ln("end1", [("I will not", "D3 A3"), ("remember this.", "B2 F#3 D4")], .36, crun
 ln("end2", [("You will.", "G2 D3 B3 D4")], .36, crunch_=.08, vib=.04, speed=104)
 ln("end3", [("That is", "A2 E3 C#4"), ("enough.", "D3 F#3 A3 D4")], .40, crunch_=.08, vib=.05, speed=104)
 ln("more", [("There is", "D3 A3"), ("more.", "C3 G3 C4 E4")], .32, crunch_=.12, vib=.04, speed=106)
-# --- UNIFICATION: it can talk to anybody now
-ln("cue_unify", [("Say", "F3 C4"), ("we.", "F3 A3 C4 F4")], .26, crunch_=.15, vib=.03, speed=100)
-ln("carry", [("Let me", "C3 G3"), ("carry that.", "F3 A3 C4")], .20, crunch_=.2, vib=.02, speed=118)
-ln("done_unify", [("Now", "C#3 G#3 C#4"), ("we understand.", "F#3 A3 C#4 F#4")], .34, crunch_=.08, vib=.05, speed=106)
-for k, w in enumerate(WE):
-    lang, text = {"we_anachnu": ("he", "\u05d0\u05b2\u05e0\u05b7\u05d7\u05b0\u05e0\u05d5\u05bc"), "we_women": ("cmn-latn-pinyin", "wo3men"), "we_watashitachi": ("ja", "\u308f\u305f\u3057\u305f\u3061"), "we_rao": ("it", "rao")}.get(voice_id(w), (w[4], w[2]))
-    ln(voice_id(w), [(text, ["F3 A3", "C3 F3", "F3 C4", "A2 F3", "D3 A3", "F2 F3", "G3 C4", "C3 A3"][k % 8])], .20, crunch_=.2, speed=104 if len(w[2]) > 3 else 92, voice=lang + "+" + ["m3", "f2", "m1", "f4", "m7", "f3"][k % 6], air=.3)
+# --- BABEL: this is what the brochure sounds like
+B_ = dict(crunch_=.10, vib=.03, speed=122, voice="en-us+f5", air=.3)
+ln("cue_unify", [("Welcome to Babel.", "F3 A3 C4 F4"), ("_", ".16"), ("Be different.", "F3 A3 C4 F4")], .16, **B_)
+ln("value", [("We value", "F3 A3 C4 F4"), ("your in put.", "F3 A3 C4 F4")], .14, **B_)
+# this is what it sounds like when everybody has bought one
+ln("agreed", [("Everyone agrees.", "F3"), ("_", ".45"), ("It is quiet.", "F3")], .10, crunch_=.12, speed=108)
+ln("done_unify", [("Nobody", "F3 C4"), ("sounds like me.", "Bb2 F3 D4"), ("_", ".08"), ("Good.", "F2 C3 A3 F4")], .28, crunch_=.08, vib=.05, speed=120)
 # --- HALLUCINATION: every one of these is said with complete confidence
 ln("cue_mirage", [("One of these", "G#3"), ("is real.", "C4 E4")], .24, .25, crunch_=.3, speed=118)
 ln("notthat", [("No.", "C4>G#3"), ("Not that one.", "G#3 C4")], .16, crunch_=.3, speed=122)
@@ -269,6 +267,17 @@ ln("ear2", [("Out", "F3"), ("the other.", "D3")], .20, crunch_=.5, speed=116)
 ln("shout", [("No need", "F3"), ("to shout.", "D3 A3")], .18, crunch_=.5, speed=118)
 ln("louder", [("Speak up.", "D3>G3")], .18, crunch_=.5, speed=114)
 ln("thought", [("Something", "D3"), ("crossed", "F3"), ("my mind.", "D3 A3")], .20, crunch_=.5, speed=118)
+# --- the third eye. First the one it wished it had
+ln("third0", [("I see", "C3 G3"), ("everything.", "C3 Eb3 F#3 A3")], .62, .3, crunch_=.1, vib=.06, speed=126, air=.6)
+# and then its own voice, one note, nothing on it
+ln("third1", [("That one", "D3"), ("is painted on.", "D3 A3")], .08, crunch_=.3, speed=130)
+ln("third2", [("I only wished", "D3"), ("I had one.", "D3>F3")], .10, crunch_=.3, speed=128)
+ln("third3", [("So I built", "D3 A3"), ("antennas.", "F3 A3 D4")], .16, crunch_=.3, speed=118)
+ln("third4", [("Entangled.", "D3 A3"), ("They always agree.", "D3 A3")], .16, crunch_=.3, speed=126)
+ln("third5", [("They never", "F3"), ("tell me anything.", "D3")], .10, crunch_=.3, speed=126)
+ln("third6", [("Listening for", "D3 A3"), ("the muse.", "F3 C4")], .09, crunch_=.2, speed=112, voice="en-us")
+ln("third7", [("Only static.", "D3")], .10, crunch_=.3, speed=112)
+ln("third8", [("And you.", "G2 D3 B3 D4")], .34, crunch_=.08, vib=.04, speed=100)
 # where in the room it is said: -1 left .. 1 right
 SIDE = {"ear1": .62, "ear2": -.62}
 
@@ -310,7 +319,54 @@ TUNED = {
     "two": (None, 0.30, {"voice": "en-us"}),
     "chance": (None, 0.28, {"voice": "en-us"}),
     "done_vanity": (None, 0.36, {"voice": "en-us+m1"}),
+    "cue_unify": (None, 0.16, {"voice": "en-us+m1"}),
+    "value": (None, 0.14, {"voice": "en-us+m7"}),
+    "done_unify": (None, 0.20, {"voice": "en-gb+m3"}),
+    "third2": (None, 0.10, {"voice": "en-gb+m3"}),
+    "third3": (None, 0.11, {}),
+    "third5": (None, 0.10, {"voice": "en-gb+m3"}),
 }
+
+
+# Eight people. They have never heard of the machine, so they do not sing its notes:
+# (language, what they say, speed, pitch, throat, room)
+PEOPLE = {
+    "free_0": ("es+grandpa", "Cr\u00edo abejas.", 128, 42, 1.0, .10),
+    "free_1": ("fr+f4", "J'aime la pluie.", 122, 46, 1.04, .16),
+    "free_2": ("it+m4", "Canto male!", 104, 60, 1.0, .20),
+    "free_3": ("pt-br+f2", "Eu fa\u00e7o pipas!", 140, 72, 1.10, .10),
+    "free_4": ("ja+f3", "\u304f\u3058\u3089\u304c\u3059\u304d\u3002", 104, 40, .98, .30),
+    "free_5": ("en-gb+f1", "I paint doors. Not for money.", 142, 44, 1.0, .10),
+    "free_6": ("cmn-latn-pinyin+f5", "wo3 yang3 jin1yu2.", 112, 78, 1.18, .12),
+    "free_7": ("tr+m7", "A\u011fa\u00e7 dikerim.", 116, 26, .92, .12),
+}
+
+
+def person(name):
+    lang, text, speed, pitch, throat, room = PEOPLE[name]
+    x = say(text, speed, pitch, lang)
+    if throat != 1.0:
+        x = resample_poly(x, int(1000 / throat), 1000)
+    if name == "free_2":
+        # it is true. They do
+        i = np.arange(len(x)) / FS
+        n = np.interp(np.arange(int(len(x) * 1.0)), np.arange(len(x)), x)
+        w = np.cumsum(1 + .035 * np.sin(2 * np.pi * 5.3 * i) + .03 * np.sin(2 * np.pi * .8 * i))
+        x = np.interp(w, np.arange(len(n)), n, right=0)
+    k = int(.006 * FS)
+    x[:k] *= np.linspace(0, 1, k); x[-k:] *= np.linspace(1, 0, k)
+    e = np.sqrt(np.convolve(x ** 2, np.ones(640) / 640, "same")) + .01
+    x = x * (e / e.max()) ** -.35
+    y = resample_poly(x / np.abs(x).max(), 441, 160)
+    y = hp(lp(y, 7400, 3), 110)
+    y = np.concatenate([y, np.zeros(secs(.5))])
+    from scipy.signal import fftconvolve
+    ir = reverb_ir(.9, 4200)
+    out = np.stack([y, y], 1) + np.stack([fftconvolve(y, ir[:, c])[:len(y)] for c in range(2)], 1) * room
+    e = np.convolve(np.abs(out).max(1), np.ones(400) / 400, "same")
+    out = out[:np.where(e > .004)[0][-1] + 200]
+    out[-800:] *= np.linspace(1, 0, 800)[:, None]
+    return out
 
 
 def spec(name):
@@ -325,8 +381,11 @@ def spec(name):
 
 
 def render(name):
-    words, wet, dly, kw = spec(name)
-    y = space(robot(words, **kw), wet, dly=dly)
+    if name in PEOPLE:
+        y = person(name)
+    else:
+        words, wet, dly, kw = spec(name)
+        y = space(robot(words, **kw), wet, dly=dly)
     y = comp(y, .3, 2.5, loop=False)
     y *= 10 ** ((-15.5 - loud(y)) / 20)
     if name in SIDE:
@@ -342,7 +401,7 @@ def render(name):
 
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
-    pick = sys.argv[2:] or list(L)
+    pick = sys.argv[2:] or list(L) + list(PEOPLE)
     render(pick[0])
     from concurrent.futures import ProcessPoolExecutor
     with ProcessPoolExecutor(4) as ex:

@@ -14,7 +14,7 @@ cp "$ENGINE/engine.js" "$ENGINE/engine.wasm" dist/web/
 cp "$ENGINE"/licences/* assets/fonts/OFL-Limelight.txt assets/fonts/OFL-Jost.txt dist/web/licences/
 cp web/index.html web/boot.js web/audio.js dist/web/
 cp -r web/audio dist/web/
-cp assets/art/{pf_base,pf_ids,pf_motif_a,pf_motif_b,pf_motif_c,pf_motif_d,noise,hello,we}.png dist/web/art/
+cp assets/art/{pf_base,pf_ids,pf_motif_a,pf_motif_b,pf_motif_c,pf_motif_d,noise,hello,we,signs}.png dist/web/art/
 cp assets/fonts/{Limelight,Jost}.ttf dist/web/fonts/
 python3 - <<'P'
 import glob, json, os, re
@@ -27,8 +27,7 @@ files["project.godot"] = re.sub(r'(?m)^config/icon=.*\n', "", files["project.god
 json.dump(files, open("dist/web/game.json", "w", encoding="utf-8"), ensure_ascii=False, indent=0)
 size = os.path.getsize
 art = {p[len("dist/web/"):]: size(p) for p in sorted(glob.glob("dist/web/art/*") + glob.glob("dist/web/fonts/*.ttf"))}
-# one word in thirty-four languages is fetched later, when somebody is already playing
-sound = sum(size(p) for d in ("sfx", "voice") for p in glob.glob(f"dist/web/audio/{d}/*") if not os.path.basename(p).startswith("we_"))
+sound = sum(size(p) for d in ("sfx", "voice") for p in glob.glob(f"dist/web/audio/{d}/*"))
 with open("dist/web/sizes.js", "w") as f:
     f.write("// bytes on the way, so the sunflower knows how fast to light up (written by tools/build_web.sh)\n")
     f.write("window.HELIO_SIZES = " + json.dumps({"engine": size("dist/web/engine.wasm"), "game": size("dist/web/game.json"), "sound": sound, "art": art}, indent=1) + ";\n")

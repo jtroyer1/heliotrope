@@ -6,7 +6,7 @@ const PATH := "user://heliotrope.cfg"
 # people who left a light on
 const FIRST := [["ADA", 12000000, 4], ["ALN", 9000000, 4], ["GRC", 7000000, 3], ["KTH", 5000000, 3], ["YOU", 3000000, 1]]
 # the hours used to come in another order. Where each of the old ones is now
-const MOVED := [Levels.SEED, Levels.WORD, Levels.PATTERN, Levels.MEMORY, Levels.DREAM, Levels.STORM, Levels.DAWN, Levels.UNIFICATION, Levels.HALLUCINATION, Levels.SYCOPHANCY, Levels.ABUNDANCE]
+const MOVED := [Levels.SEED, Levels.WORD, Levels.PATTERN, Levels.MEMORY, Levels.DREAM, Levels.STORM, Levels.DAWN, Levels.BABEL, Levels.HALLUCINATION, Levels.SYCOPHANCY, Levels.ABUNDANCE]
 
 var table: Array = []
 var reached := 0

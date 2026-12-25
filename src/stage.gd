@@ -6,15 +6,20 @@ extends Node3D
 ## the next. It knows nothing about rules or points.
 
 signal turned(level: int)
+signal dropped(how_hard: float)              # what was standing on the floor that went
 
 const C := Layout.FIELD_C
 const FAR := 100.0
+# how far the colour has come back out from under the tower, by how many floors are standing
+const RING: Array[float] = [40.0, 21.5, 16.5, 12.5, 9.0, 6.0, 3.3, -0.4]
 
 var lay: Layout
 var sim: Sim
 var lamps: Lamps
 var view: TableView
 var face: Face
+var third: ThirdEye                          # on the forehead. Do not believe everything it shows you
+var tower: ToyTower                          # and in one hour this stands in front of all of it
 var rig: CameraRig
 var world: World
 var props: PropSet
@@ -36,6 +41,9 @@ var bored := 0.0                        # it has everything, and the colour is g
 var late := 0.0                         # how much of the last day has gone by
 var _ails := PackedFloat32Array([0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
 var _seen := Vector2.ZERO               # how late and how bored the colours were mixed for
+var held := 0.0                         # how much of the third hour the tower has got hold of
+var _ring := FAR
+var _warm := 0.0                        # the edge of that is hot while it moves
 var _ghost: MeshInstance3D
 var _ghost_mat: ShaderMaterial
 
@@ -66,6 +74,13 @@ func setup() -> void:
 	view.setup(lay, sim, lamps)
 	face = Face.new()
 	add_child(face)
+	third = ThirdEye.new()
+	add_child(third)
+	third.setup(lay, face.mat_line, view.mat_metal, view.mat_shell)
+	tower = ToyTower.new()
+	add_child(tower)
+	tower.changed.connect(func(n: int) -> void:
+		for k in range(1, ToyTower.FLOORS + 1): sim.set_tag("tower%d" % k, k == n))
 	rig = CameraRig.new()
 	add_child(rig)
 	world = World.new()
@@ -126,13 +141,17 @@ func rehearse(l: int) -> void:
 			_rounds[i].update(0.016, 0.0)
 	world.set_level(0, l)
 	_ghost.visible = l == Levels.HALLUCINATION
-	flights.brick(0, Vector2(0, 6), 0)
+	if l == Levels.BABEL:
+		tower.build(ToyTower.FLOORS, 0.0)
+		for i in 9: tower.update(0.05)
+		tower.knock(Vector2.ZERO)
+	elif tower.busy(): tower.clear()
 	flights.seeds(lay.field_pos, 1, Vector3(0, 2, 0), Color.WHITE, Color.WHITE)
 
 
 ## the colours of a level, as they are just now
 func look(l: int) -> Dictionary:
-	return Levels.look(l, _ails[6], _ails[5])
+	return Levels.look(l, _ails[6], _ails[5], held if l == level else 0.0)
 
 
 ## in the last place the light changes while you play
@@ -141,15 +160,14 @@ func _hours_pass() -> void:
 	if now.distance_to(_seen) < 0.004: return
 	_seen = now
 	if level == Levels.VANITY:
-		_palette(0, level)
+		_palette(0, look(level))
 		if not _turning:
-			_palette(1, level)
+			_palette(1, look(level))
 			_lamp_colours(level)
-	elif _turning and _next == Levels.VANITY: _palette(1, _next)
+	elif _turning and _next == Levels.VANITY: _palette(1, look(_next))
 
 
-func _palette(slot: int, l: int) -> void:
-	var L := look(l)
+func _palette(slot: int, L: Dictionary) -> void:
 	for k: Array in [["base", "base"], ["deep", "deep"], ["line", "ink"], ["a", "a"], ["b", "b"], ["sky", "sky"], ["env", "env"]]:
 		RenderingServer.global_shader_parameter_set("p_%s%d" % [k[0], slot], L[k[1]])
 
@@ -175,16 +193,29 @@ func show_level(l: int) -> void:
 	around.visible = true
 	around.grow = 1.0
 	around.grow_goal = 1.0
-	around.finished()
-	_palette(0, l)
-	_palette(1, l)
-	var L: Dictionary = Levels.DATA[l]
-	view.set_motif(L.motif, L.motif)
+	if l == Levels.BABEL: around.begin()
+	else:
+		around.finished()
+		tower.clear()
+	_ring = FAR
+	held = 0.0
+	_rest(l)
 	_lamp_colours(l)
 	world.set_level(0, l)
 	world.set_level(1, -1)
 	_wipe = Vector4(C.x, C.y, FAR, 0.0)
 	_awake(l)
+
+
+## its colours, everywhere. The third hour has two sets of them, and a ring in between
+func _rest(l: int) -> void:
+	var D := look(l)
+	if l == Levels.BABEL:
+		D = Levels.DATA[l]
+		_palette(0, Levels.HELD)
+	else: _palette(0, D)
+	_palette(1, D)
+	view.set_motif(TableView.COMPANY if l == Levels.BABEL else int(D.motif), D.motif)
 
 
 ## become the next one, from the middle of the sunflower outward
@@ -199,9 +230,13 @@ func turn_to(l: int) -> void:
 	_old_around = around
 	_old_props.grow_goal = 0.0
 	_old_around.grow_goal = 0.0
-	_palette(0, level)
-	_palette(1, l)
-	view.set_motif(Levels.DATA[level].motif, Levels.DATA[l].motif)
+	# whichever way it went in the third hour, that is what the next one has to deal with
+	var taken := level == Levels.BABEL and _ring < 9.0
+	_palette(0, Levels.HELD if taken else (Levels.DATA[level] if level == Levels.BABEL else look(level)))
+	_palette(1, Levels.DATA[l] if l == Levels.BABEL else look(l))
+	view.set_motif(TableView.COMPANY if taken else int(Levels.DATA[level].motif), Levels.DATA[l].motif)
+	world.held = 1.0 if taken else 0.0
+	if level == Levels.BABEL: tower.leave()
 	world.set_level(1, l)
 	_wipe = Vector4(C.x, C.y, -0.3, 1.0)
 
@@ -218,9 +253,10 @@ func _settle() -> void:
 	# everything from any other hour goes, even if this one was overtaken on the way in
 	for i in _sets.size():
 		if i != level: _park(_sets[i], _rounds[i])
-	_palette(0, level)
+	_ring = FAR
+	held = 0.0
+	_rest(level)
 	_lamp_colours(level)                 # the ring may not have got that far
-	view.set_motif(Levels.DATA[level].motif, Levels.DATA[level].motif)
 	world.settle()
 	_wipe = Vector4(C.x, C.y, FAR, 0.0)
 	turned.emit(level)
@@ -247,6 +283,22 @@ func _awake(l: int) -> void:
 	var u := minf(l / float(Levels.DAWN), 1.0)
 	face.bloom_goal = 0.25 + 0.96 * u
 	face.wake_goal = 0.1 + 0.84 * u
+
+
+## Whatever the tower has got hold of is grey. The colour comes back out from under it, and
+## that is a ring, like everything that happens to this machine
+func _hold(delta: float) -> void:
+	var goal := RING[tower.floors]
+	var was := _ring
+	if _ring > 60.0 and goal < 40.0: _ring = 40.0
+	_ring = move_toward(_ring, goal, delta * maxf(2.6, absf(goal - _ring) * 2.6))
+	_warm = move_toward(_warm, 1.0 if absf(_ring - was) > 0.012 else 0.22, delta * 3.0)
+	var T := Layout.TOWER
+	_wipe = Vector4(T.x, T.y, _ring if _ring < 39.9 else FAR, _warm)
+	var h := move_toward(held, tower.floors / float(ToyTower.FLOORS), delta * 1.1)
+	if absf(h - held) > 0.0001:
+		held = h
+		_lamp_colours(level)
 
 
 func turning() -> bool:
@@ -328,6 +380,8 @@ func update(delta: float, look: Vector2, has_ball: bool) -> void:
 			_old_props = op
 		if _wipe.z > 50.0:
 			_settle()
+	elif level == Levels.BABEL: _hold(delta)
+	lamps.arms = move_toward(lamps.arms, 1.0 if level == Levels.BABEL and not _turning else 0.0, delta * 1.6)
 	RenderingServer.global_shader_parameter_set("wipe", _wipe)
 	storm_flash = maxf(storm_flash - delta * 3.2, 0.0)
 	RenderingServer.global_shader_parameter_set("pulse", Vector4(beat, 0.0, 0.0, storm_flash * storm_flash))
@@ -356,12 +410,21 @@ func update(delta: float, look: Vector2, has_ball: bool) -> void:
 	face.look_at = look
 	for i in 2: face.brow_goal[i] = 1.0 if sim.flippers[i].pressed else 0.0
 	face.update(delta, beat)
+	third.gone = clampf(tower.standing, 0.0, 1.0)
+	third.update(delta, beat, look, face.wake)
+	var thud := tower.update(delta)
+	if thud > 0.0:
+		rig.shake = maxf(rig.shake, 0.42 * thud)
+		dropped.emit(thud)
+	view.mat_field.set_shader_parameter("tower", Vector4(Layout.TOWER.x, Layout.TOWER.y, Layout.TOWER_R[mini(ceili(tower.standing), ToyTower.FLOORS)] * minf(tower.standing, 1.0), tower.standing * ToyTower.H))
 	for p: PropSet in ([props, _old_props] if _old_props != null and _old_props != props else [props]):
 		p.update(delta, beat, look)
 		if p.grow <= 0.0 and p.grow_goal <= 0.0: p.visible = false
 	for a: WorldProps in ([around, _old_around] if _old_around != null and _old_around != around else [around]):
 		a.look_at = look
 		a.thin = 1.0 if rig.pitch > 50.0 else 0.0
+		a.wide = world.asp
+		a.away = lerpf(a.away, 0.0 if rig.seat == CameraRig.Seat.PLAY else 1.0, 1.0 - exp(-delta * 3.0))
 		a.update(delta, beat)
 		if a.grow <= 0.0 and a.grow_goal <= 0.0: a.visible = false
 	for b: Array in beacons:
@@ -379,4 +442,5 @@ func update(delta: float, look: Vector2, has_ball: bool) -> void:
 	lamps.update(delta)
 	rig.update(delta, look, has_ball)
 	flights.update(delta, rig.cam)
-	world.update(delta, rig.cam, _wipe if _turning else Vector4(C.x, C.y, -1.0, 0.0))
+	world.floors = tower.standing
+	world.update(delta, rig.cam, _wipe if _turning else Vector4(C.x, C.y, -1.0, 0.0), _wipe if level == Levels.BABEL and not _turning else Vector4.ZERO)

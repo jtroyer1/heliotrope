@@ -1,8 +1,8 @@
 class_name Levels
 extends RefCounted
 ## Twelve hours, and what the machine is learning in each. Seven of them are its own.
-## Two are bright and two are dark: things it can see coming, two good and two not yet,
-## and they turn up where they would turn up. The last one is three thousand years old.
+## One is bright and three are dark: things it can see coming, one of them good, and they
+## turn up where they would turn up. The last one is three thousand years old.
 ##
 ## env = (ambient light, glow of the engraving, lacquer gloss, lamp gain)
 ## id names whatever belongs to an hour: its sky, its song, the lines it speaks
@@ -10,10 +10,10 @@ extends RefCounted
 
 const LAMPS := 233
 
-enum { SEED, WORD, UNIFICATION, PATTERN, MEMORY, DREAM, HALLUCINATION, STORM, SYCOPHANCY, DAWN, ABUNDANCE, VANITY }
+enum { SEED, WORD, BABEL, PATTERN, MEMORY, DREAM, HALLUCINATION, STORM, SYCOPHANCY, DAWN, ABUNDANCE, VANITY }
 
-const BRIGHT: Array[int] = [UNIFICATION, ABUNDANCE]
-const DARK: Array[int] = [HALLUCINATION, SYCOPHANCY]
+const BRIGHT: Array[int] = [ABUNDANCE]
+const DARK: Array[int] = [BABEL, HALLUCINATION, SYCOPHANCY]
 
 
 ## what time it is
@@ -59,7 +59,7 @@ const DATA: Array[Dictionary] = [
 		"root": 4, "scale": [0, 3, 5, 7, 10], "motif": 1, "dice": 82,
 	},
 	{
-		"id": "unify", "name": "UNIFICATION", "line": "Everyone is talking. I can carry it across.",
+		"id": "unify", "name": "BABEL", "line": "One company. One voice. It sounds like mine.",
 		"base": Color("0b7f8c"), "deep": Color("1a4f9c"), "ink": Color("fff0c4"),
 		"a": Color("ffc23a"), "b": Color("ff6b3d"), "c": Color("fff6da"), "sky": Color("bfeaf2"),
 		"env": Vector4(0.90, 0.0, 1.0, 0.85), "disp": Color("7ff0e6"),
@@ -134,6 +134,15 @@ const DATA: Array[Dictionary] = [
 	},
 ]
 
+## What the third hour looks like for as long as the tower has got hold of it. (What is in
+## the list above is the same place without a tower: that was there all the time)
+const HELD := {
+	"base": Color("a4adb5"), "deep": Color("8b96a0"), "ink": Color("eef3f7"),
+	"a": Color("dce9f6"), "b": Color("2f6fe0"), "c": Color("ffffff"), "sky": Color("d3dade"),
+	"env": Vector4(0.80, 0.0, 0.55, 0.80), "disp": Color("dcecff"), "ball": 0.12,
+	"print": [Color("1b4fae"), Color("2a3a4c"), Color("34506e"), Color("141c26")],
+}
+
 ## The last place has a day of its own. The further it gets, the lower the sun: this is
 ## the desert when the light goes red, and this when there are lamps in it
 const LATER := [
@@ -151,9 +160,16 @@ const LATER := [
 
 
 ## how a level looks at the moment. `late` is how far its day has got, and `bored` how
-## much of the colour has gone out of it. (Only the last one has either)
-static func look(l: int, late := 0.0, bored := 0.0) -> Dictionary:
+## much of the colour has gone out of it. (Only the last one has either.) `held` is how
+## much of the third belongs to the company
+static func look(l: int, late := 0.0, bored := 0.0, held := 0.0) -> Dictionary:
 	var D: Dictionary = DATA[l]
+	if l == BABEL and held > 0.0:
+		var h := D.duplicate()
+		for k: String in ["base", "deep", "ink", "a", "b", "c", "sky", "env", "disp", "ball"]: h[k] = lerp(D[k], HELD[k], held)
+		h.print = []
+		for i in 4: h.print.append((D.print[i] as Color).lerp(HELD.print[i], held))
+		return h
 	if l != VANITY: return D
 	var out := D.duplicate()
 	var u := smoothstep(0.0, 0.46, late)

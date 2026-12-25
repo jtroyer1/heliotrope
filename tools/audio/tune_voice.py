@@ -57,7 +57,7 @@ def songs(name):
     if name == "start": return ["seed"]
     if name.split("_")[0] in ("cue", "done"): return [name.split("_")[1]]
     if name.startswith("end") or name in ("daybreak", "more"): return ["dawn"]
-    if name == "carry" or name.startswith("we_"): return ["unify"]
+    if name in ("value", "agreed", "free_5"): return ["unify"]
     if name[:4] == "fact" or name in ("notthat", "madeup", "real", "didnot"): return ["mirage"]
     if name[:3] == "yes" or name in ("wrong", "lovely", "truth"): return ["flattery"]
     if name == "back": return ["plenty"]
@@ -75,7 +75,7 @@ def hear(x):
 
 def norm(s):
     s = s.lower()
-    for a, b in (("some one", "someone"), ("it's", "it is"), ("i'm", "i am"), ("who's", "whos"), ("that's", "that is"), ("234", "two hundred and thirty four"), ("aaah", "a"), ("ooh", "oh")):
+    for a, b in (("some one", "someone"), ("it's", "it is"), ("i'm", "i am"), ("who's", "whos"), ("that's", "that is"), ("234", "two hundred and thirty four"), ("aaah", "a"), ("ooh", "oh"), ("babble", "babel"), ("and tangled", "entangled"), ("in put", "input")):
         s = s.replace(a, b)
     return re.sub(r"[^a-z]", "", s)
 
@@ -95,12 +95,12 @@ def listen(name, y):
         up, b = swell(name), bed(songs(name)[0])
         for late, at in ((.4, 5.3), (.4, 9.1), (.8, 7.7)):      # it waits for its last sentence to end
             a, k = int(late * 16000), int((late + .1) * 16000)
-            n = a + len(v) + 6000
+            n = min(a + len(v) + 6000, len(up))
             g = np.full(n, FX); g[:k] = np.linspace(1, FX, k)
             fall = np.clip(1 - np.arange(n) / 16000 / 1.4, 0, 1)
             m = up[:n] * g + b[int(at * 16000):][:n] * fall * MUSIC
-            m[a:a + len(v)] += v
-            out.append(hear(m[:int((late + 2.4) * 16000)]))
+            m[a:a + len(v)] += v[:n - a]
+            out.append(hear(m[:int((late + 2.4) * 16000)] if len(v) < 45000 else m))
     return out
 
 
@@ -116,6 +116,12 @@ def score(name, words, heard):
 
 
 names = ONLY or [k for k in V.L if not k.startswith("ltr")]
+for name in [n for n in names if n in V.PEOPLE]:
+    # they are not the machine, so there is nothing to tune. This one is in English
+    names.remove(name)
+    y = V.person(name)
+    heard = listen(name, y * 10 ** ((-15.5 - loud(y)) / 20))
+    print(sum(norm(h) == norm(V.PEOPLE[name][1]) for h in heard), "of", len(heard), name, heard, flush=True)
 for name in names:
     words, wet, dly, kw = V.spec(name)
     if JOB == "check":

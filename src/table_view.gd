@@ -2,6 +2,8 @@ class_name TableView
 extends Node3D
 ## The body of the machine: everything you can see that the ball can touch.
 
+const COMPANY := -1                          # not an engraving at all: the same brick, everywhere
+
 var layout: Layout
 var sim: Sim
 var lamps: Lamps
@@ -36,19 +38,20 @@ var sling_nodes: Array[MeshInstance3D] = []
 var sling_mats: Array[ShaderMaterial] = []
 var ramp_mats: Array[ShaderMaterial] = []
 var ramp_lit := PackedFloat32Array([0, 0])
+var _asked := PackedFloat32Array([0, 0])
 var kick_plates: Array[MeshInstance3D] = []
 var apron_mats: Array[ShaderMaterial] = []
 
 
 func setup(l: Layout, s: Sim, lp: Lamps) -> void:
 	layout = l; sim = s; lamps = lp
-	mat_field = Mats.art(Mats.make("playfield"))
+	mat_field = Mats.art(Mats.make("playfield", {"signs": Mats.t("res://assets/art/signs.png")}))
 	mat_ball = Mats.art(Mats.make("ball"))
 	mat_gold = Mats.art(Mats.make("ball", {"coat": Color("ffb52a"), "metal": 1.0, "glow": Color(1.0, 0.72, 0.25)}))
 	mat_lapis = Mats.art(Mats.make("ball", {"coat": Color("1b3fd0"), "stone": 1.0, "glow": Color(0.30, 0.52, 1.0)}))
-	mat_rail = Mats.make("rail", {"tint": Vector3(0.05, 0.05, 0.06), "use_line": 0.10, "edge_glow": 0.75})
-	mat_metal = Mats.make("rail", {"tint": Vector3(0.32, 0.32, 0.36), "use_line": 0.18, "edge_glow": 0.12, "gloss": 1.6})
-	mat_shell = Mats.make("rail", {"tint": Vector3(0.03, 0.03, 0.035), "use_line": 0.04, "edge_glow": 1.1, "gloss": 1.2})
+	mat_rail = Mats.art(Mats.make("rail", {"tint": Vector3(0.05, 0.05, 0.06), "use_line": 0.10, "edge_glow": 0.55, "chrome": 0.80}))
+	mat_metal = Mats.art(Mats.make("rail", {"tint": Vector3(0.32, 0.32, 0.36), "use_line": 0.18, "edge_glow": 0.10, "gloss": 1.6, "chrome": 1.0}))
+	mat_shell = Mats.art(Mats.make("rail", {"tint": Vector3(0.03, 0.03, 0.035), "use_line": 0.04, "edge_glow": 1.1, "gloss": 1.2, "chrome": 0.35}))
 	mat_glass = Mats.make("glass", {"use_b": 0.0})
 	mat_glass_b = Mats.make("glass", {"use_b": 1.0})
 	mat_solid = Mats.make("solid")
@@ -147,10 +150,14 @@ func _slings() -> void:
 		var poly := PackedVector2Array()
 		for q: Vector2 in [a, b, c]:
 			poly.append(q + (ctr - q) * 0.02)
-		pl.slab(_round_poly(poly, 0.22, 5), 0.60, 0.07, 0.03)
+		pl.slab(_round_poly(poly, 0.22, 5), 0.86, 0.07, 0.03)
 		var m := Mats.make("glass", {"use_b": 1.0, "body": 0.30, "rim": 1.0})
 		sling_mats.append(m)
 		_mi(pl.commit(), m)
+		# two sheets of it, one above the other, on three steel posts
+		var st := Geo.new()
+		for q: Vector2 in [a, b, c]: Works.post(st, q + (ctr - q) * 0.16, 0.0, 0.97, 0.050)
+		_mi(st.commit(), mat_metal)
 
 
 static func _round_poly(p: PackedVector2Array, r: float, n: int) -> PackedVector2Array:
@@ -170,9 +177,10 @@ static func _round_poly(p: PackedVector2Array, r: float, n: int) -> PackedVector
 
 func _ramps() -> void:
 	for ri in 2:
+		var sg := -1.0 if ri == 0 else 1.0
 		var rl := layout.rails[ri]
 		var pts := rl.pts
-		# the acrylic channel runs until the top of the turn
+		# the plastic trough runs until the top of the turn
 		var cut := 0
 		for i in pts.size():
 			if pts[i].y > 17.45:
@@ -183,48 +191,73 @@ func _ramps() -> void:
 		var lft := PackedVector3Array(); var rgt := PackedVector3Array()
 		var rows := []
 		for i in range(0, cut + 1, 2):
-			var t := (pts[mini(i + 1, pts.size() - 1)] - pts[maxi(i - 1, 0)])
-			var nn := Vector2(-t.y, t.x).normalized()
+			var a := pts[maxi(i - 1, 0)]
+			var b := pts[mini(i + 1, pts.size() - 1)]
+			var nn := Vector2(-(b - a).y, (b - a).x).normalized()
 			var p := Vector2(pts[i].x, pts[i].y)
-			var hw := lerpf(0.60, 0.44, clampf((p.y - 13.0) / 1.6, 0.0, 1.0))
+			var hw := _ramp_half(p.y)
 			var z := pts[i].z + 0.015
+			# the floor's own normal leans back as it climbs, so its slope can be seen
+			var t3 := Geo.w3(Vector2(b.x, b.y), b.z) - Geo.w3(Vector2(a.x, a.y), a.z)
+			var floor_n := Geo.w3(nn).cross(t3).normalized()
+			if floor_n.y < 0.0: floor_n = -floor_n
 			var row := []
-			for q: Array in [[-hw, 0.46, 1.0], [-hw, 0.02, 0.0], [-hw * 0.5, 0.0, 0.0], [hw * 0.5, 0.0, 0.0], [hw, 0.02, 0.0], [hw, 0.46, 1.0]]:
-				var nor := Vector3.UP if absf(q[0]) < hw * 0.8 else Geo.w3(nn * -signf(q[0]), 0.2).normalized()
-				row.append(ch.vert(Geo.w3(p + nn * float(q[0]), z + float(q[1])), nor, Vector2(0, 0), Vector2(0, 0)))
-			lft.append(Geo.w3(p - nn * hw, z + 0.46))
-			rgt.append(Geo.w3(p + nn * hw, z + 0.46))
+			for q: Array in [[-1.0, 0.50, -1.5], [-1.0, 0.02, -1.01], [-1.0, 0.02, -1.0], [-0.5, 0.0, -0.5], [0.0, 0.0, 0.0], [0.5, 0.0, 0.5], [1.0, 0.02, 1.0], [1.0, 0.02, 1.01], [1.0, 0.50, 1.5]]:
+				var nor := floor_n if absf(q[2]) <= 1.0 else Geo.w3(nn * -signf(q[0]), 0.15).normalized()
+				row.append(ch.vert(Geo.w3(p + nn * hw * float(q[0]), z + float(q[1])), nor, Vector2(q[2], i * rl.step), Vector2.ZERO))
+			lft.append(Geo.w3(p - nn * hw, z + 0.50))
+			rgt.append(Geo.w3(p + nn * hw, z + 0.50))
 			rows.append(row)
 		for i in rows.size() - 1:
-			for j in 5:
-				ch.quad(rows[i][j], rows[i][j + 1], rows[i + 1][j + 1], rows[i + 1][j])
-		edge.tube(lft, 0.030, 6)
-		edge.tube(rgt, 0.030, 6)
-		var m := Mats.make("glass", {"use_b": 0.0, "body": 0.09, "rim": 0.7})
+			for j in 8:
+				if j != 1 and j != 6: ch.quad(rows[i][j], rows[i][j + 1], rows[i + 1][j + 1], rows[i + 1][j])
+		edge.tube(lft, 0.042, 8)
+		edge.tube(rgt, 0.042, 8)
+		var m := Mats.make("ramp", {"use_b": 0.0})
+		m.render_priority = 1
 		ramp_mats.append(m)
 		_mi(ch.commit(), m)
-		_mi(edge.commit(), Mats.make("rail", {"tint": Vector3(0.1, 0.1, 0.1), "use_line": 0.3, "edge_glow": 5.0}))
+		_mi(edge.commit(), Mats.make("rail", {"tint": Vector3(0.1, 0.1, 0.1), "use_line": 0.3, "edge_glow": 3.0}))
+		# a steel tongue lies on the wood where the ball rolls up
+		var steel := Geo.new()
+		var hw0 := _ramp_half(13.0)
+		var tongue := []
+		for q: Array in [[12.72, 0.006, 0.86], [13.05, 0.020, 0.97], [13.42, 0.055, 0.98]]:
+			tongue.append([steel.vert(Geo.w3(Vector2(-hw0 * q[2] + 2.90 * sg, q[0]), q[1]), Vector3(0, 1, 0.12).normalized()), steel.vert(Geo.w3(Vector2(hw0 * q[2] + 2.90 * sg, q[0]), q[1]), Vector3(0, 1, 0.12).normalized())])
+		for k in 2: steel.quad(tongue[k][0], tongue[k][1], tongue[k + 1][1], tongue[k + 1][0])
 		# the wire that brings the ball home
-		var wire := Geo.new()
-		var tracks := [PackedVector3Array(), PackedVector3Array(), PackedVector3Array(), PackedVector3Array()]
-		for i in range(cut - 1, pts.size(), 2):
-			var t := (pts[mini(i + 1, pts.size() - 1)] - pts[maxi(i - 1, 0)])
-			var nn := Vector2(-t.y, t.x).normalized()
-			var p := Vector2(pts[i].x, pts[i].y)
-			var z := pts[i].z
-			tracks[0].append(Geo.w3(p + nn * 0.17, z - 0.01))
-			tracks[1].append(Geo.w3(p - nn * 0.17, z - 0.01))
-			tracks[2].append(Geo.w3(p + nn * 0.34, z + 0.26))
-			tracks[3].append(Geo.w3(p - nn * 0.34, z + 0.26))
-			if (i - cut + 1) % 18 == 0 and i < pts.size() - 6:
-				var hoop := PackedVector3Array()
-				for k in 9:
-					var a := PI + PI * k / 8.0
-					hoop.append(Geo.w3(p + nn * cos(a) * 0.36, z + 0.27 + sin(a) * 0.31))
-				wire.tube(hoop, 0.026, 6)
-		for tr: PackedVector3Array in tracks:
-			wire.tube(tr, 0.030, 6)
-		_mi(wire.commit(), mat_metal)
+		Works.wires(steel, pts, cut - 1, pts.size(), 18)
+		# and what holds all of it up in the air
+		for y: float in [14.45, 15.15]:
+			var i := _along(pts, y, 0, cut)
+			for side: float in [-1.0, 1.0]:
+				Works.post(steel, Vector2(pts[i].x + (_ramp_half(y) + 0.10) * side, y), 0.0, pts[i].z + 0.50)
+		var neck := _along(pts, 16.3, 0, cut)
+		var arm := Vector2(4.2 * sg, 15.62)
+		Works.post(steel, arm, 0.60, pts[neck].z + 0.10)
+		steel.tube(PackedVector3Array([Geo.w3(arm, pts[neck].z + 0.05), Geo.w3(Vector2(pts[neck].x + 0.46 * sg, 16.3), pts[neck].z + 0.05)]), 0.048, 8)
+		var top := int(rl.top / rl.step)
+		Works.post(steel, Vector2(4.2 * sg, 17.52), 0.52, pts[top].z - 0.05)
+		for y: float in [15.0, 12.9, 10.8, 9.0]:
+			var i := _along(pts, y, top, pts.size())
+			var foot := Vector2(5.40 * sg if ri == 0 else 5.37 * sg, y)
+			Works.post(steel, foot, 0.93 if ri == 0 else 0.68, pts[i].z + 0.02, 0.052)
+			steel.tube(PackedVector3Array([Geo.w3(foot, pts[i].z - 0.03), Geo.w3(Vector2(pts[i].x + 0.17 * sg, y), pts[i].z - 0.03)]), 0.042, 8)
+		Works.post(steel, Vector2(4.36 * sg, 6.62), 0.62, pts[_along(pts, 6.8, top, pts.size())].z + 0.20, 0.052)
+		_mi(steel.commit(), mat_metal)
+
+
+## half as wide as the trough is there
+static func _ramp_half(y: float) -> float:
+	return lerpf(0.60, 0.46, clampf((y - 13.0) / 1.6, 0.0, 1.0))
+
+
+## which point of a rail is at this y, between two others
+static func _along(pts: PackedVector3Array, y: float, from: int, to: int) -> int:
+	var best := from
+	for i in range(from, to):
+		if absf(pts[i].y - y) < absf(pts[best].y - y): best = i
+	return best
 
 
 func _flip_outline(r0: float, r1: float, n := 9) -> PackedVector2Array:
@@ -338,6 +371,16 @@ func _cabinet() -> void:
 		g.quad(p[0], p[1], p[2], p[3])
 		g.quad(p[3], p[2], p[4], p[5])
 	_mi(g.commit(), mat_shell)
+	# the bright work: a steel rail down each side, to rest your hands on, and the bar across the front
+	var br := Geo.new()
+	br.wall(PackedVector2Array([Vector2(-7.13, -1.0), Vector2(-7.13, 14.70)]), 0.13, 0.12, 0.88, 0.078)
+	br.wall(PackedVector2Array([Vector2(6.47, -1.0), Vector2(6.47, 18.9)]), 0.13, 0.12, 0.88, 0.078)
+	var bar := PackedVector2Array()
+	for k in 25:
+		var u := k / 12.0 - 1.0
+		bar.append(Vector2(-0.33 + 6.98 * u, -1.02 - 0.16 * (1.0 - u * u)))
+	br.wall(bar, 0.27, 0.22, 0.88, 0.11)
+	_mi(br.commit(), mat_metal)
 
 
 func _apron() -> void:
@@ -399,13 +442,16 @@ func _bulbs() -> void:
 
 # ------------------------------------------------------------------------ frame
 func set_motif(old: int, new: int) -> void:
-	var a := Mats.onehot(old)
+	mat_field.set_shader_parameter("grid", 1.0 if old == COMPANY else 0.0)
+	mat_field.set_shader_parameter("many", 1.0 if new == Levels.DATA[Levels.BABEL].motif else 0.0)
+	mat_field.set_shader_parameter("many0", 1.0 if old == Levels.DATA[Levels.BABEL].motif else 0.0)
+	var a := Mats.onehot(old) if old >= 0 else [Vector4.ZERO, Vector4.ZERO, Vector4.ZERO, Vector4.ZERO]
 	var b := Mats.onehot(new)
 	mat_field.set_shader_parameter("mot_a0", a[0])
 	mat_field.set_shader_parameter("mot_b0", a[1])
 	mat_field.set_shader_parameter("mot_c0", a[2])
 	mat_field.set_shader_parameter("mot_d0", a[3])
-	for m: ShaderMaterial in [mat_field, mat_ball, mat_gold, mat_lapis]:
+	for m: ShaderMaterial in [mat_field, mat_ball, mat_gold, mat_lapis, mat_rail, mat_metal, mat_shell]:
 		m.set_shader_parameter("mot_a1", b[0])
 		m.set_shader_parameter("mot_b1", b[1])
 		m.set_shader_parameter("mot_c1", b[2])
@@ -433,6 +479,9 @@ func update(delta: float) -> void:
 		sling_mats[i].set_shader_parameter("lit", sling_kick[i])
 		ramp_lit[i] = maxf(ramp_lit[i] - delta * 1.4, 0.0)
 		ramp_mats[i].set_shader_parameter("lit", ramp_lit[i])
+		# its own arrows run when the one in front of it is lit
+		_asked[i] = move_toward(_asked[i], 1.0 if lamps.wanted(Cues.SHOTS["ramp_l" if i == 0 else "ramp_r"][0]) else 0.0, delta * 3.0)
+		ramp_mats[i].set_shader_parameter("call", _asked[i])
 	works.update(delta)
 	up_post.position.y = lerpf(up_post.position.y, 0.0 if sim.tag_on("up_post") else -0.6, 1.0 - exp(-delta * 12.0))
 	_update_balls(delta)

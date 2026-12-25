@@ -32,10 +32,12 @@ enum Sw {
 	SHOOTER_EXIT, DRAIN, MOUTH,
 	DOOR, EAR_IN, THOUGHT, EAR_OUT, LIFTED,
 	KICK_L, KICK_R,
+	THIRD, THIRD_BACK, THIRD_EYE,        # up the nose, down it again, and the eye on the forehead
+	TOWER,
 }
 
 # the ways a ball can travel without touching the wood
-enum Way { RAMP_L, RAMP_R, DOOR, EARS, LIFT, FORK }
+enum Way { RAMP_L, RAMP_R, DOOR, EARS, LIFT, FORK, NOSE, BROW_L, BROW_R }
 
 # lamps on the second row of the lamp texture (the first row is the 233-lamp field)
 enum Lamp {
@@ -58,8 +60,13 @@ const FIELD_R := 2.92
 const GOLDEN := 2.399963229728653       # 137.50776 degrees
 
 const EYES: Array[Vector2] = [Vector2(-1.0, 14.35), Vector2(1.0, 14.35)]
-const BUMPERS: Array[Vector2] = [Vector2(-1.35, 18.3), Vector2(1.35, 18.3), Vector2(0.0, 17.2)]
+const BUMPERS: Array[Vector2] = [Vector2(-1.35, 18.4), Vector2(1.35, 18.4), Vector2(0.0, 17.35)]
 const BUMPER_R := 0.55
+
+const RAMP_TOP := 2.52             # how high the two big ramps go. The ball is 0.54
+const THIRD := Vector3(0.0, 15.44, 1.66)    # where the ball is when it is looking the third eye in the eye
+const TOWER := Vector2(0.0, 12.55)
+const TOWER_R: Array[float] = [0.0, 0.42, 0.55, 0.68, 0.81, 0.94, 1.07, 1.20]     # by how many floors it has
 
 const FLIP_PIVOT := Vector2(2.12, 2.92)   # mirrored for the left one
 const FLIP_LEN := 1.80
@@ -164,6 +171,10 @@ class Rail:
 	var entry_b := Vector2.INF
 	var entry_dir := Vector2(0, 1)
 	var entry_v := 0.0            # it must be going at least this fast
+	var entry_lean := 0.0         # and this straight: sideways over forwards (0 = any old how)
+	var steep := 1.0              # how much harder than the others it is to climb
+	var spill := 0.0              # if it rolls back out, how far to one side it is tipped
+	var sw_back := 0
 	var push := 0.0               # something shoves it: it sets off at least this fast
 	var sw_in := 0
 	var marks: Array = []         # [distance, switch]: what it touches on the way
@@ -173,6 +184,7 @@ class Rail:
 	var sw_next := 0
 	var fork := -1                # or may be switched into another
 	var fork_s := 0.0
+	var other := -1               # `next` and this one take turns
 
 
 var prims: Array[Prim] = []
@@ -198,6 +210,8 @@ func _init() -> void:
 	_attic()
 	_ramps()
 	_ways()
+	_nose()
+	_tower()
 	_sensors()
 	_lamps()
 
@@ -405,16 +419,17 @@ func _ramps() -> void:
 		poly(inn, 0.07, Mat.METAL)
 		visual(out, 0.07, 0.5)
 		visual(inn, 0.07, 0.5)
+		# up over the head, round, and home along the top of the wall
 		var ctrl := PackedVector3Array([
-			Vector3(-2.90, 13.05, 0.0), Vector3(-2.90, 13.7, 0.10), Vector3(-2.90, 14.6, 0.48),
-			Vector3(-2.90, 15.6, 1.02), Vector3(-2.98, 16.5, 1.42), Vector3(-3.34, 17.24, 1.62),
-			Vector3(-3.96, 17.56, 1.66), Vector3(-4.56, 17.24, 1.60), Vector3(-4.88, 16.5, 1.50),
-			Vector3(-4.92, 15.2, 1.38), Vector3(-4.92, 13.4, 1.22), Vector3(-4.92, 11.4, 1.06),
-			Vector3(-4.90, 9.7, 0.94), Vector3(-4.74, 8.55, 0.84), Vector3(-4.32, 7.78, 0.72),
-			Vector3(-4.02, 7.18, 0.55), Vector3(-3.97, 6.55, 0.30), Vector3(-3.97, 6.05, 0.08)])
-		if s < 0.0:
-			for i in ctrl.size():
-				ctrl[i].x = -ctrl[i].x
+			Vector3(-2.90, 13.05, 0.0), Vector3(-2.90, 13.7, 0.06), Vector3(-2.90, 14.6, 0.29),
+			Vector3(-2.90, 15.6, 0.62), Vector3(-2.98, 16.5, 0.86), Vector3(-3.34, 17.24, 0.98),
+			Vector3(-3.96, 17.56, 1.0), Vector3(-4.56, 17.24, 0.97), Vector3(-4.88, 16.5, 0.91),
+			Vector3(-4.92, 15.2, 0.84), Vector3(-4.92, 13.4, 0.74), Vector3(-4.92, 11.4, 0.64),
+			Vector3(-4.90, 9.7, 0.565), Vector3(-4.74, 8.55, 0.50), Vector3(-4.32, 7.78, 0.42),
+			Vector3(-4.02, 7.18, 0.32), Vector3(-3.97, 6.55, 0.175), Vector3(-3.97, 6.05, 0.04)])
+		for i in ctrl.size():
+			ctrl[i].x *= s
+			ctrl[i].z *= RAMP_TOP
 		var rail := _resample(ctrl, 0.08)
 		rail.entry_a = Vector2(-3.52 * s, 13.1)
 		rail.entry_b = Vector2(-2.28 * s, 13.1)
@@ -422,6 +437,36 @@ func _ramps() -> void:
 		rail.sw_in = Sw.RAMP_L if s > 0.0 else Sw.RAMP_R
 		rail.marks = [[rail.top, Sw.RAMP_L_DONE if s > 0.0 else Sw.RAMP_R_DONE]]
 		rails.append(rail)
+
+
+## Up the bridge of the nose, between the eyes: one ball wide and steeper than a
+## staircase. Only a ball that is dead straight and really meant gets to the top,
+## where the third eye is. Behind that eye a wire goes round the middle thought and
+## drops the ball in among all three.
+func _nose() -> void:
+	var up := _resample(PackedVector3Array([
+		Vector3(0, 13.28, 0.0), Vector3(0, 13.62, 0.10), Vector3(0, 14.05, 0.50), Vector3(0, 14.55, 1.02),
+		Vector3(0, 15.02, 1.46), Vector3(0, 15.32, 1.63), THIRD]), 0.04)
+	up.entry_a = Vector2(-0.17, 13.34)
+	up.entry_b = Vector2(0.17, 13.34)
+	up.entry_v = 4.0
+	up.entry_lean = 0.20
+	up.steep = 1.75
+	up.spill = 1.7
+	up.sw_in = Sw.THIRD
+	up.sw_back = Sw.THIRD_BACK
+	up.sw_next = Sw.THIRD_EYE
+	up.next = Way.BROW_L
+	up.other = Way.BROW_R
+	rails.append(up)
+	for s: float in [-1.0, 1.0]:
+		var over := _resample(PackedVector3Array([
+			THIRD, Vector3(0.10 * s, 15.85, 1.74), Vector3(0.48 * s, 16.32, 1.74), Vector3(0.86 * s, 16.90, 1.62),
+			Vector3(0.93 * s, 17.45, 1.44), Vector3(0.68 * s, 17.94, 1.20), Vector3(0.24 * s, 18.22, 0.96)]), 0.04)
+		over.push = 5.0
+		over.pace.resize(over.pts.size())
+		over.pace.fill(8.0)                        # however slowly it got there, it never goes back
+		rails.append(over)
 
 
 # ------------------------------------------------- side door, ears, screw and fork
@@ -478,15 +523,15 @@ func _ways() -> void:
 	ears.marks = [[middle, Sw.THOUGHT], [rim, Sw.EAR_OUT]]
 	# --- the side door: over the outlane, onto the wire that comes home from the ramp
 	var door := _resample(PackedVector3Array([
-		Vector3(PLUNGER_X, DOOR_Y, 0.0), Vector3(5.70, 8.02, 0.14), Vector3(5.37, 7.95, 0.42), Vector3(4.95, 7.95, 0.66),
-		Vector3(4.55, 7.80, 0.73), Vector3(4.28, 7.60, 0.69)]), 0.08)
+		Vector3(PLUNGER_X, DOOR_Y, 0.0), Vector3(5.70, 8.02, 0.18), Vector3(5.37, 7.95, 0.56), Vector3(4.95, 7.95, 0.94),
+		Vector3(4.55, 7.80, 1.07), Vector3(4.24, 7.63, 1.01)]), 0.08)
 	door.entry_a = Vector2(5.40, DOOR_Y)
 	door.entry_b = Vector2(6.24, DOOR_Y)
 	door.entry_dir = Vector2(0, -1)
 	door.push = 11.5
 	door.sw_in = Sw.DOOR
 	door.next = Way.RAMP_R
-	door.next_s = rails[Way.RAMP_R].find(Vector3(4.24, 7.55, 0.68), rails[Way.RAMP_R].length * 0.5, rails[Way.RAMP_R].length)
+	door.next_s = rails[Way.RAMP_R].find(Vector3(4.22, 7.58, 1.0), rails[Way.RAMP_R].length * 0.5, rails[Way.RAMP_R].length)
 	# --- the screw: from under the apron up the left side, and out through the ear
 	var lift := _resample(PackedVector3Array([
 		Vector3(-4.9, 0.55, -0.5), Vector3(-5.45, 0.85, -0.35), Vector3(LIFT_X, LIFT_Y0, 0.0), Vector3(LIFT_X, 4.0, 0.0), Vector3(LIFT_X, 8.0, 0.0),
@@ -501,8 +546,8 @@ func _ways() -> void:
 	# --- the fork at the top of the right ramp: every other ball goes to the ear instead
 	var ramp := rails[Way.RAMP_R]
 	var fork := _resample(PackedVector3Array([
-		ramp.pts[int(ramp.top / ramp.step)], Vector3(4.55, 17.74, 1.70), Vector3(5.25, 17.84, 1.62), Vector3(5.95, 17.80, 1.42),
-		Vector3(6.45, 17.66, 1.12), Vector3(6.78, 17.45, 0.62), ear_ball(1, ear_turn(0.03).x, ear_turn(0.03).y)]), 0.08)
+		ramp.pts[int(ramp.top / ramp.step)], Vector3(4.55, 17.74, 2.56), Vector3(5.25, 17.84, 2.40), Vector3(5.95, 17.80, 2.02),
+		Vector3(6.45, 17.66, 1.50), Vector3(6.78, 17.45, 0.78), ear_ball(1, ear_turn(0.03).x, ear_turn(0.03).y)]), 0.08)
 	fork.next = Way.EARS
 	fork.sw_next = Sw.EAR_IN
 	fork.next_s = ears.find(ear_ball(1, ear_turn(0.03).x, ear_turn(0.03).y), 0.0, hole_in * 0.4)
@@ -524,6 +569,16 @@ func _attic() -> void:
 		var up := (b - a).normalized().orthogonal() * s
 		circle(b - up * 0.05, 0.11, Mat.RUBBER)
 	circle(DISC_C, 0.19, Mat.RUBBER, 0, "hub")
+
+
+# ---------------------------------------------------------------------- the tower
+## In the third hour a tower stands in the middle of the table. It is there or it is
+## not, and it is as wide as its lowest floor: tower1 .. tower7, one of them at a time.
+func _tower() -> void:
+	for k in range(1, TOWER_R.size()):
+		var p := circle(TOWER, TOWER_R[k], Mat.WOOD, Sw.TOWER, "tower%d" % k)
+		p.on = false
+		p.e = 0.42
 
 
 static func _catmull(p0: Vector3, p1: Vector3, p2: Vector3, p3: Vector3, t: float) -> Vector3:

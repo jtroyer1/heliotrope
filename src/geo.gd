@@ -12,6 +12,7 @@ var uv2 := PackedVector2Array()
 var col := PackedColorArray()
 var idx := PackedInt32Array()
 var tint := Color.WHITE
+var runs: Array = []           # rings of thin wire: [first vertex, how many, the way it goes, as long as it is thick]
 
 
 static func w3(p: Vector2, h := 0.0) -> Vector3:
@@ -48,7 +49,17 @@ func commit(mat: Material = null) -> ArrayMesh:
 	arr[Mesh.ARRAY_TEX_UV2] = uv2
 	arr[Mesh.ARRAY_COLOR] = col
 	arr[Mesh.ARRAY_INDEX] = idx
-	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	var more := 0
+	if not runs.is_empty():
+		var way := PackedFloat32Array()
+		way.resize(v.size() * 4)
+		for q: Array in runs:
+			var d: Vector3 = q[2]
+			for i in range(int(q[0]) * 4, (int(q[0]) + int(q[1])) * 4, 4):
+				way[i] = d.x; way[i + 1] = d.y; way[i + 2] = d.z
+		arr[Mesh.ARRAY_CUSTOM0] = way
+		more = Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, [], {}, more)
 	if mat != null:
 		m.surface_set_material(0, mat)
 	return m
@@ -140,6 +151,8 @@ func place(t: Transform3D, from := 0) -> void:
 	for i in range(from, v.size()):
 		v[i] = t * v[i]
 		n[i] = (t.basis * n[i]).normalized()
+	for q: Array in runs:
+		if int(q[0]) >= from: q[2] = t.basis * (q[2] as Vector3)
 
 
 ## Round tube along world-space points.
@@ -159,6 +172,7 @@ func tube(pts: PackedVector3Array, r: float, segs := 8, taper := 1.0, caps := tr
 		up = u
 		var rr := r * lerpf(1.0, taper, float(i) / (c - 1))
 		var row := []
+		if r < 0.07: runs.append([v.size(), segs + 1, t * rr])
 		for j in segs + 1:
 			var a := TAU * j / segs
 			var nn := s * cos(a) + u * sin(a)

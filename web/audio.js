@@ -74,10 +74,9 @@ window.HelioAudio = (() => {
     async load(root, onBytes) {
       base = root;
       man = JSON.parse(new TextDecoder().decode(await get(root + "manifest.json")));
-      const jobs = [], late = [];
+      const jobs = [];
       for (const [n, ext] of Object.entries(man.sfx)) jobs.push([n, root + "sfx/" + n + "." + ext]);
-      // one word in many languages: nobody needs it before the first day
-      for (const n of man.voice) (n.startsWith("we_") ? late : jobs).push(["v:" + n, root + "voice/" + n + ".mp3"]);
+      for (const n of man.voice) jobs.push(["v:" + n, root + "voice/" + n + ".mp3"]);
       let k = 0;
       const worker = async () => {
         while (k < jobs.length) {
@@ -88,9 +87,7 @@ window.HelioAudio = (() => {
       await Promise.all(Array.from({ length: 8 }, worker));
       const dec = [...raw.entries()].map(async ([n, ab]) => { try { buf.set(n, await decode(ab)); } catch (e) { /* silence is fine */ } raw.delete(n); });
       await Promise.all(dec);
-      fetchSong("attract").then(() => fetchSong("seed")).then(async () => {
-        for (const [n, url] of late) { try { buf.set(n, await decode(await get(url))); } catch (e) { /* silence is fine */ } }
-      });
+      fetchSong("attract").then(() => fetchSong("seed"));
     },
     unlock() { woken = true; if (ctx.state !== "running") settle(); },
     state: () => ctx.state,

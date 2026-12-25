@@ -11,10 +11,8 @@ var mat_lid: Array[ShaderMaterial] = []
 var mat_petal: ShaderMaterial
 var mat_petal_b: ShaderMaterial
 var mat_line: ShaderMaterial
-var mat_nose: ShaderMaterial
 var lids: Array[Node3D] = []
 var petals: Array = []                   # [node, angle, row]
-var gem: MeshInstance3D
 
 var open := PackedFloat32Array([0.0, 0.0])        # as shown
 var open_goal := PackedFloat32Array([0.0, 0.0])
@@ -104,7 +102,7 @@ func _mask() -> void:
 		for i in nx:
 			g.quad(rows[j][i], rows[j][i + 1], rows[j + 1][i + 1], rows[j + 1][i])
 	_mi(g.commit(), mat_mask)
-	# a bright line round the whole face, and the brow-and-nose drawn in one stroke
+	# a bright line round the whole face. (The nose is a ramp: src/third_eye.gd)
 	var ln := Geo.new()
 	var c := Vector2(0, 14.75)
 	var rim := PackedVector3Array()
@@ -128,21 +126,15 @@ func _mask() -> void:
 			hem.append(Geo.w3(q, height(q) + 0.004))
 		ln.tube(hem, 0.027, 6, 1.0, false)
 	for s: float in [-1.0, 1.0]:
-		var pts := PackedVector3Array()
-		pts.append(Geo.w3(Vector2(0.0, 13.92), 0.50))
-		pts.append(Geo.w3(Vector2(0.035 * s, 14.25), 0.62))
-		pts.append(Geo.w3(Vector2(0.08 * s, 14.7), 0.74))
+		# a brow hangs from the bridge of the nose, and lifts
 		var e := Layout.EYES[1] if s > 0.0 else Layout.EYES[0]
-		var root_ := e + Vector2(cos(deg_to_rad(150.0)) * s, sin(deg_to_rad(150.0))) * 0.98
-		pts.append(Geo.w3(root_, height(root_) + 0.09))
-		ln.tube(_smooth(pts), 0.062, 8, 0.9)
-		# the brow itself hangs from the bridge of the nose, and lifts
+		var root_ := e + Vector2(cos(deg_to_rad(130.0)) * s, sin(deg_to_rad(130.0))) * 0.98
 		var hinge := Node3D.new()
-		hinge.position = pts[pts.size() - 1]
+		hinge.position = Geo.w3(root_, height(root_) + 0.09)
 		add_child(hinge)
 		var arch := PackedVector3Array()
 		for k in 15:
-			var a := deg_to_rad(lerpf(150.0, 22.0, k / 14.0))
+			var a := deg_to_rad(lerpf(130.0, 18.0, k / 14.0))
 			var q := e + Vector2(cos(a) * s, sin(a)) * lerpf(0.98, 1.06, sin(PI * k / 14.0))
 			arch.append(Geo.w3(q, height(q) + 0.09) - hinge.position)
 		var bg := Geo.new()
@@ -153,22 +145,6 @@ func _mask() -> void:
 	for i in ln.uv2.size():
 		ln.uv2[i] = Vector2(0.20, 0)
 	_mi(ln.commit(), mat_line)
-	var gg := Geo.new()
-	gg.facets(Vector3.ZERO, Geo.gem_tris(6, 0.10, 0.03, -0.12, 0.17))
-	gem = _mi(gg.commit(), Mats.make("crystal"))
-	# the tip of the nose: a kite of cut glass, and something to hit
-	var ng := Geo.new()
-	var tris := Geo.gem_tris(4, 0.15, 0.05, -0.30, 0.25, 0.42)
-	for t: Array in tris:
-		for q in 3:
-			t[q] = Vector3(t[q].x * 0.62, t[q].y, t[q].z * 1.35)
-	ng.facets(Vector3.ZERO, tris)
-	mat_nose = Mats.make("crystal")
-	var nose := _mi(ng.commit(), mat_nose)
-	nose.position = Geo.w3(Vector2(0, 13.94), 0.46)
-	nose.rotation.x = 0.30
-	var gp := Vector2(0, 15.28)
-	gem.position = Geo.w3(gp, height(gp) + 0.10)
 
 
 static func _smooth(p: PackedVector3Array) -> PackedVector3Array:
@@ -289,8 +265,6 @@ func update(delta: float, beat: float) -> void:
 	mat_mask.set_shader_parameter("talk", talk)
 	mat_petal.set_shader_parameter("lit", 0.10 * bloom + talk * 0.5 + 0.10 * beat)
 	mat_petal_b.set_shader_parameter("lit", 0.06 * bloom + talk * 0.35 + 0.06 * beat)
-	gem.rotation.y += delta * 0.8
-	mat_nose.set_shader_parameter("lit", 0.06 + wake * 0.2 + flinch * 1.2)
 	for e: Array in petals:
 		var n: Node3D = e[0]
 		var a: float = e[1]

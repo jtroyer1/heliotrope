@@ -23,6 +23,7 @@ const EAR0 := 145         # nine round each ear, the left one first
 const CROWN0 := 165       # and a row over the brow
 
 const BUF := Vector2i(288, 432)       # the light buffer, 16 to a unit
+const COLD := Color(0.62, 0.78, 1.0)
 const FLASHERS: Array[Vector2] = [Vector2(-4.7, 20.6), Vector2(4.9, 20.6), Vector2(-3.0, 13.6), Vector2(3.0, 13.6), Vector2(-4.9, 7.2), Vector2(4.9, 7.2), Vector2(0, 16.0), Vector2(0, 4.6)]
 
 var layout: Layout
@@ -33,6 +34,10 @@ var pal_a := Color.ORANGE
 var pal_b := Color.RED
 var pal_c := Color.WHITE
 
+var arms := 0.0                # in one hour the lamps that are lit are all white until somebody claims them. 0 .. 1
+var arm_col := PackedColorArray()     # eight arms of the spiral, eight people
+var arm_on := PackedFloat32Array([0, 0, 0, 0, 0, 0, 0, 0])
+var arm_goal := PackedFloat32Array([0, 0, 0, 0, 0, 0, 0, 0])
 var progress := 0.0            # lamps earned toward the next level, 0..233
 var shown := 0.0
 var heat := PackedFloat32Array()
@@ -78,6 +83,8 @@ var _dynh0 := 0
 
 func setup(l: Layout) -> void:
 	layout = l
+	arm_col.resize(8)
+	arm_col.fill(COLD)
 	heat.resize(Layout.FIELD_N)
 	ins_mode.resize(Layout.Lamp.COUNT)
 	ins_col.resize(Layout.Lamp.COUNT)
@@ -224,6 +231,17 @@ func set_lamp(i: int, mode: int, c := Color(0, 0, 0, 0)) -> void:
 	ins_col[i] = pal_a if c.a == 0.0 else c
 
 
+## is this one of the lamps that are asking for something?
+func wanted(i: int) -> bool:
+	return ins_mode[i] in [M.PULSE, M.CUE, M.FAST]
+
+
+## one arm of the spiral is somebody's own now; or, without a colour, it is not any more
+func arm(q: int, c := Color(0, 0, 0, 0)) -> void:
+	arm_goal[q] = 0.0 if c.a == 0.0 else 1.0
+	if c.a > 0.0: arm_col[q] = _lin(c)
+
+
 func pop(i: int, amount := 2.5) -> void:
 	ins_flash[i] = maxf(ins_flash[i], amount)
 
@@ -304,6 +322,8 @@ func update(delta: float) -> void:
 			dim *= 1.0 - float(e[3]) * edge
 			k += 1
 
+	if arms > 0.0:
+		for q in 8: arm_on[q] = move_toward(arm_on[q], arm_goal[q], delta * 1.8)
 	var la := _lin(pal_a)
 	var lb := _lin(pal_b)
 	var lc := _lin(pal_c)
@@ -328,7 +348,11 @@ func update(delta: float) -> void:
 		if i < shown:
 			var tw := 0.62 + 0.14 * sin(time * 2.1 - r * 2.6 + (i % 13) * 0.483) + 0.20 * beat * (1.0 - r / 3.4)
 			var newest := clampf(1.0 - (shown - i) * 0.12, 0.0, 1.0)
-			c = la.lerp(lb, clampf(r / Layout.FIELD_R, 0.0, 1.0) * 0.65) * (tw + newest * 1.4)
+			var own := la.lerp(lb, clampf(r / Layout.FIELD_R, 0.0, 1.0) * 0.65)
+			if arms > 0.0:
+				var q := i & 7
+				own = own.lerp(COLD.lerp(arm_col[q], arm_on[q]) * (1.0 + 0.6 * arm_on[q]), arms)
+			c = own * (tw + newest * 1.4)
 		else:
 			c = lc * 0.012
 		c += Color(1.0, 0.80, 0.52) * (h * h * 1.1)

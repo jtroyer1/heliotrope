@@ -7,6 +7,7 @@ enum Seat {
 	PLAY,       # above the flippers, everything in view
 	LOW,        # chin on the glass, looking up the table at the place behind it
 	FACE,       # leaning in, to hear what it says
+	BROW,       # and closer still, eye to eye to eye
 }
 
 var cam: Camera3D
@@ -26,7 +27,7 @@ var away := 0.0             # 0 in the play seat .. 1 in another
 var close := 0.0            # .. 1 leaning in on the face
 var override := Transform3D.IDENTITY
 var override_w := 0.0
-var _seats: Array[Transform3D] = [Transform3D.IDENTITY, Transform3D.IDENTITY, Transform3D.IDENTITY]
+var _seats: Array[Transform3D] = [Transform3D.IDENTITY, Transform3D.IDENTITY, Transform3D.IDENTITY, Transform3D.IDENTITY]
 var _at := Transform3D.IDENTITY      # where the head is, before it breathes
 var _from := Transform3D.IDENTITY
 var _from_away := 0.0
@@ -58,9 +59,9 @@ func fit(size: Vector2) -> void:
 		fov = 44.0
 		frame = Rect2(0.0, 0.17, 1.0, 0.83)
 	else:
-		pitch = 44.0
+		pitch = 40.0
 		fov = 40.0
-		frame = Rect2(0.02, 0.150, 0.96, 0.87)
+		frame = Rect2(0.02, 0.150, 0.96, 0.862)
 	cam.fov = fov
 	var pts := []
 	for p: Vector2 in [Vector2(-7.15, 0.2), Vector2(6.5, 0.2), Vector2(5.9, -1.75), Vector2(-7.15, 15.3), Vector2(6.5, 19.2), Vector2(-5.6, 19.2), Vector2(0.45, 25.2), Vector2(-3.8, 23.6), Vector2(4.6, 23.6)]:
@@ -110,6 +111,7 @@ func fit(size: Vector2) -> void:
 	thin = clampf((1.45 - aspect) / 0.85, 0.0, 1.0)
 	_seats[Seat.LOW] = _look(Vector2(0.45, 11.0), 0.6, lerpf(9.4, 23.0, thin), maxf(17.2, 6.4 / tx), lerpf(0.10, 0.48, thin) * ty)
 	_seats[Seat.FACE] = _look(Vector2(0.0, 14.6), 0.6, 36.0, maxf(8.6, 3.9 / tx), lerpf(-0.26, 0.0, thin) * ty)
+	_seats[Seat.BROW] = _look(Vector2(0.0, 15.7), 1.9, lerpf(33.0, 40.0, thin), maxf(8.2, 2.7 / tx), lerpf(0.10, 0.16, thin) * ty)
 	if _go >= 1.0: _at = _seats[seat]
 
 

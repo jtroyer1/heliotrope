@@ -560,3 +560,25 @@ func _tread(i: int, steps: int) -> void:
 		x.origin.y += 60.0 if s < steps else -60.0
 		treads.set_instance_transform(i * STEPS + s, x)
 	_shown[i] = steps
+
+
+func _frond(g: Geo, dir: Vector2, long: float, lift: float, curl: float) -> void:
+	var side := Vector3(-dir.y, 0, -dir.x)
+	var P := func(u: float) -> Vector3:
+		return Vector3(dir.x, 0, -dir.y) * long * u * cos(lift * u * 0.6) + Vector3(0, sin(lift) * long * u + curl * u * u, 0)
+	var spine := PackedVector3Array()
+	for k in 9: spine.append(P.call(k / 8.0))
+	g.tint = ink("7f9a3c")
+	g.tube(spine, 0.035, 5, 0.3)
+	for k in 17:
+		var u := 0.10 + 0.90 * k / 16.0
+		var p: Vector3 = P.call(u)
+		var q: Vector3 = P.call(minf(u + 0.045, 1.0))
+		var along := (q - (P.call(u - 0.045) as Vector3)).normalized()
+		var w := 0.62 * sin(PI * pow(u, 0.7)) + 0.10
+		g.tint = ink("2f7d3a").lerp(ink("a6c84a"), u * 0.8 + randf() * 0.2)
+		for s: float in [-1.0, 1.0]:
+			var tip := p + side * s * w + along * w * 0.55 + Vector3(0, -0.28 * w, 0)
+			var n := (along.cross(side * s) * s).normalized()
+			if n.y < 0.0: n = -n
+			g.tri(g.vert(p - along * 0.055, n), g.vert(p + along * 0.075, n), g.vert(tip, n))

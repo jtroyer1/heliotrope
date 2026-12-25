@@ -11,7 +11,7 @@ const M := Lamps.M
 const SHOTS := {
 	"orbit_l": [L.ARROW_ORBIT_L, L.GEM_ORBIT_L, [S.ORBIT_L], Vector2(-4.72, 12.7)],
 	"ramp_l": [L.ARROW_RAMP_L, L.GEM_RAMP_L, [S.RAMP_L_DONE], Vector2(-2.9, 12.75)],
-	"face": [L.ARROW_FACE, -1, [S.LID_L, S.LID_R, S.MOUTH, S.EYE_L, S.EYE_R], Vector2(0.0, 13.2)],
+	"face": [L.ARROW_FACE, -1, [S.LID_L, S.LID_R, S.MOUTH, S.EYE_L, S.EYE_R, S.THIRD, S.TOWER], Vector2(0.0, 13.2)],
 	"ramp_r": [L.ARROW_RAMP_R, L.GEM_RAMP_R, [S.RAMP_R_DONE], Vector2(2.9, 12.75)],
 	"orbit_r": [L.ARROW_ORBIT_R, L.GEM_ORBIT_R, [S.ORBIT_R], Vector2(4.72, 12.7)],
 	"hello": [L.ARROW_HELLO, -1, [S.T_H, S.T_E, S.T_L1, S.T_L2, S.T_O], Vector2(-4.55, 10.0)],
@@ -24,7 +24,7 @@ static func make(level: int, g: Game) -> Cue:
 	match level:
 		Levels.SEED: c = Bulbs.new()
 		Levels.WORD: c = Hello.new()
-		Levels.UNIFICATION: c = Babel.new()
+		Levels.BABEL: c = Babel.new()
 		Levels.PATTERN: c = Follow.new()
 		Levels.MEMORY: c = Eyes.new()
 		Levels.DREAM: c = Moons.new()
@@ -226,133 +226,128 @@ class Hello extends Cue:
 		return a
 
 
-# -------------------------------------------------------------- 3  UNIFICATION
-## Somebody on one side of the table says "we". Somebody on the other side has to
-## say it back, in whatever they happen to speak. Every time that works, the tower
-## is a floor higher. It is the old story, with the ending changed.
+# -------------------------------------------------------------------- 3  BABEL
+## A company has put up a tower in front of its face, and everybody who works there says
+## the same thing. There is one way to hurt it: do something else. Whatever you have just
+## done goes dark. Anything that is still lit takes a floor away, and one person walks out
+## and says something nobody has told them to say. Do the same thing twice, and you have
+## built the floor back; and if nobody does anything at all, it grows by itself.
 class Babel extends Cue:
-	const KEEP := 22.0
-	var order: Array = []
-	var k := 0
-	var spoke := -1               # who is waiting for an answer: 0 the left, 1 the right
-	var said := [-1, -1]          # what each side said last
-	var fade := 0.0
+	const AGAIN := 1.2                 # a ball that rattles about in one place has done one thing
+	const SETTLES := 1.9               # everybody looks up when a floor goes. Until then the lights are off
+	const WAITS := 7.5                 # and it does not wait for you
+	var last := ""
 	var hush := 0.0
+	var rest := 0.0
+	var quiet := 0.0                   # how long nobody has said anything
+	var who: Array = []                # in which order they get out
 
 	func begin() -> void:
-		title = "SAY WE"
-		ask = "SAY WE"
-		how = "Hit a shot on one side, then answer it from the other. Every pair builds a floor."
-		steps = 7                  # as many as the one in Babylon had
-		per = 17
-		watch()
-		order = range(1, Tongues.WE.size())
-		for i in range(order.size() - 1, 0, -1):
-			var j := g.rng.randi() % (i + 1)
-			var was: int = order[i]
-			order[i] = order[j]
-			order[j] = was
-		order.push_front(0)            # it begins with a word you know
-		g.stage.around.begin()
-		g.snd.hit("babel", 0.7)        # and before that, everybody at once
+		title = "BE DIFFERENT"
+		ask = "TAKE THE TOWER DOWN"
+		how = "Hit anything that is lit, and a floor goes. What you have just hit goes dark: hit it twice in a row, or wait too long, and the tower grows."
+		steps = ToyTower.FLOORS
+		per = 15
+		watch()                        # it looks round the side of it
+		who = Babylon.ORDER.duplicate()
+		if g.stage.tower.floors < steps: g.stage.tower.build(steps, 0.12)
 
-	static func side(s: int) -> int:
-		if (s >= S.T_H and s <= S.T_O) or s == S.RAMP_L_DONE or s == S.ORBIT_L: return 0
-		if (s >= S.T_Y and s <= S.T_U) or s == S.RAMP_R_DONE or s == S.ORBIT_R: return 1
-		return -1
+	func sw(s: int, _b: Sim.Ball, hit: float, at: Vector2) -> void:
+		var k := Cues.shot_of(s)
+		if k == "" or (k == "face" and s != S.TOWER): return
+		if s == S.TOWER:
+			g.stage.tower.shudder(at, clampf(hit / 14.0, 0.2, 1.0))
+			if hit < 3.5: return       # it only leaned on it
+		if rest > 0.0 or (k == last and hush > 0.0):
+			if k == last: hush = AGAIN
+			return
+		hush = AGAIN
+		rest = SETTLES
+		quiet = 0.0
+		if k == last:
+			g.note("same again %s" % last)
+			if not again(at, "SAME AGAIN", "You did the same thing twice, so the tower grew."): g.out.say("SAME AGAIN", "WE ARE ALIGNED", 1.8, 2)
+		else: out(at)
+		last = k
 
-	func sw(s: int, _b: Sim.Ball, _hit: float, at: Vector2) -> void:
-		if hush > 0.0: return
-		var who := side(s)
-		if who < 0:
-			if spoke < 0 or not s in SHOTS.face[2]: return
-			# it knows both of them, and carries the word across
-			var other := 1 - spoke
-			if g._told.has("carry"):
-				g.lamps.ripple(Vector2(0, 13.2), g.lamps.pal_a, 1.6, 12.0, 0.8, 1.2)
-				word(other, Vector2(-4.0 + 8.0 * other, 11.0))
-				return
-			g._joke("carry", 3)
-			hush = 1.3
-			g.after(1.25, func() -> void: if not finished and spoke >= 0: word(1 - spoke, Vector2(-4.0 + 8.0 * (1 - spoke), 11.0)), "cue")
-			return
-		if who == spoke:
-			# nobody was ever understood by saying it again, but it does keep the word warm
-			fade = KEEP
-			hush = 0.5
-			g.stage.flights.nudge()
-			g.snd.say(Tongues.id(said[who]), false, who * 2 - 1)
-			g.out.say("LOUDER IS NOT", "CLEARER", 1.5, 2)
-			return
-		word(who, at)
-
-	func word(who: int, at: Vector2) -> void:
-		var i: int = order[k % order.size()]
-		k += 1
-		said[who] = i
-		hush = 0.35
-		g.snd.say(Tongues.id(i), true, who * 2 - 1)
-		g.stage.face.flinch = maxf(g.stage.face.flinch, 0.35)
-		if spoke < 0:
-			spoke = who
-			fade = KEEP
-			said[1 - who] = -1
-			g.stage.flights.brick(i, at, who)
-			g.snd.ring("brick", g.snd.degree(done), 0.8, at.x)
-			g.lamps.ripple(at, g.lamps.pal_c, 1.3, 12.0, 0.8, 1.3)
-			how = "%s is we in %s. Now answer from the %s." % [Tongues.WE[i][2], Tongues.WE[i][1], ["right", "left"][who]] if i > 0 else "Now answer from the %s." % ["right", "left"][who]
-			g.changed.emit()
-			return
-		spoke = -1
-		g.stage.flights.brick(i, at, who)
-		var storey := done
-		g.stage.flights.build(g.stage.around.window.bind(storey))
-		g.after(Flights.HOVER + Flights.TRIP, func() -> void:
-			g.stage.around.goal = storey + 1.0
-			g.stage.around.arrive(storey)
-			g.snd.ring("brick", g.snd.degree(storey), 1.0, 5.0), "gift")
-		how = "%s in %s, %s in %s. It is the same word." % [Tongues.WE[said[0]][2], Tongues.WE[said[0]][1], Tongues.WE[said[1]][2], Tongues.WE[said[1]][1]]
+	func out(at: Vector2) -> void:
+		var i: int = who[done]
+		var p: Array = Babylon.PEOPLE[i]
+		g.stage.tower.knock(at)
+		g.snd.hit("floor", 1.0, 1.0 - 0.03 * done, at.x)
+		g.walk_out(i)
+		how = "%s Now hit something else." % p[2]
 		step(at, "-")
-		if not finished: g.out.say(_left(said[0]), _right(said[1]), 2.0, 2, Display.Fx.SWEEP)
+		if finished: return
+		g.out.say(p[0], p[1], 2.4, 2, Display.Fx.SWEEP)
+		g.snd.say("free_%d" % i, true, -1 if i < 4 else 1)
+
+	## somebody is fetched back. False if there is nobody out there to fetch
+	func again(at: Vector2, why: String, because: String) -> bool:
+		g.snd.hit("logo", 0.9)
+		g.stage.rig.shake = maxf(g.stage.rig.shake, 0.2)
+		if done == 0: return false
+		done -= 1
+		var p: Array = Babylon.PEOPLE[who[done]]
+		g.stage.tower.grow()
+		g.walk_in(who[done])
+		g.light(per * 1.5, at)         # that was very efficient
+		if not g._told.has("value"):
+			g._told["value"] = true
+			g.out.say(why, "SO IT GROWS", 2.2, 3)
+			how = "%s Hit something that is lit." % because
+		else:
+			g.out.say(p[4], "NOW IT IS POLICY", 2.2, 3)
+			how = "%s Hit something that is lit." % p[5]
+		g.snd.say("value", true)
+		g.changed.emit()
+		return true
 
 	func tick(dt: float) -> void:
 		hush = maxf(hush - dt, 0.0)
-		if spoke < 0 or not g.playing(): return
-		fade -= dt
-		if fade <= 0.0:
-			spoke = -1
-			g.stage.flights.forget()
-			g.out.say("NOBODY", "ANSWERED", 1.4, 1)
+		rest = maxf(rest - dt, 0.0)
+		if done == 0 or finished or not g.playing(): return
+		var was := quiet
+		quiet += dt
+		# you can hear it getting ready
+		if quiet > WAITS - 2.0 and int(quiet * 2.0) != int(was * 2.0):
+			g.snd.hit("tick", 0.8, 0.7)
+			g.stage.tower.shudder(Layout.TOWER + Vector2(0.3, 1.0), 0.30)
+		if quiet > WAITS:
+			quiet = 0.0
+			g.note("nobody spoke")
+			again(Layout.TOWER, "NOBODY SPOKE", "Nobody said anything, so the tower grew.")
 
-	func rise() -> float: return maxf(g.field / Game.FIELD, done / float(steps))
+	func new_ball() -> void: quiet = 0.0
+
+	func rise() -> float: return done / float(steps)
+
+	func band() -> Array:
+		var u := done / float(steps)
+		return [1.0 - 0.80 * smoothstep(0.0, 0.8, u), smoothstep(0.0, 0.6, u), 1.0 if done >= 4 else 0.0]
 
 	func lights() -> void:
-		var warm := spoke < 0
-		for q: String in ["hello", "ramp_l", "orbit_l"]:
-			if warm or spoke == 1: shine(q, M.PULSE if warm else (M.FAST if fade < 5.0 else M.CUE))
-		for q: String in ["you", "ramp_r", "orbit_r"]:
-			if warm or spoke == 0: shine(q, M.PULSE if warm else (M.FAST if fade < 5.0 else M.CUE))
-		if not warm: shine("face")
+		for k: String in SHOTS:
+			if k != last and k != "face" and rest <= 0.0: shine(k, M.CUE if last != "" else M.PULSE)
+		g.stage.tower.call = move_toward(g.stage.tower.call, 0.0 if last == "face" or rest > 0.0 else 1.0, 0.05)
 
 	func spots() -> Array:
-		if spoke < 0: return [SHOTS.hello[3], SHOTS.ramp_l[3], SHOTS.ramp_r[3], SHOTS.you[3]]
-		return [SHOTS.hello[3], SHOTS.ramp_l[3]] if spoke == 1 else [SHOTS.you[3], SHOTS.ramp_r[3]]
+		var a := []
+		if rest > 0.0: return a
+		for k: String in SHOTS:
+			if k != last and k != "face": a.append(SHOTS[k][3])
+		return a
 
 	func wants() -> Array:
-		if spoke == 1: return [S.T_H, S.T_E, S.T_L1, S.T_L2, S.T_O, S.RAMP_L]
-		if spoke == 0: return [S.T_Y, S.T_O2, S.T_U, S.RAMP_R]
-		return [S.RAMP_L, S.RAMP_R, S.T_L1, S.T_O2]
-
-	static func _left(i: int) -> String: return str(Tongues.WE[i][0]).rpad(16)
-	static func _right(i: int) -> String: return str(Tongues.WE[i][0]).lpad(16)
-
-	func glass() -> Array:
-		if spoke == 0: return [_left(said[0]), "ANSWER  >>>>".lpad(16) if fposmod(t * 1.4, 1.0) < 0.7 else ""]
-		if spoke == 1: return ["<<<<  ANSWER".rpad(16) if fposmod(t * 1.4, 1.0) < 0.7 else "", _right(said[1])]
-		return []
+		var a := []
+		for k: String in SHOTS:
+			if k == last: continue
+			if k == "face": a.append(S.TOWER)
+			else: a.append_array(aim(k))
+		return a
 
 	func end() -> void:
-		g.stage.flights.forget()
+		g.stage.tower.call = 0.0
 		unwatch()
 
 

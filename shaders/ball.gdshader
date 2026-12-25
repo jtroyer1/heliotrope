@@ -3,16 +3,7 @@ render_mode unshaded;
 #include "common.gdshaderinc"
 // Chrome that really does reflect the table: the reflected ray is intersected
 // with the playfield plane and the printed art and the lamps are looked up there.
-uniform sampler2D base_tex : filter_linear_mipmap, repeat_disable;
-uniform sampler2D motif_a : filter_linear_mipmap, repeat_disable;
-uniform sampler2D motif_b : filter_linear_mipmap, repeat_disable;
-uniform sampler2D motif_c : filter_linear_mipmap, repeat_disable;
-uniform sampler2D motif_d : filter_linear_mipmap, repeat_disable;
-uniform highp sampler2D id_tex : filter_nearest, repeat_disable;
-uniform vec4 mot_a1;
-uniform vec4 mot_b1;
-uniform vec4 mot_c1;
-uniform vec4 mot_d1;
+#include "mirror.gdshaderinc"
 uniform vec4 coat : source_color = vec4(1.0);   // what it is made of, if it is not chrome
 uniform float metal = 0.0;                      // solid gold, say
 uniform float stone = 0.0;                      // or lapis, with gold in it
@@ -36,27 +27,7 @@ void fragment() {
 	vec3 a = mix(p_a0.rgb, p_a1.rgb, w);
 	vec4 env = mix(p_env0, p_env1, w);
 	vec3 up = sky_env(r, sky, a) * (0.30 + env.x * 0.9);
-	vec3 dn = vec3(0.0);
-	float t = max(wp.y, 0.02) / max(-r.y, 0.04);
-	vec2 h = p0 + vec2(r.x, -r.z) * t;
-	vec2 uv = tuv(h);
-	if (uv.x > 0.0 && uv.x < 1.0 && uv.y > 0.0 && uv.y < 1.0) {
-		float lod = clamp(log2(1.0 + t * 1.6), 0.0, 5.0);
-		vec4 b = textureLod(base_tex, uv, lod);
-		float m = dot(textureLod(motif_a, uv, lod), mot_a1) + dot(textureLod(motif_b, uv, lod), mot_b1) + dot(textureLod(motif_c, uv, lod), mot_c1) + textureLod(motif_d, uv, lod).r * mot_d1.x;
-		vec3 cl = mix(p_line0.rgb, p_line1.rgb, w);
-		vec3 paint = mix(mix(p_base0.rgb, p_base1.rgb, w), mix(p_deep0.rgb, p_deep1.rgb, w), b.b);
-		paint = mix(paint, cl, m * 0.6);
-		vec3 lamp = lamps_at(h) * env.w;
-		dn = paint * (env.x + lamp) * b.a;
-		vec2 idk = texture(id_tex, uv).rg;
-		float ins = smoothstep(0.45, 0.6, b.g);
-		if (ins > 0.01 && (idk.g < 0.25 || idk.g > 0.75)) {
-			dn = mix(dn, texelFetch(lamp_tex, ivec2(int(idk.r * 255.0 + 0.5), idk.g > 0.5 ? 1 : 0), 0).rgb * 1.1 + 0.02, ins);
-		}
-		dn += lamp * 0.22;
-		dn *= exp(-t * 0.10);
-	}
+	vec3 dn = table_seen(p0, wp.y, r, w, env, 0.0);
 	float k = smoothstep(-0.06, 0.05, r.y);
 	vec3 c = mix(dn, up, k);
 	float f = pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 3.0);

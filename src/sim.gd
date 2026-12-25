@@ -56,7 +56,7 @@ const DOWN_ACCEL := 900.0
 const MAX_SPEED := 50.0
 const BUMPER_KICK := 16.0
 const SLING_KICK := 17.0
-const RAIL_G := 66.0
+const RAIL_G := 66.0 * 1.66 / Layout.RAMP_TOP     # the ramps grew; what it takes to climb them did not
 const GRIP := 8.0           # how hard the disc in the attic holds on to a ball
 const REST: Array[float] =    [0.52, 0.42, 0.78, 0.34, 0.70, 0.55, 0.52, 0.30, 0.30]   # by material
 const REST_K: Array[float] =  [0.045, 0.05, 0.040, 0.03, 0.05, 0.02, 0.03, 0.05, 0.05]
@@ -73,7 +73,9 @@ var tip := 0.0               # how far down the plunger has been pulled, 0 .. -P
 var tip_v := 0.0             # and how fast it is coming back
 var disc_v := 0.0            # the disc in the attic, rad/s
 var fork_on := false         # the next ball up the right ramp goes to the ear
+var turn := false            # and which side of the head the next one over the forehead comes down
 ## what each outlane piston does to a ball: up the lane, leaning in, and down onto its own flipper
+var dead := false                   # somebody shook it too hard: nothing that needs a coil works
 var kick_v: Array[Vector2] = [Vector2(1.5, 17.5), Vector2(-1.5, 17.5)]
 
 # static geometry, flattened for speed
@@ -473,7 +475,9 @@ func _free(b: Ball, dt: float) -> void:
 			continue
 		var m := _mat[i]
 		var hit := -vn
-		if m == Layout.Mat.BUMPER:
+		if dead and (m == Layout.Mat.BUMPER or m == Layout.Mat.SLING or m == Layout.Mat.KICK):
+			pass
+		elif m == Layout.Mat.BUMPER:
 			if time > _cool[i]:
 				_cool[i] = time + 0.07
 				v += n * (hit + maxf(BUMPER_KICK, hit * 0.7))
@@ -497,7 +501,7 @@ func _free(b: Ball, dt: float) -> void:
 				b.w = 0.0
 				events.append([_sw[i], b, hit, p])
 			continue
-		elif _sw[i] != 0 and hit > 1.2 and time > _cool[i]:
+		elif _sw[i] != 0 and not dead and hit > 1.2 and time > _cool[i]:
 			_cool[i] = time + 0.10
 			events.append([_sw[i], b, hit, p - n * R])
 		if hit > 2.5:
@@ -519,7 +523,8 @@ func _free(b: Ball, dt: float) -> void:
 	# the ways in and out that are not wood: ramps, doors, an ear
 	for i: int in _rcells[ci]:
 		var rl := layout.rails[i]
-		if v.dot(rl.entry_dir) > rl.entry_v and _crosses(prev, p, rl.entry_a, rl.entry_b):
+		var on := v.dot(rl.entry_dir)
+		if on > rl.entry_v and _crosses(prev, p, rl.entry_a, rl.entry_b) and (rl.entry_lean == 0.0 or absf(v.cross(rl.entry_dir)) < on * rl.entry_lean):
 			b.mode = Mode.RAIL
 			b.rail = i
 			b.s = 0.0
@@ -616,7 +621,7 @@ func _rail(b: Ball, dt: float) -> void:
 	var dir := (c - a) / rl.step
 	var motor := 0.0 if rl.pace.is_empty() else rl.pace[i]
 	if motor > 0.0: b.sv = move_toward(b.sv, motor, 90.0 * dt)
-	else: b.sv += (-gravity * dir.y - RAIL_G * dir.z - b.sv * 0.10) * dt
+	else: b.sv += (-gravity * dir.y - RAIL_G * rl.steep * dir.z - b.sv * 0.10) * dt
 	var was := b.s
 	b.s += b.sv * dt
 	for m: Array in rl.marks:
@@ -629,19 +634,25 @@ func _rail(b: Ball, dt: float) -> void:
 	if b.s < 0.0:
 		b.mode = Mode.FREE
 		b.p = Vector2(rl.pts[0].x, rl.pts[0].y) + b.off * 0.5 + Vector2(0, -0.06)
-		b.v = Vector2(0.0, -maxf(absf(b.sv), 1.0))
+		b.v = Vector2(rl.spill * (1.0 if sin(time * 71.0) > 0.0 else -1.0), -maxf(absf(b.sv), 1.0))
 		b.z = 0.0
+		if rl.sw_back != 0: events.append([rl.sw_back, b, absf(b.sv), b.p])
 		return
 	if b.s >= rl.length:
 		var e := rl.pts[rl.pts.size() - 1]
 		if rl.next >= 0:
 			# one way leads into another
-			var to := layout.rails[rl.next]
+			var way := rl.next
+			if rl.other >= 0:
+				if turn: way = rl.other
+				turn = not turn
+			var to := layout.rails[way]
 			var q := to.pts[clampi(int(rl.next_s / to.step), 0, to.pts.size() - 1)]
 			if rl.sw_next != 0: events.append([rl.sw_next, b, b.sv, b.p])
 			b.off = b.p - Vector2(q.x, q.y)
-			b.rail = rl.next
+			b.rail = way
 			b.s = rl.next_s
+			b.sv = maxf(b.sv, to.push)
 			return
 		b.mode = Mode.FREE
 		b.p = Vector2(e.x, e.y)

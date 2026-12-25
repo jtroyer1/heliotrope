@@ -419,40 +419,110 @@ def over():
 
 
 # ------------------------------------------------------------- after the night
+OUD = Patch(4, (3, 1, 1, 1), (1.5, .80, 1.7, .46), (.001, .001, .001, .001), (.06, .46, .13, .38), (0, 0, 0, 0), (.05, .20, .08, .16), detune=(0, .28, 0, -.30), fb=.6, vel_mod=.8, ks=.5, bend=.18, btime=.014, gain=.95)
+UKE = Patch(4, (2, 1, 3, 1), (1.25, .85, .9, .40), (.001, .001, .001, .001), (.045, .30, .05, .22), (0, 0, 0, 0), (.04, .12, .04, .10), detune=(0, .16, 0, -.16), fb=.25, vel_mod=.6, ks=.5, gain=.95)
+
+
+def snap(v=1.0):
+    k = secs(.06)
+    i = np.arange(k) / SR
+    return (bp(noise(k), 1700, 4300) * expd(k, .0065) * 1.3 + np.sin(2 * np.pi * 2050 * i) * expd(k, .008) * .5) * v
+
+
+def hey(v=1.0):
+    """the crowd that every one of these tunes has. It is always the same crowd"""
+    global _hey
+    if _hey is None:
+        import voice
+        from scipy.signal import resample_poly
+        out = np.zeros(secs(.6))
+        for q, (who, p) in enumerate([("m1", 50), ("m3", 62), ("m7", 44), ("f2", 60), ("f4", 72), ("f5", 66), ("m4", 70), ("f1", 52)]):
+            x = resample_poly(voice.say("hey!", 175, p, "en-us+" + who), 441, 160)[:secs(.42)]
+            x[-secs(.1):] *= np.linspace(1, 0, len(x[-secs(.1):]))
+            put(out, x / np.abs(x).max(), secs(.004 * (q % 4)), .3)
+        _hey = hp(out, 240)
+    return _hey * v
+
+
+_hey = None
+
+
+def woodblock(m, v=1.0):
+    k = secs(.12)
+    i = np.arange(k) / SR
+    f = hz(N(m))
+    return (np.sin(2 * np.pi * f * i) * expd(k, .020) + .4 * np.sin(2 * np.pi * f * 2.42 * i) * expd(k, .010) + .25 * noise(k) * expd(k, .002)) * v
+
+
+def turns(beats, *pat):
+    """somebody going round and round in a time of their own, for as long as it fits"""
+    out = []
+    for k in range(int(64 // beats)):
+        out += [(k * beats + b, *rest) for b, *rest in pat]
+    return out
+
+
 def unify():
-    """Everyone who has spoken so far says one line each, from their own side of the
-    room, in their own voice. Then they notice it is the same line."""
-    s = Song("unify", 104, 16, swing=.12, rev=2.2, bright=6200, air=2.3)
-    rt = ["F1", "A1", "Bb1", "C2", "D2", "Bb1", "Bb1", "C2", "D2", "E2", "F1", "C2", "A1", "Bb1", "Bb1", "C2"]
-    s.drum("bed", kick, grid("x.....x...x.....", bars=16, v=.88), g=.74, kick_=True)
-    s.drum("bed", tom, [(b * 4 + o, v, n) for b in range(16) for o, v, n in [(.75, .45, "C3"), (1, .85, "F3"), (1.75, .5, "C3"), (2.25, .6, "F2"), (3, .85, "F3"), (3.5, .7, "F3"), (3.75, .5, "C3")]], g=.36, rev=.18, pan_=-.35)
-    s.drum("bed", tom, [(b * 4 + o, v, n) for b in range(16) for o, v, n in [(.5, .55, "A3"), (1.5, .5, "D3"), (2, .7, "A3"), (2.75, .5, "D3"), (3.25, .45, "A3")]], g=.27, rev=.2, pan_=.40)
-    s.drum("bed", clap, [(b * 4 + 1, .62) for b in range(16)] + [(b * 4 + 3, .74) for b in range(16)] + [(b * 4 + 3.5, .4) for b in range(1, 16, 2)], g=.30, rev=.2)
-    s.drum("bed", shaker, grid("xoxoxoxoxoxoxoxo", bars=16, v=.72), g=.42, pan_=.25)
-    s.track("bed", "bass", line(rt, [(0, 2, 0), (3, 1, 0, .75), (4, 1, 12, .7), (6, 2, 7, .85), (8, 2, 0, .95), (10, 1, 7, .75), (12, 1, 9, .75), (13, 1, 7, .7), (14, 2, 12, .85)], v=.9), g=.56, rev=.03)
-    F, FA, Bb, C, Dm, CE, Cs = "C4 F4 A4 C5", "A3 F4 A4 C5", "Bb3 D4 F4 A4", "C4 E4 G4 C5", "D4 F4 A4 C5", "C4 E4 G4 D5", "C4 F4 G4 Bb4"
-    cs = [F, FA, Bb, C, Dm, Bb, Bb, C, Dm, CE, F, C, FA, Bb, Bb, Cs]
-    # two people, one keyboard
-    s.track("body", "kalimba", arp(cs, [0, None, 2, None, 3, 1, None, 2, 0, None, 3, None, 4, 2, None, 1], step=.25, v=.78), g=.56, rev=.2, dly=.18, pan_=-.45)
-    s.track("body", "marimba", arp(cs, [None, 3, None, 1, None, None, 2, None, None, 4, None, 2, None, None, 3, None], step=.25, v=.80), g=.56, rev=.16, dly=.10, pan_=.45)
-    s.track("body", "strings", chords(cs, [(0, 16)], v=.5), g=.25, rev=.35, cho=.5, spread=.6, duck=.25)
-    s.track("body", "clav", chords(cs, [(6, 1), (14, 1, .8)], v=.7), g=.28, rev=.12, spread=.4, dly=.1)
-    # who is talking, and from where
-    say = [(0, "lead", -.55, 0, .38, "r:1 C5:1 F5:1 G5:1 | A5:1.5 G5:.5 F5:2"),
-           (8, "square", .55, 0, .34, "r:1 D5:1 F5:1 G5:1 | A5:1 C6:1.5 A5:.5 G5:1"),
-           (16, "flute", -.5, 0, .32, "r:1 C5:.5 F5:.5 G5:.5 A5:1.5 | C6:1.5 A5:.5 G5:1 F5:1"),
-           (24, "ondes", .5, 0, .37, "r:1 D5:.5 F5:.5 G5:.5 A5:1.5 | G5:3 r:1"),
-           (32, "harp", -.6, 0, .37, "A5:.5 C6:.5 D6:1 C6:2"),
-           (36, "brass", .5, -12, .36, "A5:.5 C6:.5 D6:1 C6:2"),
-           (40, "bell", -.5, 0, .42, "F5:.5 A5:.5 C6:1 A5:2"),
-           (44, "fear", .5, -12, .44, "G5:.5 A5:.5 C6:1 G5:2")]
-    for b, who, side, up, g, words in say:
-        s.track("voice", who, [(q, d, N(n) + up, v) for q, d, n, v in mel(words, b, .9)], g=g, rev=.24, dly=.24, pan_=side, cho=.25)
-    we = check("C5:1 F5:1 G5:1 A5:1 | D6:1.5 C6:.5 A5:2 | C6:1 D6:1 F6:1 D6:1 | C6:3 r:1", 4)
-    th = mel(we, 48, .95)
-    for who, side, up, g in [("lead", -.5, 0, .20), ("square", .5, 0, .15), ("flute", -.25, 0, .24), ("brass", .2, -12, .26), ("harp", .45, 0, .22), ("bell", -.45, 0, .16), ("choir", 0, -12, .30)]:
-        s.track("voice", who, [(q, d, N(n) + up, v) for q, d, n, v in th], g=g * .70, rev=.3, dly=.18, pan_=side)
-    s.track("voice", "choir", chords([FA, Bb, Bb, Cs], [(0, 15)], start=48, v=.75), g=.20, rev=.45, spread=.6, cho=.5)
+    """The tune under every film a company has ever made about itself: four bars, four chords,
+    a ukulele, claps, a glockenspiel, somebody shouting hey. Then the same four bars again.
+    There is not a single thing wrong with it.
+
+    When they get out, it turns out that each of them has been counting to a different number."""
+    s = Song("unify", 104, 16, rev=1.8, bright=6400, air=2.4)
+    P4 = 4                                              # the same four bars, four times
+    same = lambda seq: [(b + 16 * k, *rest) for k in range(P4) for b, *rest in seq]
+    F, C, Dm, Bb = "C4 F4 A4 C5", "C4 E4 G4 C5", "D4 F4 A4 D5", "Bb3 D4 F4 Bb4"
+    s.drum("bed", kick, same(grid("x.......x.x.....", bars=4, v=.84)), g=.66, kick_=True)
+    s.drum("bed", clap, same(grid("....x.......x...", bars=4, v=.80)), g=.40, rev=.24)
+    s.drum("bed", snap, same(grid("....x.......x...", bars=4, v=.95)), g=.62, rev=.30, pan_=.15)
+    s.drum("bed", shaker, same(grid("o.x.o.x.o.x.o.x.", bars=4, v=.62)), g=.42, pan_=-.25)
+    s.drum("bed", hey, same([(7, .85), (15, .85)]), g=.42, rev=.30)
+    s.track("bed", "bass", same(line(["F1", "C2", "D2", "Bb1"], [(0, 3, 0), (4, 2, 0, .7), (8, 3, 0, .9), (12, 2, 7, .7)], v=.84)), g=.54, rev=.03, hum=0.0)
+    s.track("bed", UKE, same(chords([F, C, Dm, Bb], [(0, 2, 1.0), (4, 2, .8), (6, 1, .6), (8, 2, .9), (12, 2, .8), (14, 1, .6)], v=.82)), g=.40, rev=.12, spread=.25, pan_=-.2, hum=0.0)
+    s.track("bed", UKE, same(arp([F, C, Dm, Bb], [0, 2, 3, 2, 1, 2, 3, 2], step=.5, v=.66)), g=.44, rev=.14, dly=.22, pan_=.35, low=2600, hum=0.0)
+    jingle = check("A5:.5 A5:.5 G5:.5 F5:1 C5:.5 F5:1 | G5:.5 G5:.5 F5:.5 E5:1 C5:.5 E5:1 | A5:.5 A5:.5 G5:.5 F5:1 D5:.5 F5:1 | Bb5:.5 A5:.5 G5:.5 F5:1.5 r:1", 4)
+    j = same(mel(jingle, 0, .86))
+    s.track("bed", "bell", [(b, d * .6, N(n) + 12, v) for b, d, n, v in j], g=.30, rev=.22, pan_=.1, hum=0.0)
+    s.track("bed", "marimba", [(b, d * .5, N(n), v) for b, d, n, v in j], g=.38, rev=.12, pan_=.1, hum=0.0)
+    s.track("bed", "flute", [(b, d * .85, N(n) + 12, v * .8) for b, d, n, v in j], g=.20, rev=.30, pan_=-.1, hum=0.0)      # whistling, naturally
+
+    # ---- what they do when nobody is looking: eight people, eight ways of counting
+    Fx, Cx, Dx, Bx = "F3 C4 G4 A4", "E3 C4 D4 G4", "D3 C4 E4 A4", "Bb2 F3 A3 D4"
+    s.track("body", "fretless", line(["F1", "E1", "D1", "Bb0", "F1", "C2", "D2", "Bb1", "A1", "C2", "D2", "G1", "F1", "E1", "Bb1", "C2"],
+                                     [(0, 7, 12), (8, 3, 19, .7), (12, 4, 12, .8)], v=.86), g=.50, rev=.06)
+    s.track("body", "strings", chords([Fx, Cx, Dx, Bx] * 4, [(0, 16)], v=.52), g=.20, rev=.4, cho=.5, spread=.7, duck=.2)
+    # rain, in sevens
+    s.track("body", "kalimba", turns(3.5, *[(q * .5, .4, n, v) for q, (n, v) in enumerate([("C6", .8), ("A5", .55), ("F5", .65), ("G5", .5), ("C5", .7), ("D6", .55), ("A5", .6)])]), g=.40, rev=.30, dly=.28, pan_=-.55)
+    # doors, in fives
+    s.drum("body", lambda v, m: woodblock(m, v), turns(2.5, (0, .9, "C5"), (.5, .5, "F5"), (1.0, .7, "F5"), (1.75, .45, "C5"), (2.0, .75, "A5")), g=.42, rev=.25, pan_=.6)
+    # bees, on one note and a bit
+    be = turns(6.0, (0, 1.4, "F4", .6), (1.5, .9, "G4", .7), (2.5, 2.2, "F4", .6))
+    s.track("body", "growl", be, g=.12, rev=.3, cho=.8, crate=5.5, pan_=-.35, high=300, low=2400)
+    # goldfish, coming up for air
+    s.track("body", "glass", turns(5.5, (0, .3, "F6", .6), (.75, .2, "A6", .45), (1.0, .2, "C7", .4), (3.25, .3, "G6", .5), (3.5, .2, "D7", .35)), g=.26, rev=.5, dly=.35, pan_=.35)
+    # trees: two and two and two and three
+    s.track("body", OUD, turns(4.5, (0, .5, "F3", .9), (.5, .4, "C4", .6), (1.0, .5, "D4", .8), (1.5, .4, "C4", .6), (2.0, .5, "A3", .8), (2.5, .4, "C4", .6), (3.0, .5, "F4", .9), (3.5, .4, "D4", .6), (4.0, .4, "C4", .7)), g=.44, rev=.20, dly=.08, pan_=.2)
+    s.drum("body", tom, turns(4.5, (0, .85, "F2"), (1.0, .5, "C3"), (2.0, .6, "F2"), (3.0, .85, "F2"), (3.5, .45, "C3"), (4.0, .6, "C3")), g=.34, rev=.2, pan_=-.1)
+    # whales, whenever they like
+    for b, d, n, to in ((3, 5, "C4", "F3"), (21, 6, "F3", "D4"), (38, 5, "A3", "F3"), (52, 7, "D3", "A3")):
+        x = P["ondes"].note(to, d * s.spb, .8, glide=n, gtime=1.1)
+        for w, g in ((s.dry, .20), (s.rv, .22), (s.dl, .06)):
+            add(s_lane := np.zeros(s.L), x, s.at(b))
+            w["body"] += pan(s_lane, -.2) * g
+    # a kite, up where there is wind
+    s.track("body", "flute", mel(check("r:6 C6:.5 D6:.5 F6:2 G6:.5 F6:.5 D6:2 r:4 | r:3 A5:.5 C6:.5 D6:3 F6:.5 G6:.5 A6:3 r:5 | r:7 F6:.5 G6:.5 A6:1.5 C7:1.5 A6:1 G6:4 | r:2 D6:.5 F6:.5 G6:3 F6:1 D6:1 C6:4 r:4", 16), 0, .7), g=.24, rev=.45, dly=.2, pan_=.5)
+
+    # ---- and the question: the same four notes, and nobody asks it the same way
+    ask = [("lead", -.5, 0, .30, "C5:1 F5:1 G5:1 A5:1", (0, 32)), ("square", .55, 0, .24, "C5:.5 F5:1.5 G5:.5 A5:1.5", (5, 37)),
+           ("harp", -.6, 0, .36, "C5:.33333 F5:.33333 G5:.33334 A5:3", (10, 42)), ("brass", .4, -12, .30, "C5:1.5 F5:.5 G5:1.5 A5:2.5", (14, 46)),
+           ("bell", .1, 0, .28, "C6:.75 F6:.75 G6:.5 A6:2", (20, 51)), ("fear", -.35, -12, .26, "C5:.25 F5:.25 G5:.5 F5:.25 G5:.25 A5:2.5", (24, 55)),
+           ("ondes", .5, 0, .28, "C5:2 F5:1 G5:1 A5:4", (26, 56)), ("flute", -.1, 12, .20, "C5:.5 F5:.5 G5:1 A5:1 G5:.5 A5:2.5", (29, 58))]
+    for who, side, up, g, words, starts in ask:
+        for q in starts:
+            s.track("voice", who, [(b, d, N(n) + up, v) for b, d, n, v in mel(words, q, .9) if b + d <= 64], g=g, rev=.28, dly=.22, pan_=side, cho=.25)
+    # by the end of it they are all in the same room, and it is still eight of them
+    s.track("voice", "choir", chords(["F3 C4 F4 A4", "G3 C4 D4 G4", "A3 D4 E4 A4", "Bb3 D4 F4 C5"] * 2, [(0, 15)], start=32, v=.72), g=.24, rev=.5, spread=.7, cho=.5)
+    s.track("voice", "choir", chords(["C4 F4 A4 D5", "Bb3 D4 F4 C5"], [(0, 15)], start=24, v=.5), g=.18, rev=.5, spread=.7, cho=.5)
     return s.finish(delay_beats=.75, fb=.36, target=-17)
 
 
@@ -641,9 +711,6 @@ class Reed:
         e = uniform_filter1d(np.abs(y), secs(.020)) * 1.5
         f = hz(m)
         return y * .9 + (bp(noise(len(y)), f * .9, f * 3.4) * .85 + bp(noise(len(y)), 3200, 8000) * .20) * e
-
-
-OUD = Patch(4, (3, 1, 1, 1), (1.5, .80, 1.7, .46), (.001, .001, .001, .001), (.06, .46, .13, .38), (0, 0, 0, 0), (.05, .20, .08, .16), detune=(0, .28, 0, -.30), fb=.6, vel_mod=.8, ks=.5, bend=.18, btime=.014, gain=.95)
 
 
 def vanity():

@@ -91,7 +91,10 @@ static func lying(at := Vector3.ZERO) -> Transform3D:
 	return Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), at)
 
 
-## two wires to roll on and two to lean on, from one point of a rail to another
+## two wires to roll on and two to lean on, from one point of a rail to another. (Next to
+## a real ball the wire is as thick as a pencil lead, and that is how thick it is here)
+const WIRE := 0.046
+
 static func wires(g: Geo, pts: PackedVector3Array, from: int, to: int, hoops := 18) -> void:
 	var tr := [PackedVector3Array(), PackedVector3Array(), PackedVector3Array(), PackedVector3Array()]
 	var i := from
@@ -109,9 +112,17 @@ static func wires(g: Geo, pts: PackedVector3Array, from: int, to: int, hoops := 
 			for k in 9:
 				var a := PI + PI * k / 8.0
 				hoop.append(Geo.w3(p + nn * cos(a) * 0.36, z + 0.27 + sin(a) * 0.31))
-			g.tube(hoop, 0.026, 6)
+			g.tube(hoop, 0.034, 6)
 		i += 2
-	for q: PackedVector3Array in tr: g.tube(q, 0.030, 6)
+	for q: PackedVector3Array in tr: g.tube(q, WIRE, 8)
+
+
+## a six-sided steel post with a foot and a head, the kind that holds machines like this together
+static func post(g: Geo, at: Vector2, z0: float, z1: float, r := 0.060) -> void:
+	var from := g.v.size()
+	g.lathe(Geo.w3(at), PackedVector2Array([Vector2(r * 1.9, z0), Vector2(r * 1.9, z0 + 0.045), Vector2(r, z0 + 0.05), Vector2(r, z1 - 0.06), Vector2(r * 1.6, z1 - 0.055), Vector2(r * 1.6, z1), Vector2(0.001, z1 + 0.015)]), 6)
+	for i in range(from, g.v.size()):
+		if absf(g.n[i].y) < 0.35: g.runs.append([i, 1, Vector3(0, r, 0)])
 
 
 # ------------------------------------------------------------------- the plunger
@@ -485,7 +496,8 @@ func _fork() -> void:
 	var g := Geo.new()
 	wires(g, rl.pts, 4, rl.pts.size() - 4, 12)
 	# two legs, because it is a long way up
-	g.tube(PackedVector3Array([Geo.w3(Vector2(5.30, 18.16), 0.0), Geo.w3(Vector2(5.30, 18.16), 1.86)]), 0.045, 8)
+	post(g, Vector2(5.28, 18.16), 0.0, 2.30)
+	g.tube(PackedVector3Array([Geo.w3(Vector2(5.28, 18.16), 2.26), Geo.w3(Vector2(5.26, 17.90), 2.36)]), 0.045, 8)
 	_mi(g.commit(), _metal)
 	var top := lay.rails[Layout.Way.RAMP_R]
 	var at := top.pts[mini(int(top.top / top.step) + 8, top.pts.size() - 1)]
