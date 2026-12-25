@@ -13,7 +13,7 @@
   const got = { engine: 0, rest: 0 };
   let built = 0, shown = 0, done = false, failed = false;
 
-  // three quarters of the flower is the download, the last quarter is building the seven tables
+  // three quarters of the flower is the download, the last quarter is building every table
   const goal = () => Math.min((got.engine + got.rest) / total, 1) * 0.75 + built * 0.25;
 
   function draw(t) {
@@ -72,7 +72,7 @@
   window.HelioPage = {
     touch: window.matchMedia("(pointer: coarse)").matches,
     still: window.matchMedia("(prefers-reduced-motion: reduce)").matches,
-    progress(x) { built = x; say("Building seven hours of the night"); },
+    progress(x) { built = x; say("Building the night, and what comes after"); },
     ready() {
       built = 1; done = true;
       wake.classList.add("gone");

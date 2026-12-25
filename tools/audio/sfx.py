@@ -633,6 +633,171 @@ def rain():
     return np.stack([_loop(n, g), _loop(n, g)], 1)
 
 
+# ----------------------------------------------------------- after the night
+@sfx(db=-17.5)
+def brick():
+    """set down on the one before it, and tapped into place"""
+    y = mix(.55, (0, thunk(250, 98, .035, .2), 1.0), (0, ring([523, 1290, 2060, 3110], .035, .3, 21), .7), (0, bp(noise(secs(.05)), 500, 3800) * expd(secs(.05), .010), .7),
+            (.105, thunk(330, 170, .02, .12), .35), (.105, ring([1046, 2210], .02, .15, 22), .3))
+    put(y, nt("kalimba", "C5", .25, .9), 0, .55); put(y, nt("marimba", "G5", .2, .7), secs(.02), .25)
+    return y
+
+
+@sfx(db=-18.5)
+def glitch():
+    """the sound of being right, three times, and then not"""
+    k = secs(.085)
+    a = (nt("glass", "C6", .3, .9) * .6)[:k] + (nt("square", "C5", .2, .8) * .4)[:k]
+    y = Z(.62)
+    for q, t in enumerate([0, .062, .124, .172, .206]):
+        put(y, a[:secs([.055, .055, .042, .030, .030][q])], secs(t), .9)
+    b = nt("square", "F#5", .22, .9, glide="C6", gtime=.05) * .5 + nt("fear", "F#4", .22, .8) * .35
+    put(y, b, secs(.245), .9)
+    return crunch(y, 9000, 6)
+
+
+@sfx(db=-21)
+def waver():
+    """lamps changing places while you look at the ball"""
+    k = secs(.75)
+    i = np.arange(k) / SR
+    f = 523.25 * 2 ** ((1.6 * np.sin(2 * np.pi * 5.2 * i) * np.exp(-i / .5) + 2 * i) / 12)
+    y = np.sin(sweep(f, k) + .7 * np.sin(sweep(f * 2.003, k))) * (.6 + .4 * np.sin(2 * np.pi * 13 * i)) + .5 * np.sin(sweep(f * 1.4983, k))
+    return y * np.sin(np.pi * np.clip(i / .75, 0, 1) ** .7) ** 1.4
+
+
+@sfx(db=-24)
+def slip():
+    """something small goes wrong, politely"""
+    y = mix(.42, (0, nt("kalimba", "E6", .06, .8), .6), (.085, nt("kalimba", "D#6", .16, .7), .6), (.085, nt("glass", "D6", .12, .4), .25), (0, click(3200, .001), .3))
+    return y
+
+
+@sfx(db=-16.5)
+def honest():
+    """no echo, no glitter: one plain interval"""
+    k = secs(1.05)
+    i = np.arange(k) / SR
+    y = sum(g * np.sin(2 * np.pi * f * i) * np.exp(-i / t) for f, g, t in [(523.25, .7, .36), (784.0, .42, .30), (1046.5, .22, .18), (1568.0, .07, .10)])
+    y[:secs(.003)] *= np.linspace(0, 1, secs(.003))
+    return mix(1.05, (0, y, .8), (0, thunk(240, 130, .02, .1), .25))
+
+
+@sfx(db=-15.5, stereo=True)
+def fanfare():
+    """for you! for that!"""
+    y = Z(1.7)
+    for t, ch, d in [(0, ["C4", "E4", "G4", "C5"], .07), (.10, ["C4", "E4", "G4", "C5"], .07), (.20, ["C4", "E4", "G4", "C5"], .07), (.30, ["F4", "A4", "C5", "F5"], .16), (.50, ["G4", "C5", "E5", "G5"], .75)]:
+        for m in ch:
+            put(y, nt("brass", m, d, 1.0), secs(t), .24); put(y, nt("square", N(m) + 12, d, .8), secs(t), .10)
+    for k in range(16):
+        put(y, nt("bell", ["C6", "E6", "G6", "A6", "C7", "E7"][k % 6], .1, .8), secs(.50 + k * .042), .22)
+    n = secs(.42)
+    i = np.arange(n) / SR
+    toot = np.tanh(3 * np.sin(sweep(420 + 260 * np.sin(np.pi * i / .42) ** .6 + 16 * np.sin(2 * np.pi * 31 * i), n))) * np.sin(np.pi * i / .42) ** .5
+    put(y, lp(toot, 2600), secs(.62), .22)
+    put(y, crash(.8, .5), secs(.50), .9)
+    return wet(y, .24, 1.7, .6)
+
+
+@sfx(db=-18.5, stereo=True)
+def applause():
+    """thirty-six pairs of the same hands"""
+    r = np.random.default_rng(36)
+    T = 2.7
+    n = secs(T)
+    y = np.zeros((n, 2))
+    for who in range(36):
+        p = r.uniform(-.95, .95)
+        rate = r.uniform(4.6, 7.4)
+        t = r.uniform(0, .16)
+        f = r.uniform(900, 2100)
+        while t < T - .1:
+            u = t / T
+            g = min(1, t / .18) * (1 if u < .5 else ((1 - u) / .5) ** 1.4) * r.uniform(.5, 1)
+            k = secs(.035)
+            c = bp(noise(k), f * .7, f * 1.9) * expd(k, .0065) + .5 * hp(noise(k), 3500) * expd(k, .002)
+            a = secs(t)
+            m = min(k, n - a)
+            y[a:a + m] += pan(c[:m], p) * g * .5
+            t += 1 / rate * r.uniform(.86, 1.14)
+    for at, f0, f1, p in [(.35, 1500, 2600, -.5), (.95, 1900, 2900, .6)]:
+        k = secs(.34)
+        i = np.arange(k) / SR
+        w = np.sin(sweep(f0 + (f1 - f0) * np.sin(np.pi * i / .34) ** 1.5, k)) * np.sin(np.pi * i / .34) ** .7
+        a = secs(at)
+        y[a:a + k] += pan(w, p) * .035
+    ir = reverb_ir(1.5, 6000)
+    return y + np.stack([fftconvolve(y[:, c], ir[:, c])[:n] for c in range(2)], 1) * .22
+
+
+@sfx(db=-17.5)
+def home():
+    """a light goes on in a house"""
+    y = Z(1.15)
+    put(y, click(2600, .0016), 0, .4)
+    for k, m in enumerate(["C5", "E5", "G5", "C6"]):
+        put(y, nt("kalimba", m, .3, .85), secs(.012 + .045 * k), .42); put(y, nt("epiano", N(m) - 12, .5, .7), secs(.012 + .045 * k), .26)
+    put(y, nt("glass", "G6", .5, .5), secs(.20), .22)
+    return y
+
+
+@sfx(db=-17.5)
+def give():
+    """thirty-three of them, leaving"""
+    y = Z(1.1)
+    for k in range(17):
+        put(y, nt("harp", 72 + 12 * (k // 5) + [0, 2, 4, 7, 9][k % 5], .12, .5 + .028 * k), secs(.030 * k), .34)
+    put(y, whoosh(.95, 500, 6800, 1.5, 1.2), 0, 1.3)
+    put(y, nt("choir", "C5", .5, .6), secs(.06), .22); put(y, nt("choir", "G5", .5, .6), secs(.06), .20)
+    return y
+
+
+def _everybody():
+    from scipy.io import wavfile
+    import glob
+    out = []
+    for f in sorted(glob.glob(os.path.join(RAW, "voice", "we_*.wav"))):
+        x = wavfile.read(f)[1].astype(float) / 32768
+        out.append(x.mean(1) if x.ndim == 2 else x)
+    return out
+
+
+@sfx(db=-21, stereo=True)
+def babel():
+    """all of them at once, and nobody listening"""
+    r = np.random.default_rng(34)
+    y = np.zeros((secs(4.6), 2))
+    vs = _everybody()
+    for lap in range(2):
+        for k, x in enumerate(vs):
+            a = secs(r.uniform(0, 3.1))
+            q = pan(x, r.uniform(-1, 1)) * r.uniform(.35, .8)
+            m = min(len(q), len(y) - a)
+            y[a:a + m] += q[:m]
+    t = np.linspace(0, 1, len(y))
+    return y * (np.minimum(t / .18, 1) * np.minimum((1 - t) / .30, 1))[:, None]
+
+
+@sfx(db=-14.5, stereo=True)
+def everyone():
+    """the same thirty-four, at the same moment"""
+    y = np.zeros((secs(2.4), 2))
+    vs = _everybody()
+    for k, x in enumerate(vs):
+        e = np.convolve(np.abs(x), np.ones(400) / 400, "same")
+        a = max(int(np.argmax(e > e.max() * .25)) - 200, 0)
+        q = pan(x[a:], np.sin(k * 2.4) * .95) * .42
+        m = min(len(q), len(y))
+        y[:m] += q[:m]
+    for m, g in [("F3", .5), ("C4", .45), ("F4", .45), ("A4", .4), ("C5", .4), ("F5", .3), ("A5", .2)]:      # the only place it is used is in F
+        c = nt("choir", m, 1.3, .9)
+        k = min(len(c), len(y))
+        y[:k] += pan(c, 0)[:k] * g * .5
+    ir = reverb_ir(2.4, 6000)
+    return y + np.stack([fftconvolve(y[:, c], ir[:, c])[:len(y)] for c in range(2)], 1) * .30
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     rep, size = [], 0

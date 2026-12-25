@@ -1,7 +1,8 @@
 class_name PropSet
 extends Node3D
 ## What the machine wears at each level. Same bones, different dreams:
-## bulbs, typewriter keys, crystals, paper lanterns, jellyfish, Tesla coils, sunflowers.
+## bulbs, typewriter keys, crystals, paper lanterns, jellyfish, Tesla coils, sunflowers;
+## then small towers, hands that cannot count, trophies for nothing, and a harvest.
 
 var level := 0
 var nodes: Array[Node3D] = []
@@ -35,6 +36,10 @@ func setup(l: int) -> void:
 			4: d = _jelly(n, i)
 			5: d = _coil(n, i)
 			6: d = _flower(n, i)
+			7: d = _ziggurat(n, i)
+			8: d = _palm(n, i)
+			9: d = _trophy(n, i)
+			10: d = [_hive, _fruit, _sheaf][i].call(n)
 		parts.append(d)
 	for i in 2:
 		_topper(i)
@@ -233,6 +238,155 @@ func _flower(n: Node3D, i: int) -> Dictionary:
 	return {"top": top, "pet": pm, "mat": hm}
 
 
+## four storeys that fold into each other. The ball knocks them up, not down
+func _ziggurat(n: Node3D, i: int) -> Dictionary:
+	var tiers := []
+	var m := Mats.make("solid", {"gloss": 1.2})
+	for k in 4:
+		var g := Geo.new()
+		var r := 0.52 - 0.115 * k
+		var h := 0.34
+		g.tint = [Color(0, 0, 0), Color(0, 0.85, 0), Color(0, 0, 0.9), Color(0, 0, 0)][(k + i) % 4]
+		g.lathe(Vector3.ZERO, PackedVector2Array([Vector2(r, 0.0), Vector2(r * 0.95, h)]), 28)
+		g.tint = Color(1, 0, 0)
+		g.lathe(Vector3(0, h, 0), PackedVector2Array([Vector2(r * 0.95, -0.02), Vector2(r * 1.04, 0.0), Vector2(r * 1.04, 0.045), Vector2(r * 0.90, 0.05), Vector2(0.001, 0.05)]), 28)
+		# doors all the way round
+		g.tint = Color(0.9, 0.2, 0)
+		var doors := 9 - k * 2
+		for q in doors:
+			var a := TAU * (q + 0.5 * (k % 2)) / doors
+			var c0 := g.v.size()
+			Afterward.pane(g, Vector3(0, 0.06, r * 1.004 + 0.012), 0.11, 0.17)
+			for e in range(c0, g.v.size()):
+				g.v[e] = Basis(Vector3.UP, a) * g.v[e]
+				g.n[e] = Basis(Vector3.UP, a) * g.n[e]
+				g.uv2[e] = Vector2(1.0, 0)
+		var t_ := _mi(g.commit(), m, n)
+		tiers.append(t_)
+	var f := Geo.new()
+	f.sphere(Vector3(0, 0.10, 0), 0.085, 12, 8, Vector3(1, 1.5, 1))
+	var fm := Mats.make("emit", {"power": 0.8})
+	return {"tiers": tiers, "mat": m, "fire": _mi(f.commit(), fm, n), "glow": fm, "up": 0.3, "v": 0.0}
+
+
+## it is waving. Count again
+func _palm(n: Node3D, i: int) -> Dictionary:
+	var top := Node3D.new()
+	top.position.y = 0.40
+	n.add_child(top)
+	var meshes := []
+	for k: int in [6, 5, 7, 8, 4, 9]: meshes.append(Afterward.hand(k, Afterward.ink("f4ffe0"), 0.6, Afterward.ink("ff2fae") if i != 1 else Afterward.ink("d8ff2a")))
+	var m := Mats.make("paint", {"duo": 0.75, "gloss": 0.9})
+	var h := _mi(meshes[i], m, top)
+	h.position.y = 0.42
+	h.scale = Vector3(-0.60 if i == 0 else 0.60, 0.60, 0.60)
+	return {"top": top, "hand": h, "m": meshes, "which": i, "mat": m}
+
+
+## first prize, three times
+func _trophy(n: Node3D, i: int) -> Dictionary:
+	var top := Node3D.new()
+	top.position.y = 0.46
+	n.add_child(top)
+	var g := Geo.new()
+	g.tint = Color(0, 0, 0)
+	g.lathe(Vector3.ZERO, PackedVector2Array([Vector2(0.30, 0.0), Vector2(0.28, 0.13), Vector2(0.20, 0.15)]), 26)
+	g.tint = Color(1, 0, 0)
+	g.lathe(Vector3(0, 0.14, 0), PackedVector2Array([Vector2(0.22, 0.0), Vector2(0.08, 0.06), Vector2(0.055, 0.16), Vector2(0.10, 0.22), Vector2(0.28, 0.32), Vector2(0.40, 0.52), Vector2(0.44, 0.78), Vector2(0.46, 0.80), Vector2(0.42, 0.81), Vector2(0.36, 0.60), Vector2(0.001, 0.44)]), 32)
+	for s: float in [-1.0, 1.0]:
+		var pts := PackedVector3Array()
+		for k in 11:
+			var a := lerpf(-1.25, 1.95, k / 10.0)
+			pts.append(Vector3(s * (0.40 + 0.20 * cos(a)), 0.66 + 0.19 * sin(a), 0))
+		g.tube(pts, 0.036, 7)
+	# a star, and what it is for is not written anywhere
+	var star := PackedVector2Array()
+	for k in 10: star.append(Vector2.from_angle(PI * 0.5 + TAU * k / 10.0) * (0.25 if k % 2 == 0 else 0.108))
+	var m := Mats.make("solid", {"gloss": 2.4, "edge_glow": 0.2})
+	_mi(g.commit(), m, top)
+	var s := Geo.new()
+	s.tint = Color(0, 0, 1)
+	s.slab(star, -0.035, 0.07, 0.015)
+	s.place(Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3.ZERO))
+	return {"top": top, "mat": m, "star": _mi(s.commit(), Mats.make("solid", {"gloss": 1.0, "lit": 0.45}), top)}
+
+
+func _hive(n: Node3D) -> Dictionary:
+	var top := Node3D.new()
+	top.position.y = 0.44
+	n.add_child(top)
+	var g := Geo.new()
+	for k in 9:
+		var u := k / 8.0
+		g.tint = Color(0.92 - 0.10 * (k % 2), 0.08 + 0.10 * (k % 2), 0)
+		g.torus(Vector3(0, 0.08 + u * 0.80, 0), 0.42 * sqrt(maxf(1.0 - pow(u * 0.96, 2.6), 0.01)), 0.075, 26, 8)
+	g.sphere(Vector3(0, 0.90, 0), 0.10, 12, 8)
+	g.tint = Color(0, 0, 0)
+	g.sphere(Vector3(0, 0.22, 0.46), 0.105, 12, 8, Vector3(1.0, 1.0, 0.4))
+	var m := Mats.make("solid", {"gloss": 0.7, "edge_glow": 0.25})
+	_mi(g.commit(), m, top)
+	var bees := []
+	for q in 4:
+		var b := Geo.new()
+		for k in 4:
+			b.tint = Color(1, 0.05, 0) if k % 2 == 0 else Color(0, 0, 0)
+			b.sphere(Vector3(0.036 * k - 0.05, 0, 0), 0.046 - 0.006 * absf(k - 1.4), 8, 6)
+		b.tint = Color(0, 0, 1)
+		for s: float in [-1.0, 1.0]: b.petal(Vector3(0, 0.03, 0), Vector2(-0.35, s).normalized(), 0.13, 0.075, 0.5, 0.0, 0.7, 3, 4)
+		bees.append(_mi(b.commit(), Mats.make("solid", {"gloss": 0.5, "lit": 0.25}), n))
+	return {"top": top, "mat": m, "bees": bees}
+
+
+func _fruit(n: Node3D) -> Dictionary:
+	var top := Node3D.new()
+	top.position.y = 0.46
+	n.add_child(top)
+	var g := Geo.new()
+	g.tint = Color(0.10, 0.90, 0)
+	g.lathe(Vector3.ZERO, PackedVector2Array([Vector2(0.001, 0.0), Vector2(0.22, 0.02), Vector2(0.42, 0.17), Vector2(0.48, 0.38), Vector2(0.43, 0.60), Vector2(0.28, 0.76), Vector2(0.12, 0.83), Vector2(0.09, 0.88)]), 30, 1.0, 6, 0.035)
+	for k in 6:
+		var a := TAU * k / 6.0
+		g.tint = Color(0.75, 0.25, 0)
+		g.petal(Vector3(cos(a) * 0.07, 0.86, -sin(a) * 0.07), Vector2(cos(a), sin(a)), 0.20, 0.13, 1.05, 0.0, 0.8, 4, 5)
+	# it has split, being full
+	g.tint = Color(1.0, 0.0, 0.0)
+	for k in 34:
+		var a := lerpf(-0.42, 0.42, fposmod(k * 0.618, 1.0))
+		var y := 0.22 + 0.42 * (k / 33.0)
+		var w := 1.0 - pow(absf(y - 0.43) / 0.27, 2.0)
+		if absf(a) > 0.44 * maxf(w, 0.0): continue
+		var r := 0.465 - 0.6 * pow(y - 0.40, 2.0)
+		var c0 := g.v.size()
+		g.sphere(Vector3(sin(a) * r, y, cos(a) * r), 0.052, 8, 6)
+		for e in range(c0, g.v.size()): g.uv2[e] = Vector2(0.55, 0)
+	var m := Mats.make("solid", {"gloss": 1.5})
+	_mi(g.commit(), m, top)
+	return {"top": top, "mat": m}
+
+
+func _sheaf(n: Node3D) -> Dictionary:
+	var top := Node3D.new()
+	top.position.y = 0.44
+	n.add_child(top)
+	var g := Geo.new()
+	for k in 40:
+		var a := k * Layout.GOLDEN
+		var r := sqrt((k + 0.5) / 40.0)
+		var d := Vector3(cos(a), 0, sin(a))
+		g.tint = Color(0.80, 0.20, 0)
+		var tip := d * r * 0.42 + Vector3(0, 0.84 - 0.12 * r, 0)
+		g.tube(PackedVector3Array([d * r * 0.30, d * r * 0.13 + Vector3(0, 0.36, 0), tip]), 0.014, 4, 1.0, false)
+		var way := (tip - (d * r * 0.13 + Vector3(0, 0.36, 0))).normalized()
+		for q in 4:
+			g.tint = Color(1.0, 0.0, 0) if q % 2 == 0 else Color(0.86, 0.14, 0)
+			g.sphere(tip + way * (0.055 * q), 0.044 - 0.006 * q, 6, 4, Vector3(1, 1.35, 1))
+	g.tint = Color(0, 1, 0)
+	g.torus(Vector3(0, 0.36, 0), 0.155, 0.045, 20, 7)
+	var m := Mats.make("solid", {"gloss": 0.6})
+	_mi(g.commit(), m, top)
+	return {"top": top, "mat": m, "sw": Vector2.ZERO, "sv": Vector2.ZERO}
+
+
 ## the little sculpture that rides on each slingshot
 func _topper(i: int) -> void:
 	var s := -1.0 if i == 0 else 1.0
@@ -288,6 +442,36 @@ func _topper(i: int) -> void:
 				g.tint = Color(0.6, 0.4, 0)
 				g.petal(Vector3(0, 0.10, 0), Vector2(q, -0.7).normalized(), 0.34, 0.28, 0.75, 0.0, 0.7, 4, 7)
 			mat = Mats.make("petal", {"gloss": 0.6})
+		7:  # two people who are carrying it together
+			for q: float in [-1.0, 1.0]:
+				g.tint = Color(0, 0.9, 0) if q < 0.0 else Color(0, 0, 0)
+				g.lathe(Vector3(0.0, 0, 0.27 * q), PackedVector2Array([Vector2(0.115, 0.0), Vector2(0.09, 0.20), Vector2(0.05, 0.31), Vector2(0.001, 0.33)]), 12)
+				g.tint = Color(0, 0, 0.8)
+				g.sphere(Vector3(0, 0.385, 0.27 * q), 0.075, 10, 7)
+			g.tint = Color(1, 0, 0)
+			Afterward.box(g, Vector3(0, 0.48, 0), Vector3(0.24, 0.14, 0.62))
+		8:  # it goes up, and up, and up
+			var tr := Afterward.impossible(0.115, 0.095)
+			mat = Mats.make("paint", {"lit": 0.8, "gloss": 0.0})
+			var im := _mi(tr, mat, n)
+			im.rotation.x = -0.85
+			im.position = Vector3(0, 0.18, 0.10)
+			top_mats.append(mat)
+			return
+		9:  # best in show
+			for k in 14:
+				var a := TAU * k / 14.0
+				g.tint = Color(1, 0, 0) if k % 2 == 0 else Color(0.80, 0.20, 0)
+				g.petal(Vector3(0, 0.14, 0), Vector2(cos(a), sin(a)), 0.33, 0.17, 0.18, -0.05, 0.5, 4, 5)
+			g.tint = Color(0, 0, 1)
+			g.lathe(Vector3(0, 0.14, 0), PackedVector2Array([Vector2(0.17, 0.0), Vector2(0.17, 0.06), Vector2(0.001, 0.07)]), 20)
+			g.tint = Color(0, 1, 0)
+			for q: float in [-0.10, 0.12]: g.petal(Vector3(q, 0.08, 0.20), Vector2(q * 1.5, -1.0).normalized(), 0.52, 0.16, 0.0, -0.05, 0.3, 4, 5)
+		10:  # a loaf, still warm
+			g.tint = Color(0.72, 0.28, 0)
+			g.sphere(Vector3(0, 0.16, 0), 0.20, 18, 12, Vector3(0.92, 0.80, 1.85))
+			g.tint = Color(1, 0, 0)
+			for q in 3: g.tube(PackedVector3Array([Vector3(-0.10, 0.285, -0.19 + 0.17 * q), Vector3(0.0, 0.325, -0.17 + 0.17 * q), Vector3(0.10, 0.285, -0.13 + 0.17 * q)]), 0.022, 5)
 	var m := _mi(g.commit(), mat, n)
 	if level in [4, 5]:
 		m.scale.x = s
@@ -300,6 +484,11 @@ func sling(i: int) -> void:
 
 func hit(i: int) -> void:
 	kick[i] = 1.0
+	if level == 8:
+		# one finger more, or two less. It was always like that
+		var d: Dictionary = parts[i]
+		d.which = (d.which + 1 + randi() % 5) % 6
+		d.hand.mesh = d.m[d.which]
 
 
 func update(delta: float, beat: float, ball: Vector2) -> void:
@@ -345,11 +534,44 @@ func update(delta: float, beat: float, ball: Vector2) -> void:
 				d.top.scale = Vector3.ONE * (1.0 + k * 0.22 + beat * 0.03)
 				d.pet.set_shader_parameter("lit", 0.12 + e * 0.35 + k * 1.0)
 				d.mat.set_shader_parameter("lit", k * 0.8)
+			7:
+				d.v += ((0.42 + 0.58 * maxf(e, k) - d.up) * 160.0 - d.v * 9.0) * delta
+				d.up = clampf(d.up + d.v * delta, 0.1, 1.35)
+				for q in 4: d.tiers[q].position.y = 0.42 + 0.295 * q * d.up
+				d.fire.position.y = 0.42 + 0.295 * 3.0 * d.up + 0.39
+				d.fire.scale = Vector3.ONE * (0.8 + 0.25 * sin(t * 9.0 + i * 2.0) + k)
+				d.glow.set_shader_parameter("power", 0.5 + e * 0.8 + k * 2.0 + beat * 0.2)
+				d.mat.set_shader_parameter("lit", 0.06 + e * 0.15 + k * 0.7)
+			8:
+				d.top.rotation = Vector3(-0.42 - 0.5 * sin(k * PI), 0.35 * sin(t * 0.8 + i * 2.1), 0.22 * sin(t * 1.3 + i * 1.7) * (1.0 - k))
+				d.top.scale = Vector3(1.0 + k * 0.14, 1.0 + k * 0.10, 1.0)
+				d.mat.set_shader_parameter("lit", 0.05 + e * 0.12 + k * 0.6)
+			9:
+				d.top.position.y = 0.46 + 0.26 * sin(k * PI)
+				d.top.rotation = Vector3(0.16 + 0.14 * sin(t * 2.6 + i) * (0.3 + beat), k * TAU, 0)
+				d.mat.set_shader_parameter("lit", 0.10 + e * 0.20 + k * 0.9 + beat * 0.08)
+				d.star.position.y = 1.12 + 0.05 * sin(t * 2.0 + i * 2.0) + 0.25 * k
+				d.star.rotation = Vector3(-0.35, t * 1.4 + i, 0)
+			10:
+				if d.has("sv"):
+					d.sv += (-d.sw * 70.0 - d.sv * 3.0) * delta
+					d.sw += d.sv * delta
+					d.top.rotation = Vector3(d.sw.y, 0, d.sw.x) + Vector3(sin(t * 0.9) * 0.05, 0, cos(t * 0.8) * 0.05)
+				var sq := 0.16 * sin(k * PI * 2.0) * k
+				d.top.scale = Vector3(1.0 + sq, 1.0 - sq, 1.0 + sq)
+				d.mat.set_shader_parameter("lit", 0.14 + e * 0.2 + k * 0.7 + beat * 0.06)
+				if d.has("bees"):
+					for q in 4:
+						var a := t * (1.5 + 0.35 * q) * (1.0 + k) + q * 1.7
+						var r := 0.62 + 0.16 * sin(t * 1.3 + q * 2.0) + 0.5 * k
+						var b: Node3D = d.bees[q]
+						b.position = Vector3(cos(a) * r, 0.95 + 0.28 * sin(t * 2.1 + q * 1.9), sin(a) * r)
+						b.rotation = Vector3(0, -a - PI * 0.5, 0.2 * sin(t * 30.0 + q))
 	for i in 2:
 		top_kick[i] = maxf(top_kick[i] - delta * 4.0, 0.0)
 		var k := top_kick[i]
 		var s := -1.0 if i == 0 else 1.0
-		tops[i].position.y = 0.70 + 0.22 * sin(k * PI) + (0.03 * sin(t * 2.0 + i) if level in [2, 4] else 0.0)
+		tops[i].position.y = 0.70 + 0.22 * sin(k * PI) + (0.03 * sin(t * 2.0 + i) if level in [2, 4, 8] else 0.0)
 		tops[i].rotation.y = s * sin(k * PI) * 0.5 + (t * 0.6 * s if level == 2 else 0.0)
 		if level == 1: top_mats[i].set_shader_parameter("power", 0.5 + k * 2.0 + beat * 0.2)
 		else: top_mats[i].set_shader_parameter("lit", 0.08 + k * 1.2 + beat * 0.08)
@@ -358,7 +580,7 @@ func update(delta: float, beat: float, ball: Vector2) -> void:
 
 
 func swing(i: int, dir: Vector2) -> void:
-	if level == 3:
+	if parts[i].has("sv"):
 		parts[i].sv += Vector2(-dir.x, dir.y) * -3.4
 
 

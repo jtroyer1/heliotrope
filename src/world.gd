@@ -2,7 +2,7 @@ class_name World
 extends Node3D
 ## The place behind the table. Rendered small and soft, then hung on the far wall.
 
-const FILES := ["seed", "word", "pattern", "memory", "dream", "storm", "dawn"]
+const FILES := ["seed", "word", "pattern", "memory", "dream", "storm", "dawn", "unify", "mirage", "flattery", "plenty"]
 
 var views: Array[SubViewport] = []
 var rects: Array[ColorRect] = []
@@ -48,7 +48,7 @@ static func material(l: int) -> ShaderMaterial:
 	m.shader = load("res://shaders/world/%s.gdshader" % FILES[l])
 	var L: Dictionary = Levels.DATA[l]
 	m.set_shader_parameter("noise_tex", Mats.t("res://assets/art/noise.png"))
-	if l == 1:
+	if l in [1, Levels.UNIFICATION]:
 		m.set_shader_parameter("hello_tex", Mats.t("res://assets/art/hello.png"))
 	for k: Array in [["c_base", "base"], ["c_deep", "deep"], ["c_ink", "ink"], ["c_a", "a"], ["c_b", "b"], ["c_c", "c"], ["c_sky", "sky"]]:
 		m.set_shader_parameter(k[0], L[k[1]])

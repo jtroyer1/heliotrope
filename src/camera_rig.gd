@@ -38,6 +38,7 @@ var _t := 0.0
 var _size := Vector2.ZERO
 ## fractions of the window the table may use: left, top, right, bottom
 var frame := Rect2(0.02, 0.02, 0.96, 0.96)
+var thin := 0.0                 # 1 for a phone held upright
 
 
 func _ready() -> void:
@@ -106,7 +107,7 @@ func fit(size: Vector2) -> void:
 	dist = best
 	base = Transform3D(b, b * cp)
 	_seats[Seat.PLAY] = base
-	var thin := clampf((1.45 - aspect) / 0.85, 0.0, 1.0)       # 1 for a phone held upright
+	thin = clampf((1.45 - aspect) / 0.85, 0.0, 1.0)
 	_seats[Seat.LOW] = _look(Vector2(0.45, 11.0), 0.6, lerpf(9.4, 23.0, thin), maxf(17.2, 6.4 / tx), lerpf(0.10, 0.48, thin) * ty)
 	_seats[Seat.FACE] = _look(Vector2(0.0, 14.6), 0.6, 36.0, maxf(8.6, 3.9 / tx), lerpf(-0.26, 0.0, thin) * ty)
 	if _go >= 1.0: _at = _seats[seat]

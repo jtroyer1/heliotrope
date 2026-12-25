@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Textures for the worlds behind the table: tiling noise, and a wall of hellos.
+"""Textures for the worlds behind the table: tiling noise, a wall of hellos, and
+the word on every brick of the tower.
 
-  python3 tools/make_world.py [folder with Noto fonts]
+  python3 tools/make_world.py [folder with Noto fonts] [bricks]      bricks: only those
 """
 import sys, os
 import numpy as np
@@ -10,6 +11,17 @@ from PIL import Image, ImageDraw, ImageFont
 OUT = os.path.join(os.path.dirname(__file__), "..", "assets", "art")
 FONTS = sys.argv[1] if len(sys.argv) > 1 else "/usr/share/fonts/truetype/noto"
 rng = np.random.default_rng(233)
+import tongues
+
+# ------------------------------------------------------ one word on every brick
+BW, BH = 512, 224
+sheet = np.zeros((9 * BH, 4 * BW), np.float32)
+for i, w in enumerate(tongues.WE + [["", "Akkadian", tongues.STONE, "cuneiform", ""]]):
+    r, c = divmod(i, 4)
+    sheet[r * BH:(r + 1) * BH, c * BW:(c + 1) * BW] = tongues.draw(w[2], w[3], BW, BH, FONTS)
+Image.fromarray((sheet * 255).astype(np.uint8), "L").save(os.path.join(OUT, "we.png"), optimize=True)
+print("we.png written;", len(tongues.WE), "words")
+if "bricks" in sys.argv: sys.exit()
 
 # ---------------------------------------------------------------- tiling noise
 N = 256

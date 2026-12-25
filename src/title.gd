@@ -94,19 +94,22 @@ func _draw() -> void:
 	# --- which hour
 	var lv := game.level
 	var D: Dictionary = Levels.DATA[lv]
-	var nm := "%d  %s" % [lv + 1, D.name]
-	_mid(hud.caps, Vector2(c, y - 12.0 * u), "BEGIN IN HOUR", 18.0 * u, Color(ink, 0.7 * al))
+	var night := lv < Levels.NIGHT
+	var nm: String = "%d  %s" % [lv + 1, D.name] if night else D.name
+	_mid(hud.caps, Vector2(c, y - 12.0 * u), "BEGIN IN HOUR" if night else ("BEGIN ON " if Levels.when(lv).begins_with("DAY") else "BEGIN IN ") + Levels.when(lv), 18.0 * u, Color(ink, 0.7 * al))
 	y += 34.0 * u
 	_mid(hud.deco, Vector2(c, y), nm, 42.0 * u, Color(_a.lerp(Color.WHITE, 0.3), al))
+	var reach := maxf(205.0 * u, hud.deco.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(int(42.0 * u), 6)).x * 0.5 + 46.0 * u)
 	for s: float in [-1.0, 1.0]:
-		var p := Vector2(c + s * 205.0 * u, y - 14.0 * u)
+		var p := Vector2(c + s * reach, y - 14.0 * u)
 		var hot := p.distance_to(hover) < 40.0 * u
 		var q := 13.0 * u * (1.25 if hot else 1.0)
 		draw_colored_polygon(PackedVector2Array([p + Vector2(s * q, 0), p + Vector2(-s * q * 0.7, -q * 1.1), p + Vector2(-s * q * 0.7, q * 1.1)]), Color(_a, al * (1.0 if hot else 0.75)))
 		buttons.append([Rect2(p - Vector2(50, 50) * u, Vector2(100, 100) * u), "prev" if s < 0.0 else "next"])
 	y += 30.0 * u
-	for i in 7:
-		var p := Vector2(c + (i - 3) * 30.0 * u, y)
+	for i in Levels.DATA.size():
+		# seven for the night, a breath, and four for what comes after it
+		var p := Vector2(c + (i - (Levels.DATA.size() - 1) * 0.5 + (0.35 if i >= Levels.NIGHT else -0.35)) * 30.0 * u, y)
 		if i == lv: draw_circle(p, 7.0 * u, Color(_a, al))
 		else: draw_arc(p, 5.0 * u, 0, TAU, 18, Color(ink, 0.55 * al), 1.6 * u, true)
 		buttons.append([Rect2(p - Vector2(15, 18) * u, Vector2(30, 36) * u), "hour%d" % i])

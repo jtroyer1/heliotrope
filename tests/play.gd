@@ -1,6 +1,7 @@
 extends SceneTree
 ## Whole games, played by the autopilot as fast as the machine can go.
 ##   godot --headless --path . --script tests/play.gd -- seed=1 level=0 minutes=20 skill=1 log=1
+## `stop=1` ends each game where its first level ends
 ## `trace=50,60,0.1 game=1` writes down where the balls were, between two times of one game
 
 var a := {"seed": "1", "level": "0", "minutes": "20", "skill": "0.8", "log": "0", "games": "1"}
@@ -16,7 +17,7 @@ func _go() -> void:
 	var stage := Stage.new()
 	root.add_child(stage)
 	stage.setup()
-	for l in 7: stage.build(l)
+	for l in Levels.DATA.size(): stage.build(l)
 	stage.props = stage._sets[0]
 	stage.around = stage._rounds[0]
 	stage.show_level(0)
@@ -49,7 +50,7 @@ func _go() -> void:
 		var last := 0
 		var up_at := 0.0
 		var ups := []
-		while t < float(a.minutes) * 60.0 and g.st != Game.St.ATTRACT:
+		while t < float(a.minutes) * 60.0 and g.st != Game.St.ATTRACT and not (a.has("stop") and ups.size() > 0):
 			g.update(DT)
 			stage.beat = 0.0
 			stage.update(DT, g.focus(), true)

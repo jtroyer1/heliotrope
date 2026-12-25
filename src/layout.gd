@@ -49,6 +49,7 @@ enum Lamp {
 	NOT_YET,
 	GEM_RAMP_L, GEM_RAMP_R, GEM_ORBIT_L, GEM_ORBIT_R,
 	EYE_L, EYE_R,
+	DAY_1, DARK_1, DARK_2, DAY_2,
 	COUNT,
 }
 
@@ -626,6 +627,10 @@ func _lamps() -> void:
 	for i in 7:
 		var a := deg_to_rad(270.0 + (i - 3) * 11.6)
 		put.call(Lamp.HOUR_1 + i, FIELD_C + Vector2(cos(a), sin(a)) * 3.42, (i - 3) * 11.6)
+	# the night is under the flower, and the days go over the top of it
+	for i in 4:
+		var a := deg_to_rad(90.0 + [27.5, 14.0, -14.0, -27.5][i])
+		put.call(Lamp.DAY_1 + i, FIELD_C + Vector2(cos(a), sin(a)) * 3.44)
 	for i in 4:
 		put.call(Lamp.X2 + i, Vector2(-0.93 + i * 0.62, 4.32 - (0.0 if i in [1, 2] else -0.09)))
 	put.call(Lamp.NOT_YET, Vector2(0.0, 3.2))

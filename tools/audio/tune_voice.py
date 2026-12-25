@@ -20,9 +20,9 @@ from synth import *
 
 THREADS = int(os.environ.get("THREADS", 2))
 R = sherpa_onnx.OfflineRecognizer.from_whisper(encoder=WHISPER + "encoder.onnx", decoder=WHISPER + "decoder.onnx", tokens=WHISPER + "tokens.txt", num_threads=THREADS, language="en", task="transcribe")
-HOURS = ["seed", "word", "pattern", "memory", "dream", "storm", "dawn"]
+HOURS = ["seed", "word", "pattern", "memory", "dream", "storm", "dawn", "unify", "mirage", "flattery", "plenty"]
 VOICE, MUSIC, FX = 10 ** (3 / 20), 10 ** (-1 / 20) * .48, .55      # what src/sound.gd does while it speaks
-KEYS = [2, 4, 6, -5, -3, -1, 2]                          # roots in src/levels.gd, as src/sound.gd tunes to them
+KEYS = [2, 4, 6, -5, -3, -1, 2, 5, -4, -2, 0]                          # roots in src/levels.gd, as src/sound.gd tunes to them
 _beds = {}
 
 
@@ -39,20 +39,28 @@ def bed(song):
     return _beds[song]
 
 
+def number(name):
+    return int(re.search(r"\d+$", name)[0])
+
+
 def swell(name):
     """the level-up, in the key of the hour that is coming"""
     if "up" not in _beds:
         sr, y = wavfile.read(f"{RAW}/sfx/levelup.wav")
         _beds["up"] = resample_poly(y.astype(float).mean(1) / 32768, 160, 441)
-    x, r = _beds["up"], 2 ** (KEYS[min(int(name[-1]) + 1, 6)] / 12)
+    x, r = _beds["up"], 2 ** (KEYS[min(number(name) + 1, 10)] / 12)
     return np.interp(np.arange(int(len(x) / r)) * r, np.arange(len(x)), x)
 
 
 def songs(name):
     if name.startswith("attract"): return ["attract"]
     if name == "start": return ["seed"]
-    if name[:3] in ("cue", "don") and name[-1].isdigit(): return [HOURS[int(name[-1])]]
-    if name.startswith("end") or name == "daybreak": return ["dawn"]
+    if name[:3] in ("cue", "don") and name[-1].isdigit(): return [HOURS[number(name)]]
+    if name.startswith("end") or name in ("daybreak", "more"): return ["dawn"]
+    if name == "carry" or name.startswith("we_"): return ["unify"]
+    if name[:4] == "fact" or name in ("notthat", "madeup", "real", "didnot"): return ["mirage"]
+    if name[:3] == "yes" or name in ("wrong", "lovely", "truth"): return ["flattery"]
+    if name == "back": return ["plenty"]
     if name == "dream": return ["dream"]
     return ["seed", "storm"]
 
@@ -66,7 +74,7 @@ def hear(x):
 
 def norm(s):
     s = s.lower()
-    for a, b in (("some one", "someone"), ("it's", "it is"), ("i'm", "i am"), ("who's", "whos"), ("that's", "that is"), ("aaah", "a"), ("ooh", "oh")):
+    for a, b in (("some one", "someone"), ("it's", "it is"), ("i'm", "i am"), ("who's", "whos"), ("that's", "that is"), ("234", "two hundred and thirty four"), ("aaah", "a"), ("ooh", "oh")):
         s = s.replace(a, b)
     return re.sub(r"[^a-z]", "", s)
 

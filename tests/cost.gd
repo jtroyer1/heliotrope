@@ -1,5 +1,6 @@
 extends SceneTree
 ## What each part of the picture costs (software renderer: only the ratios mean anything).
+##   godot --path . --script tests/cost.gd -- --test [only=7,8,9,10]
 var main: Node
 func _initialize() -> void: _go()
 
@@ -22,7 +23,10 @@ func _go() -> void:
 	g.auto = true
 	var s: Stage = main.stage
 	print("level      all  -world  -around  -props  -table  -halos  -lightbuf  -hud    logic")
-	for l in 7:
+	var only := PackedStringArray()
+	for a in OS.get_cmdline_user_args(): if a.begins_with("only="): only = a.trim_prefix("only=").split(",")
+	for l in Levels.DATA.size():
+		if only.size() > 0 and not str(l) in only: continue
 		g.start(l)
 		for i in 60 * 6: main._process(1.0 / 60.0)
 		var row := "%-8s" % Levels.DATA[l].name

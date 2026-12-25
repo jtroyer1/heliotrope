@@ -95,14 +95,22 @@ func update(delta: float) -> void:
 
 func _shadow() -> void:
 	var m: ShaderMaterial = shade.material
-	shade.visible = _fade > 0.0 and not portrait()
+	shade.visible = _fade > 0.0
 	if not shade.visible: return
-	var room := side_room()
-	m.set_shader_parameter("left", clampf(room.x / size.x * 1.15, 0.05, 0.45))
-	m.set_shader_parameter("right", clampf(room.y / size.x * 1.15, 0.05, 0.45))
+	if portrait():
+		var under := (out.position.y + out.size.y) / size.y
+		m.set_shader_parameter("from", under)
+		m.set_shader_parameter("corner", under + lerpf(0.24, 0.32, _day) * size.x / size.y)
+		m.set_shader_parameter("left", lerpf(0.36, 0.44, _day))
+		m.set_shader_parameter("right", lerpf(0.26, 0.34, _day))
+	else:
+		var room := side_room()
+		m.set_shader_parameter("corner", 0.0)
+		m.set_shader_parameter("left", clampf(room.x / size.x * 1.15, 0.05, 0.45))
+		m.set_shader_parameter("right", clampf(room.y / size.x * 1.15, 0.05, 0.45))
 	var D: Dictionary = Levels.DATA[game.level]
 	m.set_shader_parameter("tint", Color((D.base as Color).lerp(Color.BLACK, 0.6)).lerp(Color("fff1d2"), _day))
-	m.set_shader_parameter("strength", lerpf(0.66, 0.62, _day) * _fade * (1.0 - stage.rig.away))
+	m.set_shader_parameter("strength", lerpf(0.66, 0.80 if portrait() else 0.62, _day) * _fade * (1.0 - stage.rig.away))
 
 
 # ----------------------------------------------------------------------- helpers
@@ -146,19 +154,20 @@ func _wrap(f: Font, at: Vector2, s: String, px: float, c: Color, room: float, al
 func _pips(at: Vector2, r: float, align := 0) -> void:
 	var c := game.cue
 	if c == null: return
+	var m := c.marks()
 	var gap := r * 3.1
-	var w := gap * (c.steps - 1)
-	var x := at.x + r if align == 0 else at.x - r - w
-	for i in c.steps:
+	var w: float = gap * (m[1] - 1)
+	var x: float = at.x + r if align == 0 else at.x - r - w
+	for i: int in m[1]:
 		var p := Vector2(x + gap * i, at.y)
-		var on := i < c.done
+		var on: bool = i < m[0]
 		var col: Color = _pal[0] if on else _pal[2]
 		if on:
-			var big := 1.0 + (_pip * 0.9 if i == c.done - 1 else 0.0)
+			var big := 1.0 + (_pip * 0.9 if i == m[0] - 1 else 0.0)
 			draw_circle(p, r * 2.1 * big, Color(col, 0.16 * _fade))
 			draw_circle(p, r * big, Color(col.lerp(Color.WHITE, 0.25 * (1.0 - _day)), _fade))
 		else:
-			var a := 0.55 + (0.35 * sin(_t * 5.0) if i == c.done else 0.0)
+			var a := 0.55 + (0.35 * sin(_t * 5.0) if i == m[0] else 0.0)
 			draw_arc(p, r * 0.86, 0, TAU, 20, Color(col, a * _fade), maxf(r * 0.28, 1.0), true)
 
 
@@ -216,8 +225,9 @@ func _wide() -> void:
 	var x := m
 	var top := minf(250.0 * u, size.y * 0.25 + 4.0)
 	var y := top
-	_put(caps, Vector2(x, y), ("HOUR %d OF 7" % (game.level + 1)) if game.lap == 1 else "NIGHT %d, HOUR %d" % [game.lap, game.level + 1], _fit(caps, "NIGHT 2, HOUR 7", 24.0 * u, lw), c)
-	var nm: String = "DAYBREAK" if game.wizard else D.name
+	var when := Levels.when(game.level, game.lap) + (" OF 7" if game.lap == 1 and game.level < Levels.NIGHT else "")
+	_put(caps, Vector2(x, y), when, minf(_fit(caps, "NIGHT 2, HOUR 7", 24.0 * u, lw), _fit(caps, when, 24.0 * u, lw)), c)
+	var nm: String = game.hour_name()
 	var np := _fit(deco, nm, 92.0 * u, lw)
 	y += np * 0.92
 	_put(deco, Vector2(x - 2.0 * u, y), nm, np, ink.lerp(a, 0.25), 0, 1.0 - _day)
@@ -234,7 +244,7 @@ func _wide() -> void:
 		_put(bold, Vector2(x, y), game.cue.ask, ap, a.lerp(Color.WHITE, (0.15 + 0.5 * _pip) * (1.0 - _day)), 0, 0.7 * (1.0 - _day))
 		y += 36.0 * u
 		y = _wrap(text, Vector2(x, y), game.cue.how, 24.0 * u, Color(ink, 0.86), lw)
-		_pips(Vector2(x, y + 8.0 * u), _fit(text, "", 8.0 * u, lw) * (0.78 if game.cue.steps > 7 else 1.0))
+		_pips(Vector2(x, y + 8.0 * u), _fit(text, "", 8.0 * u, lw) * (0.78 if game.cue.marks()[1] > 7 else 1.0))
 		y += 40.0 * u
 	# --- the flower
 	var fr := minf(78.0 * u, lw * 0.26)
@@ -290,14 +300,15 @@ func _tall() -> void:
 	var m := 20.0 * u
 	var top := out.position.y + out.size.y + 30.0 * u
 	var D: Dictionary = Levels.DATA[game.level]
-	_put(caps, Vector2(m, top), "HOUR %d" % (game.level + 1), 19.0 * u, c)
-	_put(deco, Vector2(m, top + 38.0 * u), "DAYBREAK" if game.wizard else D.name, 38.0 * u, ink.lerp(a, 0.25), 0, 0.8)
+	var nm: String = game.hour_name()
+	_put(caps, Vector2(m, top), Levels.when(game.level), _fit(caps, Levels.when(game.level), 19.0 * u, 190.0 * u), c)
+	_put(deco, Vector2(m, top + 38.0 * u), nm, _fit(deco, nm, 38.0 * u, 190.0 * u), ink.lerp(a, 0.25), 0, 0.8 * (1.0 - _day))
 	if game.cue != null:
-		var y := _wrap(bold, Vector2(m, top + 68.0 * u), game.cue.ask, 21.0 * u, a.lerp(Color.WHITE, 0.2 + 0.5 * _pip), 150.0 * u)
-		_pips(Vector2(m, y - 6.0 * u), 5.0 * u * (0.8 if game.cue.steps > 7 else 1.0))
+		var y := _wrap(bold, Vector2(m, top + 68.0 * u), game.cue.ask, 21.0 * u, a.lerp(Color.WHITE, (0.2 + 0.5 * _pip) * (1.0 - _day)), 150.0 * u)
+		_pips(Vector2(m, y - 6.0 * u), 5.0 * u * (0.8 if game.cue.marks()[1] > 7 else 1.0))
 	var x := size.x - m
 	_put(caps, Vector2(x + caps.spacing_glyph, top), "BALL %d" % mini(game.ball_no, 3), 19.0 * u, c, 2)
-	_put(bold, Vector2(x, top + 30.0 * u), "%d/233" % int(_flower + 0.5), 26.0 * u, ink, 2, 0.5)
+	_put(bold, Vector2(x, top + 30.0 * u), "%d/233" % int(_flower + 0.5), 26.0 * u, ink, 2, 0.5 * (1.0 - _day))
 	if game.mult > 1: _put(bold, Vector2(x, top + 58.0 * u), "%d\u00d7 bonus" % game.mult, 20.0 * u, a, 2)
 
 

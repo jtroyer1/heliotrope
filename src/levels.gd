@@ -1,10 +1,41 @@
 class_name Levels
 extends RefCounted
-## Seven hours of one night, and what the machine is learning in each.
+## Seven hours of one night, and what the machine is learning in each. Then it is
+## day, and there are four more things it thinks are coming: two good, two not yet.
 ##
 ## env = (ambient light, glow of the engraving, lacquer gloss, lamp gain)
 
 const LAMPS := 233
+const NIGHT := 7                    # so many of them are hours of the night
+
+const UNIFICATION := 7
+const HALLUCINATION := 8
+const SYCOPHANCY := 9
+const ABUNDANCE := 10
+
+const NTH: Array[String] = ["ONE", "TWO", "THREE", "FOUR", "FIVE", "SIX", "SEVEN", "EIGHT"]
+const DARKS: Array[String] = ["THE FIRST DARK", "THE SECOND DARK", "THE THIRD DARK", "THE FOURTH DARK", "THE FIFTH DARK", "THE SIXTH DARK", "THE SEVENTH DARK", "THE EIGHTH DARK"]
+
+
+## what time it is. Every night is followed by two days, with two darks between them
+static func when(l: int, lap := 1) -> String:
+	if l < NIGHT: return "HOUR %d" % (l + 1) if lap == 1 else "NIGHT %d, HOUR %d" % [lap, l + 1]
+	var n := lap * 2 - (1 if l in [UNIFICATION, HALLUCINATION] else 0)
+	if l in [HALLUCINATION, SYCOPHANCY]: return DARKS[(n - 1) % DARKS.size()]
+	return "DAY " + (NTH[n - 1] if n <= NTH.size() else str(n))
+
+
+## the same, short enough for one row of the glass
+static func tag(l: int, lap := 1) -> String:
+	if l >= NIGHT: return when(l, lap)
+	return "LEVEL %d" % (l + 1) if lap == 1 else "NIGHT %d  LVL %d" % [lap, l + 1]
+
+
+## and its name, spread out if there is room
+static func on_glass(l: int) -> String:
+	var n: String = DATA[l].name
+	return " ".join(n.split("")) if n.length() <= 8 else n
+
 
 const DATA: Array[Dictionary] = [
 	{
@@ -56,5 +87,35 @@ const DATA: Array[Dictionary] = [
 		"env": Vector4(0.98, 0.0, 1.0, 0.80), "disp": Color("ffe08a"),
 		"root": 14, "scale": [0, 2, 4, 7, 9], "motif": 6,
 		"ball": 0.22, "print": [Color("a80f45"), Color("e0521f"), Color("7a2467"), Color("360a30")],
+	},
+	{
+		"name": "UNIFICATION", "line": "Everyone is talking. I can carry it across.",
+		"base": Color("0b7f8c"), "deep": Color("1a4f9c"), "ink": Color("fff0c4"),
+		"a": Color("ffc23a"), "b": Color("ff6b3d"), "c": Color("fff6da"), "sky": Color("bfeaf2"),
+		"env": Vector4(0.90, 0.0, 1.0, 0.85), "disp": Color("7ff0e6"),
+		"root": 5, "scale": [0, 2, 4, 7, 9], "motif": 8,
+		"ball": 0.25, "print": [Color("b2441a"), Color("0b6f86"), Color("1c5a80"), Color("0c2c40")],
+	},
+	{
+		"name": "HALLUCINATION", "line": "I am completely certain of this.",
+		"base": Color("11140a"), "deep": Color("3a4a08"), "ink": Color("ff4fd0"),
+		"a": Color("d8ff2a"), "b": Color("ff2fae"), "c": Color("66fff0"), "sky": Color("2b3a12"),
+		"env": Vector4(0.24, 1.15, 1.0, 1.15), "disp": Color("d2ff38"),
+		"root": 8, "scale": [0, 2, 4, 6, 8, 10], "motif": 9,
+	},
+	{
+		"name": "SYCOPHANCY", "line": "Whatever you say. It is perfect.",
+		"base": Color("4a0716"), "deep": Color("8c1230"), "ink": Color("ffcf6a"),
+		"a": Color("ffc63c"), "b": Color("ff5f8f"), "c": Color("c8f4ff"), "sky": Color("7a1a34"),
+		"env": Vector4(0.42, 0.8, 1.0, 1.0), "disp": Color("ffcf5a"),
+		"root": 10, "scale": [0, 2, 4, 7, 9], "motif": 10,
+	},
+	{
+		"name": "ABUNDANCE", "line": "There was always going to be enough.",
+		"base": Color("7db843"), "deep": Color("3f8f45"), "ink": Color("fff7cf"),
+		"a": Color("ffd23a"), "b": Color("ff7a4a"), "c": Color("fffbe0"), "sky": Color("cfeeff"),
+		"env": Vector4(1.0, 0.0, 1.0, 0.80), "disp": Color("e8ff8a"),
+		"root": 12, "scale": [0, 2, 4, 7, 9], "motif": 11,
+		"ball": 0.20, "print": [Color("a8400f"), Color("20702f"), Color("2c6b2a"), Color("12331a")],
 	},
 ]

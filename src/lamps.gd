@@ -39,6 +39,7 @@ var heat := PackedFloat32Array()
 var ins_mode := PackedInt32Array()
 var ins_col := PackedColorArray()
 var ins_flash := PackedFloat32Array()
+var cast := PackedFloat32Array()     # how much of its light reaches the wood. A lamp that is not there lights nothing
 var gi_level := 1.0
 var gi_target := 1.0
 var bump_flash := PackedFloat32Array([0, 0, 0])
@@ -80,6 +81,8 @@ func setup(l: Layout) -> void:
 	ins_mode.resize(Layout.Lamp.COUNT)
 	ins_col.resize(Layout.Lamp.COUNT)
 	ins_flash.resize(Layout.Lamp.COUNT)
+	cast.resize(Layout.Lamp.COUNT)
+	cast.fill(1.0)
 	for i in 8: flash_col.append(Color.WHITE)
 	chain.resize(l.chain_pos.size())
 	ears.resize(l.ear_pos.size())
@@ -252,12 +255,12 @@ func clear_shows() -> void:
 
 
 # --------------------------------------------------------------------- the frame
-func _put(row: int, i: int, c: Color) -> void:
+func _put(row: int, i: int, c: Color, throw := 1.0) -> void:
 	var o := (row * COLS + i) * 4
 	_data[o] = c.r
 	_data[o + 1] = c.g
 	_data[o + 2] = c.b
-	_data[o + 3] = 1.0
+	_data[o + 3] = throw
 
 
 ## one of the small bulbs: what it was told, and whatever is sweeping across the table
@@ -366,7 +369,7 @@ func update(delta: float) -> void:
 			var aa := atan2(d.y, d.x)
 			for s: Array in shows:
 				c += s[0].call(p, rr, aa, s[1])
-		_put(1, i, c * out)
+		_put(1, i, c * out, cast[i])
 
 	for i in layout.gi_pos.size():
 		var p := layout.gi_pos[i]

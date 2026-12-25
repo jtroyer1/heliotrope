@@ -28,6 +28,8 @@ var talk := 0.0
 var wake := 0.0
 var wake_goal := 0.1
 var flinch := 0.0
+var stray := 0.0                          # the two of them no longer look at the same thing
+var love := 0.0                           # hearts, where it used to have pupils
 var brow := PackedFloat32Array([0.0, 0.0])         # raised, 0..1: each answers to its own flipper
 var brow_goal := PackedFloat32Array([0.0, 0.0])
 var _brow_v := PackedFloat32Array([0.0, 0.0])
@@ -277,7 +279,9 @@ func update(delta: float, beat: float) -> void:
 		mat_lid[i].set_shader_parameter("shut", 1.0 - smoothstep(0.02, 0.28, o))
 		var breathe := 0.012 * sin(_t * 1.3)
 		lids[i].rotation.x = lerpf(0.0, -1.42, o) - breathe
-		mat_iris[i].set_shader_parameter("gaze", gaze)
+		var wander := Vector2(sin(_t * (0.7 + 0.24 * i) + i * 2.6), cos(_t * (0.9 - 0.3 * i) + i * 1.1)) * 0.95
+		mat_iris[i].set_shader_parameter("gaze", gaze.lerp(wander, stray * (0.9 if i == 0 else 0.55)))
+		mat_iris[i].set_shader_parameter("love", love)
 		mat_iris[i].set_shader_parameter("wake", clampf(wake * 0.6 + open[i] * 0.7, 0.0, 1.3))
 		mat_iris[i].set_shader_parameter("held", held[i])
 		mat_iris[i].set_shader_parameter("dilate", 0.45 + 0.35 * sin(_t * 0.7) * 0.5 + flinch * 0.5)

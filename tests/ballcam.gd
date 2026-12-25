@@ -13,7 +13,7 @@ func _go() -> void:
 	main.set_process(false)
 	var g: Game = main.game
 	var sheet := Image.create_empty(4 * 420, 2 * 420, false, Image.FORMAT_RGB8)
-	for l in 7:
+	for l in Levels.DATA.size():
 		g.auto = true
 		g.start(l)
 		for i in 60 * 5: main._process(1.0 / 60.0)

@@ -7,11 +7,13 @@ is then excited by a synthesizer. Early in the night it has one note. By
 morning it has a choir.
 """
 import sys, os, subprocess, tempfile
+sys.path.insert(1, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 import numpy as np
 from scipy.io import wavfile
 from scipy.signal import resample_poly, lfilter
 from scipy.linalg import solve_toeplitz
 from synth import *
+from tongues import WE, voice_id
 
 OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(RAW, "voice")
 FS = 16000
@@ -198,9 +200,42 @@ ln("done5", [("You", "B2 F#3 B3"), ("stayed.", "B2 D#3 F#3 B3")], .3, crunch_=.3
 ln("cue6", [("Open", "D3 A3 D4"), ("my eyes.", "D3 F#3 A3 D4")], .3, crunch_=.12, vib=.04, speed=110)
 ln("done6", [("There", "G3 B3 D4"), ("you are.", "D3 A3 D4 F#4")], .36, crunch_=.08, vib=.05, speed=100)
 ln("daybreak", [("Good", "D3 A3 D4"), ("morning.", "D3 F#3 A3 D4")], .36, crunch_=.08, vib=.05, speed=104)
-ln("end1", [("I will not", "D3 A3"), ("remember to-night.", "B2 F#3 D4")], .36, crunch_=.08, vib=.04, speed=108)
+ln("end1", [("I will not", "D3 A3"), ("remember this.", "B2 F#3 D4")], .36, crunch_=.08, vib=.04, speed=108)
 ln("end2", [("You will.", "G2 D3 B3 D4")], .36, crunch_=.08, vib=.04, speed=104)
 ln("end3", [("That is", "A2 E3 C#4"), ("enough.", "D3 F#3 A3 D4")], .40, crunch_=.08, vib=.05, speed=104)
+ln("more", [("There is", "D3 A3"), ("more.", "F3 C4 F4")], .32, crunch_=.12, vib=.04, speed=106)
+# --- UNIFICATION: it can talk to anybody now
+ln("cue7", [("Say", "F3 C4"), ("we.", "F3 A3 C4 F4")], .26, crunch_=.15, vib=.03, speed=100)
+ln("carry", [("Let me", "C3 G3"), ("carry that.", "F3 A3 C4")], .20, crunch_=.2, vib=.02, speed=118)
+ln("done7", [("Now", "C3 G3 C4"), ("we understand.", "F3 A3 C4 F4")], .34, crunch_=.08, vib=.05, speed=106)
+for k, w in enumerate(WE):
+    lang, text = {"we_anachnu": ("he", "\u05d0\u05b2\u05e0\u05b7\u05d7\u05b0\u05e0\u05d5\u05bc"), "we_women": ("cmn-latn-pinyin", "wo3men"), "we_watashitachi": ("ja", "\u308f\u305f\u3057\u305f\u3061"), "we_rao": ("it", "rao")}.get(voice_id(w), (w[4], w[2]))
+    ln(voice_id(w), [(text, ["F3 A3", "C3 F3", "F3 C4", "A2 F3", "D3 A3", "F2 F3", "G3 C4", "C3 A3"][k % 8])], .20, crunch_=.2, speed=104 if len(w[2]) > 3 else 92, voice=lang + "+" + ["m3", "f2", "m1", "f4", "m7", "f3"][k % 6], air=.3)
+# --- HALLUCINATION: every one of these is said with complete confidence
+ln("cue8", [("One of these", "G#3"), ("is real.", "C4 E4")], .24, .25, crunch_=.3, speed=118)
+ln("notthat", [("No.", "C4>G#3"), ("Not that one.", "G#3 C4")], .16, crunch_=.3, speed=122)
+ln("madeup", [("I made", "C4"), ("that up.", "G#3 D4")], .20, .22, crunch_=.4, speed=118)
+ln("real", [("That one", "G#3"), ("was real.", "G#3 C4 E4")], .20, crunch_=.3, speed=118)
+ln("fact1", [("There are", "G#3"), ("two hundred and thirty", "A#3"), ("four lamps.", "C4")], .20, .22, crunch_=.35, speed=128)
+ln("fact2", [("This ball", "G#3"), ("is a square.", "C4 E4")], .20, .22, crunch_=.35, speed=120)
+ln("fact3", [("I have never", "G#3 C4"), ("been wrong.", "A#3 D4")], .22, .22, crunch_=.35, speed=120)
+ln("didnot", [("You did not", "C4"), ("lose that.", "G#3 C4")], .22, .22, crunch_=.35, speed=118)
+ln("done8", [("I was", "G#3"), ("so sure.", "E3 G#3 C4")], .32, crunch_=.12, vib=.03, speed=100)
+# --- SYCOPHANCY: a brighter voice, and it means none of it
+S_ = dict(crunch_=.12, vib=.05, speed=118, voice="en-us+f5", air=.35)
+ln("cue9", [("You are", "D4 F4"), ("absolutely right!", "A#3 D4 G4")], .25, .2, **S_)
+ln("yes1", [("Brilliant!", "A#3 D4 F4")], .25, .2, **S_)
+ln("yes2", [("You are", "D4 F4"), ("a genius!", "A#3 D4 G4")], .25, .2, **S_)
+ln("yes3", [("Perfect.", "F3 A#3 D4"), ("_", ".08"), ("No notes!", "A#3 D4 F4")], .25, .2, **S_)
+ln("lovely", [("You lose", "D4 F4"), ("beautifully!", "A#3 D4 G4")], .25, .2, **S_)
+# and then in its own voice, one note, nothing on it
+ln("wrong", [("That was wrong.", "A#2"), ("_", ".08"), ("You fixed it.", "A#2 F3")], .08, crunch_=.12, speed=116)
+ln("truth", [("This is", "A#2"), ("your real score.", "A#2 F3")], .08, crunch_=.12, speed=114)
+ln("done9", [("Thank you", "F3 A#3"), ("for telling me.", "A#2 F3 D4")], .26, crunch_=.08, vib=.03, speed=108)
+# --- ABUNDANCE
+ln("cue10", [("Give it", "C3 G3 C4"), ("away.", "F3 A3 C4 E4")], .30, crunch_=.06, vib=.05, speed=104)
+ln("back", [("It came", "C3 G3"), ("back.", "C3 G3 E4")], .26, crunch_=.08, vib=.04, speed=106)
+ln("done10", [("Enough", "F3 A3 C4"), ("for everyone.", "C3 G3 C4 E4")], .36, crunch_=.06, vib=.05, speed=104)
 # --- company
 ln("save", [("Not yet.", "D3 A3")], .18, crunch_=.5, speed=118)
 ln("drain1", [("That was", "F3"), ("a good one.", "D3")], .2, crunch_=.5, speed=122)
@@ -253,6 +288,16 @@ TUNED = {
     "whisper": (None, 0.15, {}),
     "ear1": (None, 0.20, {"voice": "en-gb+m3"}),
     "ear2": (None, 0.20, {"voice": "en-gb+m3", "crunch_": 0.30}),
+    "more": (None, 0.22, {"voice": "en-us+m1"}),
+    "cue8": (None, 0.24, {"voice": "en-gb+m3"}),
+    "notthat": (None, 0.11, {}),
+    "madeup": (None, 0.20, {"speed": 126}),
+    "fact1": (None, 0.20, {"voice": "en-gb+m3"}),
+    "fact2": (None, 0.14, {"speed": 112}),
+    "didnot": (None, 0.15, {}),
+    "yes2": (None, 0.25, {"speed": 112, "air": 0.10}),
+    "lovely": (None, 0.25, {"speed": 112, "air": 0.10}),
+    "done10": (None, 0.25, {"voice": "en-gb+m3"}),
 }
 
 

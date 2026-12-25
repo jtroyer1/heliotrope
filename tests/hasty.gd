@@ -36,7 +36,7 @@ func _go() -> void:
 				var s: Stage = main.stage
 				n += 1
 				var strays := []
-				for i in 7:
+				for i in Levels.DATA.size():
 					if i != g.level and (s._sets[i].visible or s._rounds[i].visible): strays.append(i + 1)
 				if not strays.is_empty() or not s.props.visible or not s.around.visible:
 					bad += 1

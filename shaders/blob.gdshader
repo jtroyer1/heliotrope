@@ -5,7 +5,8 @@ global uniform highp sampler2D lamp_tex : filter_nearest, repeat_disable;
 varying flat vec3 col;
 void vertex() {
 	ivec2 id = ivec2(int(INSTANCE_CUSTOM.x + 0.5), int(INSTANCE_CUSTOM.y + 0.5));
-	col = texelFetch(lamp_tex, id, 0).rgb * INSTANCE_CUSTOM.z;
+	vec4 lamp = texelFetch(lamp_tex, id, 0);
+	col = lamp.rgb * lamp.a * INSTANCE_CUSTOM.z;
 }
 void fragment() {
 	vec2 d = UV * 2.0 - 1.0;

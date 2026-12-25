@@ -32,8 +32,8 @@ func _initialize() -> void:
 	root.add_child(props)
 	props.setup(int(a.level))
 	props.grow = 1.0
-	face.bloom_goal = 0.25 + int(a.level) * 0.16
-	face.wake_goal = 0.1 + int(a.level) * 0.14
+	face.bloom_goal = 0.25 + mini(int(a.level), 6) * 0.16
+	face.wake_goal = 0.1 + mini(int(a.level), 6) * 0.14
 	if a.has("open"):
 		for i in 2: face.open_goal[i] = float(a.open)
 	rig = CameraRig.new()
@@ -41,7 +41,7 @@ func _initialize() -> void:
 	world = World.new()
 	root.add_child(world)
 	world.setup()
-	around = WorldProps.new()
+	around = WorldProps.of(int(a.level))
 	root.add_child(around)
 	around.setup(int(a.level))
 	around.grow = 1.0

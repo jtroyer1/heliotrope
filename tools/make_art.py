@@ -3,11 +3,13 @@
 
 Everything on the table is drawn by code: signed-distance ink and inserts, an
 id map that tells the shader which lamp sits behind which pixel, baked
-occlusion under the walls, and seven full-table engravings, one per level.
+occlusion under the walls, and eleven full-table engravings, one per level.
 
     godot --headless --path . --script tools/dump_layout.gd
     python3 tools/make_art.py                      (--quick: not the engravings)
+    python3 tools/make_art.py engrave=8,9          only these engravings, and nothing else
     PREVIEW=/tmp python3 tools/make_art.py         also saves contact sheets there
+    NOTO=folder python3 tools/make_art.py          where the typefaces for the tower are
 """
 import json, math, os, sys
 import numpy as np
@@ -17,6 +19,8 @@ from scipy.spatial import cKDTree
 from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import tongues
 ROOT = os.path.dirname(HERE)
 OUT = os.path.join(ROOT, "assets", "art")
 L = json.load(open(os.path.join(HERE, "layout.json")))
@@ -172,7 +176,7 @@ def lamp_shape(name):
         return circ(c, 0.32)
     if name.startswith("KNOCK"):
         return smile(int(name[-1]) - 1)
-    if name.startswith("HOUR"):
+    if name.startswith("HOUR") or name.startswith("DAY") or name.startswith("DARK"):
         return circ(c, 0.235)
     if name in ("X2", "X3", "X4", "X5"):
         return circ(c, 0.235)
@@ -334,6 +338,17 @@ for i in range(7):
         for k in range(12):
             a = k / 12 * math.tau
             cv.drawPath(path([(c[0] + math.cos(a) * 0.115, c[1] + math.sin(a) * 0.115), (c[0] + math.cos(a) * 0.17, c[1] + math.sin(a) * 0.17)]), paint(1.0, 0.026))
+# and above it what comes after: day, dark, dark, day
+for name, day in (("DAY_1", 1), ("DARK_1", 0), ("DARK_2", 0), ("DAY_2", 1)):
+    c = lamps[name]["p"]
+    if day:
+        cv.drawPath(circ(c, 0.095), paint(1.0))
+        for k in range(8):
+            a = (k + 0.5) / 8 * math.tau
+            cv.drawPath(path([(c[0] + math.cos(a) * 0.125, c[1] + math.sin(a) * 0.125), (c[0] + math.cos(a) * 0.185, c[1] + math.sin(a) * 0.185)]), paint(1.0, 0.038))
+    else:                                       # something in front of the sun
+        cv.drawPath(circ(c, 0.165), paint(1.0))
+        cv.drawPath(circ((c[0] + (0.035 if name == "DARK_1" else -0.035), c[1] + 0.03), 0.105), paint(0.0))
 letters = grab(s_let)
 
 # one channel carries both: ink above 0.5, letters go to alpha of the id texture
@@ -396,14 +411,17 @@ def to8(a):
 
 
 base = np.dstack([to8(np.maximum(ink_sdf, let_sdf)), to8(ins_sdf), to8(fill), to8(ao)])
-Image.fromarray(base, "RGBA").save(os.path.join(OUT, "pf_base.png"), optimize=True)
+SOME = [int(k) for x in sys.argv[1:] if x.startswith("engrave=") for k in x[8:].split(",")]
+if not SOME:
+    Image.fromarray(base, "RGBA").save(os.path.join(OUT, "pf_base.png"), optimize=True)
 idt = np.dstack([ids[::SS, ::SS], kind[::SS, ::SS], np.zeros((H, W), np.uint8)])
-Image.fromarray(idt, "RGB").save(os.path.join(OUT, "pf_ids.png"), optimize=True)
+if not SOME:
+    Image.fromarray(idt, "RGB").save(os.path.join(OUT, "pf_ids.png"), optimize=True)
 
 if "--quick" in sys.argv:
     sys.exit()
 
-# =========================================================== the seven engravings
+# ========================================================== the eleven engravings
 print("engravings")
 
 
@@ -746,7 +764,312 @@ def stars():
     return grab(s)
 
 
-JOBS = [("seed", roots), ("word", words), ("pattern", penrose), ("memory", rings), ("dream", flow), ("storm", storm), ("dawn", dawn), ("stars", stars)]
+# ------------------------------------------------ the first two days, and the darks
+def tower():
+    """the tower as a bird sees it: one long course of bricks going round and round,
+    and on every brick somebody saying we"""
+    s = surface()
+    cv = s.getCanvas()
+    folder = os.environ.get("NOTO", "/usr/share/fonts/truetype/noto")
+    stock = []
+    for i, w in enumerate(tongues.WE + [["", "Akkadian", tongues.STONE, "cuneiform", ""]]):
+        stock.append(skia.Image.fromarray(np.dstack([(tongues.draw(w[2], w[3], 384, 168, folder, 0.90, 0.74) * 255).astype(np.uint8)] * 4).copy(), skia.kRGBA_8888_ColorType))
+    pitch, R0 = 0.66, FR + 0.52
+    rad = lambda a: R0 + pitch * a / math.tau
+    at = lambda a, dr=0.0: (FC[0] + math.cos(a) * (rad(a) + dr), FC[1] + math.sin(a) * (rad(a) + dr))
+    end = math.tau * (20.5 / pitch)
+    # the course itself, and a thinner line just inside it
+    for dr, w, v in ((0.0, 0.026, 1.0), (0.055, 0.010, 0.6), (pitch - 0.055, 0.010, 0.6)):
+        a, pts = 0.0, []
+        while a < end:
+            pts.append(at(a, dr))
+            a += 0.05 / rad(a)
+        cv.drawPath(path(pts), paint(v, w))
+    order, n, a = [], 0, 0.02
+    while a < end:
+        if not order:
+            order = list(rng.permutation(len(stock)))
+        long = rng.uniform(1.05, 1.45)
+        b = a + long / (rad(a) + pitch / 2)
+        cv.drawPath(path([at(a, 0.0), at(a, pitch)]), paint(1.0, 0.022))
+        m = (a + b) / 2
+        c = at(m, pitch / 2)
+        if within(c, -0.8) and c[1] > -0.6:
+            kind_ = n % 7
+            deg = math.degrees(m) - 90
+            flip = math.sin(m) < -0.12            # the lower half faces the reader too
+            x, y = px(c)
+            cv.save()
+            cv.translate(x, y)
+            cv.rotate(-(deg + (180 if flip else 0)))
+            if kind_ == 5:                         # a rosette, like the ones on the gate
+                for k in range(8):
+                    q = k / 8 * math.tau
+                    cv.drawCircle(math.cos(q) * 0.115 * S, math.sin(q) * 0.115 * S, 0.055 * S, paint(0.9))
+                cv.drawCircle(0, 0, 0.05 * S, paint(0.9))
+                for sg in (-1, 1):
+                    cv.drawCircle(sg * 0.36 * S, 0, 0.035 * S, paint(0.7))
+            elif kind_ == 2:                       # a chevron
+                for sg in (-1, 0, 1):
+                    q = skia.Path()
+                    q.moveTo((sg * 0.26 - 0.10) * S, -0.17 * S)
+                    q.lineTo((sg * 0.26 + 0.07) * S, 0)
+                    q.lineTo((sg * 0.26 - 0.10) * S, 0.17 * S)
+                    cv.drawPath(q, paint(0.75, 0.035))
+            else:
+                img = stock[order.pop()]
+                w, h = 1.04, 1.04 * 168 / 384
+                pt = skia.Paint(AntiAlias=True, BlendMode=skia.BlendMode.kPlus)
+                cv.drawImageRect(img, skia.Rect.MakeXYWH(-w / 2 * S, -h / 2 * S, w * S, h * S), skia.SamplingOptions(skia.FilterMode.kLinear, skia.MipmapMode.kLinear), pt)
+            cv.restore()
+            # some bricks are a shade darker; it was not all fired on one day
+            if rng.random() < 0.30:
+                g = [at(a + (b - a) * t, 0.05) for t in np.linspace(0.04, 0.96, 9)] + [at(a + (b - a) * t, pitch - 0.05) for t in np.linspace(0.96, 0.04, 9)]
+                cv.drawPath(path(g, True), skia.Paint(AntiAlias=True, Color=skia.ColorSetARGB(46, 255, 255, 255), BlendMode=skia.BlendMode.kPlus))
+        n += 1
+        a = b
+    return grab(s)
+
+
+def mirage():
+    """contour lines, drawn with great confidence, of a country made of eyes"""
+    n1 = ndi.zoom(noise2((PH // 6, PW // 6), 120, 21, 3), 6, order=1)[:PH, :PW]
+    n2 = ndi.zoom(noise2((PH // 6, PW // 6), 120, 22, 3), 6, order=1)[:PH, :PW]
+    eyes = []
+    want = [(-3.0, 21.9, 0.62), (3.7, 21.6, 0.72), (0.5, 23.7, 0.5), (-4.0, 16.0, 0.5), (4.75, 15.7, 0.5), (-3.9, 8.2, 0.6), (4.1, 7.0, 0.66), (0.0, 1.9, 0.62), (-3.6, 1.7, 0.5), (3.2, 0.9, 0.5), (-1.5, 11.95, 0.42), (1.6, 12.0, 0.42), (5.8, 11.4, 0.34), (-6.2, 8.4, 0.42), (-6.2, 2.4, 0.42), (5.8, 5.2, 0.32), (-1.9, 5.0, 0.36), (2.1, 4.8, 0.34)]
+    best = np.full((PH, PW), 99.0, np.float32)
+    for x, y, r in want:
+        tilt = rng.uniform(-0.5, 0.5)
+        eyes.append((x, y, r, tilt))
+        dx, dy = UX - x + n1 * 0.10, UY - y + n2 * 0.10
+        u = (dx * math.cos(tilt) + dy * math.sin(tilt)) / (r * 1.55)
+        v = (-dx * math.sin(tilt) + dy * math.cos(tilt)) / (r * 0.80)
+        # an almond: where two circles agree
+        k = 0.62
+        d = np.sqrt(u * u + (np.abs(v) + k) ** 2) - math.sqrt(1 + k * k)
+        np.minimum(best, (d * r * 1.3).astype(np.float32), out=best)
+        del dx, dy, u, v, d
+    f = best + 0.16 * n1 * np.clip(best, 0, 1.5) + 0.05 * n2
+    del n1, n2, best
+    # strips of it have slipped, and nobody has said anything
+    for _ in range(26):
+        y0 = int(rng.uniform(0, PH - 200))
+        h = int(rng.uniform(0.05, 0.30) * S)
+        f[y0:y0 + h] = np.roll(f[y0:y0 + h], int(rng.uniform(-0.5, 0.5) * S), axis=1)
+    gap = 0.150
+    ph = f / gap
+    line = np.abs(ph - np.round(ph)) * gap
+    w = 0.012 + 0.030 * (0.5 + 0.5 * np.sin(f * 2.3)) ** 2
+    out = np.clip((w - line) / 0.010 + 0.5, 0, 1) * (f > -0.01) * np.clip(1.15 - 0.10 * np.maximum(f, 0), 0.45, 1.0)
+    del ph, line, w
+    s = surface()
+    cv = s.getCanvas()
+    for i, (x, y, r, tilt) in enumerate(eyes):
+        # every one of them looks somewhere else, and one or two have a pupil too many
+        a = rng.uniform(0, math.tau)
+        for q in range(2 if i in (3, 8, 13) else 1):
+            c = (x + math.cos(a) * r * 0.20 + (q * 0.62 - (0.31 if i in (3, 8, 13) else 0)) * r, y + math.sin(a) * r * 0.14)
+            R = r * 0.52
+            cv.drawPath(circ(c, R), paint(0.0))
+            for k in range(40):
+                b = k / 40 * math.tau
+                cv.drawPath(path([(c[0] + math.cos(b) * R * 0.56, c[1] + math.sin(b) * R * 0.56), (c[0] + math.cos(b) * R * 0.94, c[1] + math.sin(b) * R * 0.94)]), paint(0.85, 0.012))
+            cv.drawPath(circ(c, R), paint(1.0, 0.028))
+            cv.drawPath(circ(c, R * 0.46), paint(1.0))
+            cv.drawPath(circ((c[0] - R * 0.16, c[1] + R * 0.18), R * 0.13), paint(0.0))
+    return np.clip(np.maximum(out, grab(s)), 0, 1)
+
+
+def damask():
+    """the wallpaper of a house where nobody ever says no"""
+    s = surface()
+    cv = s.getCanvas()
+    f = FONT("Limelight.ttf", 0.262)
+    W_, H_ = 2.30, 3.10
+    fill, edge = 0.46, 1.0
+
+    def sym(c, segs, v, w=None, k=1.0):
+        """half of a shape, and its reflection"""
+        for sg in (1, -1):
+            q = skia.Path()
+            P = lambda x, y: px((c[0] + sg * x * k, c[1] + y * k))
+            q.moveTo(*P(*segs[0]))
+            for g in segs[1:]:
+                if len(g) == 2: q.lineTo(*P(*g))
+                else: q.cubicTo(*P(g[0], g[1]), *P(g[2], g[3]), *P(g[4], g[5]))
+            q.close()
+            cv.drawPath(q, paint(v))
+            if w: cv.drawPath(q, paint(edge, w))
+
+    def motif(c):
+        # a heart with a crown on, in a wreath, in a mirror
+        sym(c, [(0, -0.62), (0.30, -0.36, 0.56, -0.10, 0.50, 0.16), (0.44, 0.42, 0.12, 0.44, 0.0, 0.18)], fill, 0.024)
+        sym(c, [(0, -0.40), (0.18, -0.24, 0.37, -0.06, 0.34, 0.11), (0.29, 0.28, 0.08, 0.28, 0.0, 0.11)], 0.0)
+        w = f.measureText("yes")                   # and what every one of them has to say
+        cv.drawString("yes", *[a + b for a, b in zip(px((c[0], c[1] - 0.075)), (-w / 2, 0))], f, paint(1.0))
+        sym(c, [(0, 0.40), (0.30, 0.40), (0.40, 0.72), (0.22, 0.58), (0.13, 0.82), (0.0, 0.60)], fill, 0.022)
+        for x, y in ((0.40, 0.77), (0.13, 0.88)):
+            for sg in (-1, 1):
+                cv.drawPath(circ((c[0] + sg * x, c[1] + y), 0.042), paint(1.0))
+        for j in range(8):                          # laurel, both sides
+            t = j / 7
+            a = -1.35 + 2.35 * t
+            for sg in (-1, 1):
+                x, y = 0.80 * math.cos(a), 0.86 * math.sin(a) + 0.02
+                for side in (-1, 1):
+                    d = a + math.pi / 2 + side * 0.72
+                    L_ = 0.25 - 0.07 * t
+                    p0 = (c[0] + sg * x, c[1] + y)
+                    tip = (c[0] + sg * (x + math.cos(d) * L_), c[1] + y + math.sin(d) * L_)
+                    nx, ny = -math.sin(d) * 0.055, math.cos(d) * 0.055
+                    mid = ((x + math.cos(d) * L_ * 0.5), y + math.sin(d) * L_ * 0.5)
+                    q = skia.Path()
+                    q.moveTo(*px(p0))
+                    q.quadTo(*px((c[0] + sg * (mid[0] + nx * 2), c[1] + mid[1] + ny * 2)), *px(tip))
+                    q.quadTo(*px((c[0] + sg * (mid[0] - nx * 2), c[1] + mid[1] - ny * 2)), *px(p0))
+                    cv.drawPath(q, paint(fill + 0.16))
+        sym((c[0], c[1] - 0.98), [(0, -0.22), (0.10, -0.12, 0.20, -0.02, 0.32, 0.02), (0.20, 0.10, 0.10, 0.08, 0.0, 0.20)], fill, 0.018)
+
+    def ogee(c):
+        # the frame: two s-curves that meet above and below, with a ribbon along them
+        for sg in (1, -1):
+            for k, w, v in ((1.0, 0.030, 1.0), (0.945, 0.012, 0.75), (1.055, 0.012, 0.75)):
+                pts = []
+                for t in np.linspace(-1, 1, 60):
+                    x = W_ / 2 * (0.5 + 0.5 * math.cos(t * math.pi)) ** 0.80 * k
+                    pts.append((c[0] + sg * x, c[1] + t * H_ / 2 * 1.0))
+                cv.drawPath(path(pts), paint(v, w))
+
+    for j in range(-1, 17):
+        for i in range(-4, 5):
+            c = (FC[0] + i * W_ + (W_ / 2 if j % 2 else 0.0), 0.55 + j * H_ / 2)
+            ogee(c)
+    for j in range(-1, 17):
+        for i in range(-4, 5):
+            c = (FC[0] + i * W_ + (W_ / 2 if j % 2 else 0.0), 0.55 + j * H_ / 2)
+            motif(c)
+    # and the flower gets a frame of its own
+    shp = circ(FC, FR + 0.66)
+    cv.drawPath(shp, paint(0.0))
+    n = 55
+    for k in range(n):
+        a = k / n * math.tau
+        cv.drawPath(circ((FC[0] + math.cos(a) * (FR + 0.60), FC[1] + math.sin(a) * (FR + 0.60)), 0.115), paint(fill))
+        cv.drawPath(circ((FC[0] + math.cos(a) * (FR + 0.60), FC[1] + math.sin(a) * (FR + 0.60)), 0.115), paint(1.0, 0.018))
+    return grab(s)
+
+
+def fields():
+    """from the same height as the tower: what everybody did once they could talk"""
+    s = surface()
+    cv = s.getCanvas()
+    # the farms: rings round the flower, cut into plots that get longer the further out
+    plots = []
+    r0 = FR + 0.50
+    ring = 0
+    while r0 < 19:
+        dr = (0.92, 1.18, 1.0, 1.34)[ring % 4]
+        n = int(math.tau * (r0 + dr / 2) / rng.uniform(1.35, 1.85))
+        off = rng.uniform(0, 1)
+        cuts = sorted((k + off + rng.uniform(-0.18, 0.18)) / n * math.tau for k in range(n))
+        for k in range(n):
+            a0, a1 = cuts[k], cuts[(k + 1) % n] + (math.tau if k == n - 1 else 0)
+            plots.append((r0, r0 + dr, a0, a1, ring))
+        r0 += dr
+        ring += 1
+    wob = [rng.uniform(0, math.tau, 3) for _ in range(40)]
+
+    def P(r, a):
+        # the hedges are old, and not quite straight
+        w = wob[int(round((r - FR) * 3)) % 40]
+        r2 = r + 0.05 * math.sin(a * 5 + w[0]) + 0.04 * math.sin(a * 11 + w[1])
+        return (FC[0] + math.cos(a) * r2, FC[1] + math.sin(a) * r2)
+
+    for ra, rb, a0, a1, ring in plots:
+        m = P((ra + rb) / 2, (a0 + a1) / 2)
+        if not within(m, -2.2) and m[1] > 1.0:
+            continue
+        g, t0, t1 = 0.055, a0 + 0.055 / ra, a1 - 0.055 / ra
+        N_ = max(4, int((t1 - t0) * ra / 0.12))
+        shp = path([P(ra + g, t0 + (t1 - t0) * i / N_) for i in range(N_ + 1)] + [P(rb - g, t1 + (t0 - t1) * i / N_) for i in range(N_ + 1)], True)
+        crop = int(rng.integers(0, 7))
+        cv.drawPath(shp, paint((0.10, 0.20, 0.06, 0.30, 0.14, 0.08, 0.24)[crop]))
+        cv.save()
+        cv.clipPath(shp, doAntiAlias=True)
+        if crop in (0, 1):                          # furrows, along or across
+            if crop == 0:
+                r = ra
+                while r < rb:
+                    cv.drawPath(path([P(r, t0 + (t1 - t0) * i / N_) for i in range(N_ + 1)]), paint(0.80, 0.020))
+                    r += 0.105
+            else:
+                a = t0
+                while a < t1:
+                    cv.drawPath(path([P(ra, a), P(rb, a)]), paint(0.80, 0.020))
+                    a += 0.110 / ra
+        elif crop == 2:                             # an orchard
+            r = ra + 0.20
+            while r < rb - 0.08:
+                a = t0 + 0.14 / r
+                while a < t1 - 0.06 / r:
+                    c = P(r, a)
+                    cv.drawPath(circ(c, 0.085), paint(0.62))
+                    cv.drawPath(circ((c[0] - 0.02, c[1] + 0.02), 0.040), paint(1.0))
+                    a += 0.24 / r
+                r += 0.24
+        elif crop == 3:                             # wheat, leaning
+            for _ in range(int((rb - ra) * (a1 - a0) * ra * 90)):
+                c = P(rng.uniform(ra, rb), rng.uniform(t0, t1))
+                cv.drawPath(path([c, (c[0] + 0.035, c[1] + 0.085)]), paint(0.95, 0.014))
+        elif crop == 4:                             # terraces with water in them
+            for k in range(5):
+                q = (4 - k + 0.8) * 0.105
+                cv.drawPath(shp, paint(0.80, q * 2 + 0.036))
+                cv.drawPath(shp, paint(0.08 + 0.05 * (k % 2), q * 2 - 0.012))
+        elif crop == 5:                             # flowers, for no reason
+            for _ in range(int((rb - ra) * (a1 - a0) * ra * 16)):
+                c = P(rng.uniform(ra, rb), rng.uniform(t0, t1))
+                for k in range(5):
+                    q = k / 5 * math.tau
+                    cv.drawPath(circ((c[0] + math.cos(q) * 0.045, c[1] + math.sin(q) * 0.045), 0.026), paint(0.9))
+        else:                                       # vines
+            r = ra + 0.08
+            while r < rb:
+                pts = [P(r + 0.03 * math.sin(i * 1.9), t0 + (t1 - t0) * i / (N_ * 2)) for i in range(N_ * 2 + 1)]
+                cv.drawPath(path(pts), paint(0.85, 0.030))
+                r += 0.17
+        cv.restore()
+        cv.drawPath(shp, paint(1.0, 0.022))
+        # a house wherever somebody wanted to live
+        if rng.random() < 0.16:
+            c = P(ra + 0.24, t0 + 0.26 / ra)
+            q = [(c[0] - 0.13, c[1] - 0.09), (c[0] + 0.13, c[1] - 0.09), (c[0] + 0.13, c[1] + 0.09), (c[0] - 0.13, c[1] + 0.09)]
+            cv.drawPath(path(q, True), paint(0.0))
+            cv.drawPath(path(q, True), paint(1.0, 0.026))
+            cv.drawPath(path([(c[0] - 0.13, c[1]), (c[0] + 0.13, c[1])]), paint(1.0, 0.018))
+    # trees along the lanes
+    for _ in range(900):
+        ra, rb, a0, a1, ring = plots[int(rng.integers(len(plots)))]
+        c = P(ra, rng.uniform(a0, a1))
+        if within(c, -0.2):
+            r = rng.uniform(0.045, 0.085)
+            cv.drawPath(circ(c, r), paint(0.0))
+            cv.drawPath(circ(c, r), paint(0.95, 0.018))
+            cv.drawPath(circ((c[0] - r * 0.2, c[1] + r * 0.2), r * 0.40), paint(0.8))
+    # a river that everybody shares
+    for w, v in ((0.62, 0.0), (0.50, 0.34)):
+        pts = [(-4.6 + 1.0 * math.sin(y * 0.42) + 0.35 * math.sin(y * 1.1 + 1), y) for y in np.linspace(-1, 26, 160)]
+        cv.drawPath(path(pts), paint(v, w))
+    for off, v in ((-0.27, 1.0), (0.27, 1.0), (-0.10, 0.75), (0.08, 0.75)):
+        pts = [(-4.6 + off + 1.0 * math.sin(y * 0.42) + 0.35 * math.sin(y * 1.1 + 1), y) for y in np.linspace(-1, 26, 160)]
+        cv.drawPath(path(pts), paint(v, 0.022))
+    cv.drawPath(circ(FC, FR + 0.46), paint(0.0))
+    cv.drawPath(circ(FC, FR + 0.48), paint(1.0, 0.03))
+    return grab(s)
+
+
+JOBS = [("seed", roots), ("word", words), ("pattern", penrose), ("memory", rings), ("dream", flow), ("storm", storm), ("dawn", dawn), ("stars", stars),
+        ("tower", tower), ("mirage", mirage), ("damask", damask), ("fields", fields)]
 FLOOR = half(INSIDE.astype(np.float32))
 
 
@@ -759,14 +1082,26 @@ def job(i):
     return m
 
 
+def save(M):
+    """four engravings to a picture"""
+    for k, name in enumerate("abc"):
+        Image.fromarray(np.dstack([to8(m) for m in M[k * 4:k * 4 + 4]]), "RGBA").save(os.path.join(OUT, "pf_motif_%s.png" % name), optimize=True)
+
+
 if __name__ == "__main__":
     import multiprocessing as mp
     with mp.get_context("fork").Pool(min(4, os.cpu_count() or 1)) as pool:
-        M = pool.map(job, range(len(JOBS)), chunksize=1)
-Image.fromarray(np.dstack([to8(m) for m in M[:4]]), "RGBA").save(os.path.join(OUT, "pf_motif_a.png"), optimize=True)
-Image.fromarray(np.dstack([to8(m) for m in M[4:]]), "RGBA").save(os.path.join(OUT, "pf_motif_b.png"), optimize=True)
-if os.environ.get("PREVIEW"):
-    P = os.environ["PREVIEW"]
-    Image.fromarray(np.concatenate([to8(m)[::2, ::2] for m in M], axis=1)).save(os.path.join(P, "preview_motifs.png"))
-    Image.fromarray(np.concatenate([to8(x) for x in (ink_sdf, ins_sdf, fill, ao, let_sdf)], axis=1)).resize((5 * 768, 1152)).save(os.path.join(P, "preview_base.png"))
-print("done")
+        M = pool.map(job, SOME or range(len(JOBS)), chunksize=1)
+    if SOME:
+        old = [np.asarray(Image.open(os.path.join(OUT, "pf_motif_%s.png" % k)).convert("RGBA").resize((W, H)), np.float32) / 255 for k in "abc"]
+        keep = [o[:, :, c] for o in old for c in range(4)]
+        for k, m in zip(SOME, M):
+            keep[k] = m
+        M = keep
+    save(M)
+    if os.environ.get("PREVIEW"):
+        P = os.environ["PREVIEW"]
+        Image.fromarray(np.concatenate([to8(M[k])[::2, ::2] for k in (SOME or range(len(M)))], axis=1)).save(os.path.join(P, "preview_motifs.png"))
+        if not SOME:
+            Image.fromarray(np.concatenate([to8(x) for x in (ink_sdf, ins_sdf, fill, ao, let_sdf)], axis=1)).resize((5 * 768, 1152)).save(os.path.join(P, "preview_base.png"))
+    print("done")

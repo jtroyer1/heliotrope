@@ -399,9 +399,11 @@ func set_motif(old: int, new: int) -> void:
 	var b := Mats.onehot(new)
 	mat_field.set_shader_parameter("mot_a0", a[0])
 	mat_field.set_shader_parameter("mot_b0", a[1])
+	mat_field.set_shader_parameter("mot_c0", a[2])
 	for m: ShaderMaterial in [mat_field, mat_ball]:
 		m.set_shader_parameter("mot_a1", b[0])
 		m.set_shader_parameter("mot_b1", b[1])
+		m.set_shader_parameter("mot_c1", b[2])
 
 
 func update(delta: float) -> void:

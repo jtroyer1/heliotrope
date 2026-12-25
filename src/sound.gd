@@ -17,12 +17,16 @@ const SONGS := {
 	"dream": [84.0, 48.0, ["bed", "body", "voice"]],
 	"storm": [140.0, 64.0, ["bed", "body", "voice"]],
 	"dawn": [126.0, 128.0, ["bed", "body", "voice"]],
+	"unify": [104.0, 64.0, ["bed", "body", "voice"]],
+	"mirage": [96.0, 60.0, ["bed", "body", "voice"]],
+	"flattery": [118.0, 64.0, ["bed", "body", "voice"]],
+	"plenty": [128.0, 64.0, ["bed", "body", "voice"]],
 	"together": [132.0, 64.0, ["bed"]],
 	"over": [72.0, 28.0, ["all"]],
 }
-const HOURS: Array[String] = ["seed", "word", "pattern", "memory", "dream", "storm", "dawn"]
-const LONG: Array[String] = ["bank", "coin", "cue", "cue_done", "drain", "extra", "fade", "jackpot", "lanes", "levelup", "lid", "lock", "moon", "push", "rain", "ramp_done", "save", "skill", "start", "super", "swirl", "think", "thunder", "tilt", "total", "unwind"]
-const SHORT: Array[String] = ["bump0", "bump1", "bump2", "combo", "drop", "flap", "flip_dn", "flip_up", "heart", "kickout", "knock", "knocker", "lane", "launch", "letter0", "letter1", "letter2", "letter3", "letter4", "lift", "metal0", "metal1", "move", "ok", "orbit", "petal", "pull", "rail", "ramp", "reset", "roll", "rubber", "sling", "spin", "target", "tick", "twang", "warn"]
+const HOURS: Array[String] = ["seed", "word", "pattern", "memory", "dream", "storm", "dawn", "unify", "mirage", "flattery", "plenty"]
+const LONG: Array[String] = ["applause", "babel", "bank", "coin", "cue", "cue_done", "drain", "everyone", "extra", "fade", "fanfare", "jackpot", "lanes", "levelup", "lid", "lock", "moon", "push", "rain", "ramp_done", "save", "skill", "start", "super", "swirl", "think", "thunder", "tilt", "total", "unwind"]
+const SHORT: Array[String] = ["brick", "bump0", "bump1", "bump2", "combo", "drop", "flap", "flip_dn", "flip_up", "give", "glitch", "heart", "home", "honest", "kickout", "knock", "knocker", "lane", "launch", "letter0", "letter1", "letter2", "letter3", "letter4", "lift", "metal0", "metal1", "move", "ok", "orbit", "petal", "pull", "rail", "ramp", "reset", "roll", "rubber", "sling", "slip", "spin", "target", "tick", "twang", "warn", "waver"]
 const LOOPS: Array[String] = ["roll", "rail", "rain", "lift"]
 const PANS := 5
 
@@ -55,6 +59,8 @@ var _stem := PackedFloat32Array([1.0, 0.0, 0.0])
 var _stem_goal := PackedFloat32Array([1.0, 0.0, 0.0])
 var _duck := 0.0
 var _ducked := 0.0
+var _ill := 0.0                      # how seasick the music is, 0 .. 1
+var _ill_goal := 0.0
 var _fx: Array[int] = []
 var _clock := 0.0
 var _t := 0.0
@@ -69,6 +75,10 @@ func setup() -> void:
 		return
 	_bus("Music", "Master")
 	_bus("Voice", "Master")
+	for side: Array in [["VoiceL", -0.6], ["VoiceR", 0.6]]:
+		var lean := AudioEffectPanner.new()
+		lean.pan = side[1]
+		AudioServer.add_bus_effect(_bus(side[0], "Master"), lean)
 	var lim := AudioEffectHardLimiter.new()
 	lim.ceiling_db = -0.8
 	lim.pre_gain_db = 0.0
@@ -202,8 +212,8 @@ func loop(n: String, gain: float, rate := 1.0) -> void:
 
 
 # ------------------------------------------------------------------------- speech
-## returns how long it will talk
-func say(n: String, urgent := false) -> float:
+## returns how long it will talk. `side` is who is talking: -1 the left of the table, 1 the right
+func say(n: String, urgent := false, side := 0) -> float:
 	if not ready_:
 		return 0.0
 	if talking > 0.15 and not urgent:
@@ -212,7 +222,7 @@ func say(n: String, urgent := false) -> float:
 	_queue.clear()
 	var d := 1.6
 	if _js != null:
-		d = float(_js.say(n, 0.0 if muted else 1.0))
+		d = float(_js.say(n, 0.0 if muted else 1.0, side * 0.6))
 	else:
 		if not _voices.has(n):
 			_voices[n] = load("res://assets/audio/voice/%s.ogg" % n)
@@ -222,12 +232,12 @@ func say(n: String, urgent := false) -> float:
 		_hushed = _mouth
 		_mouth = other
 		_mouth.stream = _voices[n]
+		_mouth.bus = ["VoiceL", "Voice", "VoiceR"][side + 1]
 		_mouth.volume_db = -80.0 if muted else 3.0
 		_mouth.play()
 		d = _voices[n].get_length()
 	talking = maxf(d - 0.55, 0.4)
 	return d
-
 
 
 # -------------------------------------------------------------------------- music
@@ -286,6 +296,14 @@ func stems(bed: float, body: float, voice: float) -> void:
 	_stem_goal = PackedFloat32Array([bed, body, voice])
 	if _js != null:
 		_js.stems(bed, body, voice)
+
+
+## the music goes slowly in and out of tune, because something underneath it is wrong
+func bend(amount: float) -> void:
+	if is_equal_approx(amount, _ill_goal): return
+	_ill_goal = amount
+	if _js != null:
+		_js.bend(amount)
 
 
 func _apply_stems(snap := false) -> void:
@@ -356,6 +374,9 @@ func update(delta: float) -> void:
 	for i in 3:
 		_stem[i] = move_toward(_stem[i], _stem_goal[i], delta * 0.8)
 	_apply_stems()
+	if _ill > 0.0 or _ill_goal > 0.0:
+		_ill = move_toward(_ill, _ill_goal, delta * 0.7)
+		for i in 2: _decks[i].pitch_scale = 1.0 + 0.036 * _ill * sin(_t * 3.4)
 	for i in 2:
 		_deck_gain[i] = move_toward(_deck_gain[i], _deck_goal[i], delta / _deck_fade[i])
 		_decks[i].volume_db = linear_to_db(maxf(_deck_gain[i] * (1.0 - 0.52 * _duck), 0.0011)) - 1.0

@@ -10,6 +10,11 @@ var rise := 0.0
 var t := 0.0
 var look_at := Vector2.ZERO
 var gust := 0.0
+var thin := 0.0                # 1 on a phone held upright: there is no room beside the table, only behind it
+var goal := 0.0                # how much of it has been built, or how many have been helped
+var have := 0.0
+var risen := 0.0               # 0 beside the table .. 1 behind it, in front of the sun
+var risen_goal := 0.0
 var items: Array = []          # {n, p, ph, s, ...}
 var whale: Node3D
 var mm: MultiMesh
@@ -29,6 +34,26 @@ func setup(l: int) -> void:
 		6: _sunflowers()
 	randomize()
 	_place(0.0)
+
+
+## the hours after dawn have more to build than these do
+static func of(l: int) -> WorldProps:
+	return Afterward.new() if l >= Levels.UNIFICATION else WorldProps.new()
+
+
+## how it looks when it is done, and before it is begun
+func finished() -> void: pass
+func begin() -> void: pass
+
+
+## a place out there that something can be sent to
+func window(_i: int) -> Vector3:
+	return to_global(Vector3(10.0, 5.0, -30.0))
+
+
+## and it has got there
+func arrive(_i: int, _what := 0) -> void:
+	pass
 
 
 func _mi(mesh: Mesh, mat: Material, parent: Node) -> MeshInstance3D:

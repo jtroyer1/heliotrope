@@ -6,11 +6,16 @@ uniform sampler2D base_tex : filter_linear_mipmap_anisotropic, repeat_disable;
 uniform highp sampler2D id_tex : filter_nearest, repeat_disable;
 uniform sampler2D motif_a : filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D motif_b : filter_linear_mipmap_anisotropic, repeat_disable;
+uniform sampler2D motif_c : filter_linear_mipmap_anisotropic, repeat_disable;
 uniform vec4 mot_a0;   // which engraving belongs to the old level (one-hot, first four)
 uniform vec4 mot_b0;
+uniform vec4 mot_c0;
 uniform vec4 mot_a1;   // and to the new one
 uniform vec4 mot_b1;
+uniform vec4 mot_c1;
 uniform float dark = 0.0;     // the storm: how far the dark has crept in
+uniform float swim = 0.0;     // the engraving will not keep still
+uniform float fault = 0.0;    // and here somebody has not been telling the truth about it
 
 varying vec3 wp;
 
@@ -40,8 +45,21 @@ void fragment() {
 	}
 	vec2 uv = tuv(p);
 	vec4 b = texture(base_tex, uv);
-	vec4 ma = texture(motif_a, uv);
-	vec4 mb = texture(motif_b, uv);
+	vec2 mu = uv;
+	if (swim > 0.001) {
+		mu += swim * 0.0042 * vec2(sin(p.y * 1.9 + TIME * 0.9) + 0.6 * sin(p.y * 4.3 - TIME * 1.4 + p.x), sin(p.x * 1.7 - TIME * 0.8) + 0.6 * sin(p.x * 3.9 + TIME * 1.1 + p.y));
+	}
+	float slip = 0.0;
+	if (fault > 0.001) {
+		// whole strips of it have been put back a little to one side
+		float row = floor(p.y * 2.6 + 0.5 * floor(p.x * 0.7));
+		float when = floor(TIME * 1.7 + hash12(vec2(row, 3.0)) * 5.0);
+		slip = step(1.0 - fault * 0.75, hash12(vec2(row, when)));
+		mu.x += slip * (hash12(vec2(when, row)) - 0.5) * 0.055;
+	}
+	vec4 ma = texture(motif_a, mu);
+	vec4 mb = texture(motif_b, mu);
+	vec4 mc = texture(motif_c, mu);
 	float w = wiped(p);
 	vec3 cb = mix(p_base0.rgb, p_base1.rgb, w);
 	vec3 cd = mix(p_deep0.rgb, p_deep1.rgb, w);
@@ -49,7 +67,7 @@ void fragment() {
 	vec3 ca = mix(p_a0.rgb, p_a1.rgb, w);
 	vec3 sky = mix(p_sky0.rgb, p_sky1.rgb, w);
 	vec4 env = mix(p_env0, p_env1, w);
-	float m = mix(dot(ma, mot_a0) + dot(mb, mot_b0), dot(ma, mot_a1) + dot(mb, mot_b1), w);
+	float m = mix(dot(ma, mot_a0) + dot(mb, mot_b0) + dot(mc, mot_c0), dot(ma, mot_a1) + dot(mb, mot_b1) + dot(mc, mot_c1), w);
 
 	vec3 lamp = lamps_at(p) * env.w;
 	float ins = aa(b.g, 0.5);

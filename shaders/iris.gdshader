@@ -6,6 +6,7 @@ uniform vec2 gaze = vec2(0.0);     // -1..1
 uniform float wake = 0.0;
 uniform float dilate = 0.4;
 uniform float held = 0.0;          // a ball is resting here
+uniform float love = 0.0;          // it only has eyes for you
 varying vec3 wp;
 void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 void fragment() {
@@ -33,8 +34,17 @@ void fragment() {
 	vec3 white = mix(cl, vec3(1.0), 0.5) * (0.10 + 0.22 * wake + env.x * 0.5 + dot(L, vec3(0.12))) * (1.0 - 0.75 * smoothstep(0.5, 1.0, r0));
 	float m_iris = 1.0 - smoothstep(iris_r - 0.02, iris_r + 0.02, r);
 	float m_pup = 1.0 - smoothstep(pup - 0.03, pup + 0.02, r);
+	if (love > 0.001) {
+		// a pupil in the shape of a heart, which is a bad shape for seeing with
+		vec2 k = (q + vec2(0.0, 0.05)) / (0.40 + 0.05 * pulse.x);
+		k.x = abs(k.x);
+		float hd = k.x + k.y > 1.0 ? length(k - vec2(0.25, 0.75)) - 0.3535 : min(length(k - vec2(0.0, 1.0)), length(k - 0.5 * max(k.x + k.y, 0.0))) * sign(k.x - k.y);
+		k.y += 0.5;
+		hd = k.x + k.y > 1.0 ? length(k - vec2(0.25, 0.75)) - 0.3535 : min(length(k - vec2(0.0, 1.0)), length(k - 0.5 * max(k.x + k.y, 0.0))) * sign(k.x - k.y);
+		m_pup = mix(m_pup, 1.0 - smoothstep(-0.03, 0.04, hd), love);
+	}
 	vec3 c = mix(white, iris * (0.10 + 1.7 * wake), m_iris);
-	c = mix(c, vec3(0.005) + a * held * 1.6, m_pup);
+	c = mix(c, vec3(0.005) + a * held * 1.6 + vec3(0.55, 0.0, 0.06) * love, m_pup);
 	// catch-lights
 	c += vec3(1.0) * smoothstep(0.10, 0.05, length(q - vec2(-0.17, 0.20))) * (0.25 + 0.9 * wake);
 	c += vec3(1.0) * smoothstep(0.05, 0.02, length(q - vec2(0.16, -0.14))) * 0.5 * wake;

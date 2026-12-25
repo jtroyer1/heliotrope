@@ -6,9 +6,11 @@ render_mode unshaded;
 uniform sampler2D base_tex : filter_linear_mipmap, repeat_disable;
 uniform sampler2D motif_a : filter_linear_mipmap, repeat_disable;
 uniform sampler2D motif_b : filter_linear_mipmap, repeat_disable;
+uniform sampler2D motif_c : filter_linear_mipmap, repeat_disable;
 uniform highp sampler2D id_tex : filter_nearest, repeat_disable;
 uniform vec4 mot_a1;
 uniform vec4 mot_b1;
+uniform vec4 mot_c1;
 uniform vec4 glow : source_color = vec4(1.0, 0.9, 0.7, 1.0);
 uniform float lit = 1.0;
 varying vec3 wp;
@@ -34,7 +36,7 @@ void fragment() {
 	if (uv.x > 0.0 && uv.x < 1.0 && uv.y > 0.0 && uv.y < 1.0) {
 		float lod = clamp(log2(1.0 + t * 1.6), 0.0, 5.0);
 		vec4 b = textureLod(base_tex, uv, lod);
-		float m = dot(textureLod(motif_a, uv, lod), mot_a1) + dot(textureLod(motif_b, uv, lod), mot_b1);
+		float m = dot(textureLod(motif_a, uv, lod), mot_a1) + dot(textureLod(motif_b, uv, lod), mot_b1) + dot(textureLod(motif_c, uv, lod), mot_c1);
 		vec3 cl = mix(p_line0.rgb, p_line1.rgb, w);
 		vec3 paint = mix(mix(p_base0.rgb, p_base1.rgb, w), mix(p_deep0.rgb, p_deep1.rgb, w), b.b);
 		paint = mix(paint, cl, m * 0.6);

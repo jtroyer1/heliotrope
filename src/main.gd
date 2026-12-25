@@ -1,6 +1,8 @@
 extends Node
 ## Puts the machine together, plugs in the hands and switches it on.
 
+const PICK := [KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9, KEY_0, KEY_MINUS]
+
 var stage: Stage
 var snd: Sound
 var game: Game
@@ -48,7 +50,8 @@ func _ready() -> void:
 
 ## one thing per frame, so the picture never freezes while it wakes
 func _boot() -> void:
-	var total := 18.0
+	var n := Levels.DATA.size()
+	var total := 4.0 + 2.0 * n
 	var done := 0.0
 	var tick := func() -> void:
 		title.boot = minf(done / total, 0.99)
@@ -69,14 +72,14 @@ func _boot() -> void:
 	if store.muted: snd.set_muted(true)
 	done += 1.0; tick.call()
 	await get_tree().process_frame
-	for l in 7:
+	for l in n:
 		stage.build(l)
 		done += 1.0; tick.call()
 		await get_tree().process_frame
 	stage.props = stage._sets[0]
 	stage.around = stage._rounds[0]
 	stage.show_level(0)
-	for l in 7:
+	for l in n:
 		stage.rehearse(l)
 		stage.point_at([Vector2.ZERO])
 		stage.beacons[0][0].visible = true
@@ -89,7 +92,7 @@ func _boot() -> void:
 	stage.point_at([])
 	stage.beacons[0][0].visible = false
 	stage.moons[0][0].visible = false
-	for i in 7: stage._park(stage._sets[i], stage._rounds[i])
+	for i in n: stage._park(stage._sets[i], stage._rounds[i])
 	stage.show_level(0)
 	game = Game.new()
 	game.setup(stage, snd, glass, store)
@@ -215,7 +218,7 @@ func _key(e: InputEventKey) -> void:
 		elif is_go:
 			_act("start")
 			g.pull = true          # still holding it? Then you are already holding the plunger
-		elif k >= KEY_1 and k <= KEY_7: _act("hour%d" % (k - KEY_1))
+		elif k in PICK: _act("hour%d" % PICK.find(k))
 		return
 	if is_left: g.left = true
 	elif is_right: g.right = true

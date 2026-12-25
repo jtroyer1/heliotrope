@@ -13,7 +13,11 @@ window.HelioAudio = (() => {
   lim.threshold.value = -9; lim.knee.value = 8; lim.ratio.value = 7; lim.attack.value = 0.003; lim.release.value = 0.16;
   const last = ctx.createGain(); last.gain.value = 0.84;   // a little air above the loudest moment
   lim.connect(last); last.connect(ctx.destination);
-  const master = G(1, lim), music = G(0.86, master), fx = G(0.95, master), mouth = G(1.33, master);
+  const master = G(1, lim), fx = G(0.95, master), mouth = G(1.33, master);
+  // music goes through a short delay. When the delay sways, the pitch does; the beat stays where it was
+  const sway = ctx.createDelay(0.1), swing = ctx.createOscillator(), depth = G(0, sway.delayTime);
+  sway.delayTime.value = 0; swing.frequency.value = 0.54; swing.connect(depth); swing.start(); sway.connect(master);
+  const music = G(0.86, sway);
   const pans = [];
   for (let i = 0; i < 9; i++) {
     if (ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = -0.62 + 1.24 * i / 8; p.connect(fx); pans.push(p); } else pans.push(fx);
@@ -70,9 +74,10 @@ window.HelioAudio = (() => {
     async load(root, onBytes) {
       base = root;
       man = JSON.parse(new TextDecoder().decode(await get(root + "manifest.json")));
-      const jobs = [];
+      const jobs = [], late = [];
       for (const [n, ext] of Object.entries(man.sfx)) jobs.push([n, root + "sfx/" + n + "." + ext]);
-      for (const n of man.voice) jobs.push(["v:" + n, root + "voice/" + n + ".mp3"]);
+      // one word in many languages: nobody needs it before the first day
+      for (const n of man.voice) (n.startsWith("we_") ? late : jobs).push(["v:" + n, root + "voice/" + n + ".mp3"]);
       let k = 0;
       const worker = async () => {
         while (k < jobs.length) {
@@ -83,7 +88,9 @@ window.HelioAudio = (() => {
       await Promise.all(Array.from({ length: 8 }, worker));
       const dec = [...raw.entries()].map(async ([n, ab]) => { try { buf.set(n, await decode(ab)); } catch (e) { /* silence is fine */ } raw.delete(n); });
       await Promise.all(dec);
-      fetchSong("attract").then(() => fetchSong("seed"));
+      fetchSong("attract").then(() => fetchSong("seed")).then(async () => {
+        for (const [n, url] of late) { try { buf.set(n, await decode(await get(url))); } catch (e) { /* silence is fine */ } }
+      });
     },
     unlock() { woken = true; if (ctx.state !== "running") settle(); },
     state: () => ctx.state,
@@ -118,11 +125,13 @@ window.HelioAudio = (() => {
       l.g.gain.setTargetAtTime(gain, t, 0.05);
       l.s.playbackRate.setTargetAtTime(Math.min(Math.max(rate, 0.3), 3), t, 0.05);
     },
-    say(n, gain) {
+    say(n, gain, pan) {
       const b = buf.get("v:" + n);
       if (!b) return 1.2;
       if (words) { words.g.gain.setTargetAtTime(0, ctx.currentTime, 0.02); words.s.stop(ctx.currentTime + 0.12); }
-      const s = ctx.createBufferSource(), g = G(gain, mouth), mine = words = { s, g };
+      let to = mouth;
+      if (pan && ctx.createStereoPanner) { to = ctx.createStereoPanner(); to.pan.value = pan; to.connect(mouth); }
+      const s = ctx.createBufferSource(), g = G(gain, to), mine = words = { s, g };
       s.buffer = b; s.connect(g); s.start();
       // when it speaks, everything else steps back
       const t = ctx.currentTime;
@@ -132,7 +141,7 @@ window.HelioAudio = (() => {
         m.setValueAtTime(low, t + Math.max(b.duration - 0.6, 0.3));
         m.linearRampToValueAtTime(up, t + b.duration + 0.25);
       }
-      s.onended = () => { g.disconnect(); if (words === mine) words = null; };
+      s.onended = () => { g.disconnect(); if (to !== mouth) to.disconnect(); if (words === mine) words = null; };
       return b.duration;
     },
     music(n, fade) {
@@ -150,6 +159,11 @@ window.HelioAudio = (() => {
         stem[i] = v;
         if (now && now.g.length > 1) now.g[i].gain.setTargetAtTime(v, ctx.currentTime, 0.45);
       });
+    },
+    bend(k) {
+      const t = ctx.currentTime;
+      depth.gain.setTargetAtTime(0.0106 * k, t, 0.5);
+      sway.delayTime.setTargetAtTime(0.0125 * k, t, 0.5);
     },
     pos() { return now && ctx.state === "running" ? Math.max(ctx.currentTime - now.t0 - (ctx.outputLatency || 0.02), 0) % now.L : -1; },
     mute(m) { master.gain.setTargetAtTime(m ? 0 : 1, ctx.currentTime, 0.02); },

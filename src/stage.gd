@@ -23,8 +23,18 @@ var level := 0
 var beat := 0.0
 var beacons: Array = []                 # [node, material, power, goal, position]
 var moons: Array = []                   # [node, material, scale, goal]
+var flights: Flights
 var dark := 0.0                         # the storm's tide, 0..1
 var storm_flash := 0.0
+# things that are wrong with what it sees, 0 .. 1. The hours after dawn set these
+var swim := 0.0                         # the engraving will not keep still
+var stray := 0.0                        # its eyes wander off
+var ghost := 0.0                        # there is a second ball, and it is not there
+var fault := 0.0                        # strips of the table are not where they should be
+var love := 0.0                         # it only has eyes for you
+var _ails := PackedFloat32Array([0.0, 0.0, 0.0, 0.0, 0.0])
+var _ghost: MeshInstance3D
+var _ghost_mat: ShaderMaterial
 
 var _sets: Array[PropSet] = []
 var _rounds: Array[WorldProps] = []
@@ -60,6 +70,22 @@ func setup() -> void:
 	world.setup()
 	_beacons()
 	_moons()
+	flights = Flights.new()
+	add_child(flights)
+	var sm := SphereMesh.new()
+	sm.radius = Layout.BALL_R
+	sm.height = Layout.BALL_R * 2.0
+	_ghost_mat = Mats.make("ghost")
+	_ghost = MeshInstance3D.new()
+	_ghost.mesh = sm
+	_ghost.material_override = _ghost_mat
+	_ghost.visible = false
+	add_child(_ghost)
+
+
+## well again
+func calm() -> void:
+	swim = 0.0; stray = 0.0; ghost = 0.0; fault = 0.0; love = 0.0
 
 
 ## Everything a level needs is built once, up front, so that turning into it
@@ -69,7 +95,7 @@ func build(l: int) -> void:
 	add_child(p)
 	p.setup(l)
 	_sets.append(p)
-	var a := WorldProps.new()
+	var a := WorldProps.of(l)
 	add_child(a)
 	a.setup(l)
 	_rounds.append(a)
@@ -96,6 +122,9 @@ func rehearse(l: int) -> void:
 			_sets[i].update(0.016, 0.0, Vector2.ZERO)
 			_rounds[i].update(0.016, 0.0)
 	world.set_level(0, l)
+	_ghost.visible = l == Levels.HALLUCINATION
+	flights.brick(0, Vector2(0, 6), 0)
+	flights.seeds(lay.field_pos, 1, Vector3(0, 2, 0), Color.WHITE, Color.WHITE)
 
 
 func _palette(slot: int, l: int) -> void:
@@ -125,6 +154,7 @@ func show_level(l: int) -> void:
 	around.visible = true
 	around.grow = 1.0
 	around.grow_goal = 1.0
+	around.finished()
 	_palette(0, l)
 	_palette(1, l)
 	var L: Dictionary = Levels.DATA[l]
@@ -133,8 +163,7 @@ func show_level(l: int) -> void:
 	world.set_level(0, l)
 	world.set_level(1, -1)
 	_wipe = Vector4(C.x, C.y, FAR, 0.0)
-	face.bloom_goal = 0.25 + l * 0.16
-	face.wake_goal = 0.1 + l * 0.14
+	_awake(l)
 
 
 ## become the next one, from the middle of the sunflower outward
@@ -185,8 +214,14 @@ func _swap_props() -> void:
 	around.visible = true
 	around.grow = 0.0
 	around.grow_goal = 1.0
-	face.bloom_goal = 0.25 + _next * 0.16
-	face.wake_goal = 0.1 + _next * 0.14
+	around.begin()
+	_awake(_next)
+
+
+## its petals open a little further every hour, and once it is day they stay open
+func _awake(l: int) -> void:
+	face.bloom_goal = 0.25 + mini(l, 6) * 0.16
+	face.wake_goal = 0.1 + mini(l, 6) * 0.14
 
 
 func turning() -> bool:
@@ -218,17 +253,18 @@ func _beacons() -> void:
 		beacons.append([mi, m, 0.0, 0.0, Vector2.ZERO])
 
 
-## where columns of light should stand: an array of table positions
-func point_at(spots: Array) -> void:
+## where columns of light should stand: an array of table positions, and how untrue each of them is
+func point_at(spots: Array, lies := []) -> void:
 	for k in beacons.size():
 		var b: Array = beacons[k]
 		var here: Vector2 = b[4]
-		if k < spots.size():
+		if k < spots.size() and spots[k] != Vector2.INF:
 			if here != spots[k] and b[2] > 0.02:
 				b[3] = 0.0           # fade out first, then move
 			else:
 				b[4] = spots[k]
 				b[3] = 1.0
+				b[1].set_shader_parameter("fake", lies[k] if k < lies.size() else 0.0)
 		else:
 			b[3] = 0.0
 
@@ -271,6 +307,20 @@ func update(delta: float, look: Vector2, has_ball: bool) -> void:
 	storm_flash = maxf(storm_flash - delta * 3.2, 0.0)
 	RenderingServer.global_shader_parameter_set("pulse", Vector4(beat, 0.0, 0.0, storm_flash * storm_flash))
 	view.mat_field.set_shader_parameter("dark", dark)
+	var want := [swim, stray, ghost, fault, love]
+	# whoever has asked for things to keep still gets the lies without the seasickness
+	if rig.still: want = [0.0, stray, ghost, fault * 0.3, love]
+	for i in 5: _ails[i] = move_toward(_ails[i], want[i], delta * [0.6, 0.6, 2.5, 1.2, 0.5][i])
+	view.mat_field.set_shader_parameter("swim", _ails[0])
+	view.mat_field.set_shader_parameter("fault", _ails[3])
+	face.stray = _ails[1]
+	face.love = _ails[4]
+	_ghost.visible = _ails[2] > 0.01 and not sim.balls.is_empty()
+	if _ghost.visible:
+		# the same ball, on the other side of a mirror that is not there either
+		var b := sim.balls[0]
+		_ghost.position = Geo.w3(Vector2(clampf(-b.p.x, -4.9, 4.9), b.p.y), b.z + Layout.BALL_R)
+		_ghost_mat.set_shader_parameter("power", _ails[2] * (0.8 + 0.2 * sin(_t * 19.0)))
 	lamps.beat = beat
 	view.update(delta)
 	face.look_at = look
@@ -281,6 +331,7 @@ func update(delta: float, look: Vector2, has_ball: bool) -> void:
 		if p.grow <= 0.0 and p.grow_goal <= 0.0: p.visible = false
 	for a: WorldProps in ([around, _old_around] if _old_around != null and _old_around != around else [around]):
 		a.look_at = look
+		a.thin = 1.0 if rig.pitch > 50.0 else 0.0
 		a.update(delta, beat)
 		if a.grow <= 0.0 and a.grow_goal <= 0.0: a.visible = false
 	for b: Array in beacons:
@@ -297,4 +348,5 @@ func update(delta: float, look: Vector2, has_ball: bool) -> void:
 		mi.scale = Vector3.ONE * maxf(m[2], 0.01)
 	lamps.update(delta)
 	rig.update(delta, look, has_ball)
+	flights.update(delta, rig.cam)
 	world.update(delta, rig.cam, _wipe if _turning else Vector4(C.x, C.y, -1.0, 0.0))

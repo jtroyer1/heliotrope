@@ -1,0 +1,138 @@
+shader_type canvas_item;
+render_mode unshaded;
+#include "world.gdshaderinc"
+// A plain between two rivers, on a working day. Everybody is on the way to the
+// same place, and what they are all saying goes round the sun.
+uniform sampler2D hello_tex : filter_linear_mipmap, repeat_enable;
+
+float puffs(vec2 p, float sc, float seed, float t) {
+	float x = p.x * sc + seed * 5.37 + t;
+	float ci = floor(x);
+	float h = 0.0;
+	for (int j = -1; j <= 1; j++) {
+		float id = ci + float(j);
+		float r = 0.50 + 0.42 * h11(id + seed * 31.0);
+		float dx = x - (id + 0.5 + 0.5 * (h11(id * 1.7 + seed) - 0.5));
+		h = max(h, sqrt(max(r * r - dx * dx, 0.0)) / sc * 0.80);
+	}
+	return h;
+}
+
+void fragment() {
+	vec2 p = space(UV);
+	float t = TIME;
+	float hz = 0.085;
+	vec3 zen = vec3(0.01, 0.36, 0.78);
+	vec3 mid = vec3(0.22, 0.95, 1.05);
+	vec3 low = vec3(1.75, 1.22, 0.66);
+	vec3 c = mix(mid, zen, smoothstep(0.14, 0.56, p.y));
+	c = mix(low, c, smoothstep(hz - 0.02, hz + 0.20, p.y));
+	// the sun, as they used to carve it: four points, and water between them
+	vec2 sc = vec2(0.0, 0.27 + 0.05 * rise);
+	vec2 m = p - sc;
+	float r = length(m);
+	float ang = atan(m.x, m.y);
+	float R = 0.265;
+	c += vec3(1.0, 0.85, 0.50) * exp(-max(r - R, 0.0) * 3.6) * (0.55 + 0.12 * pulse.x + 0.3 * flash);
+	// what everybody is saying. At first every ring turns its own way
+	float dr = 0.062;
+	float rr = (r - R - 0.030) / dr;
+	float ring = floor(rr);
+	if (ring >= 0.0 && ring < 9.0) {
+		float mid_r = R + 0.030 + (ring + 0.5) * dr;
+		float n = max(1.0, floor(TAU_ * mid_r / (16.0 * dr) + 0.5));
+		float own = (mod(ring, 2.0) < 0.5 ? 1.0 : -1.0) * (0.020 + 0.012 * h11(ring + 3.0));
+		float turn = t * mix(own, 0.016, smoothstep(0.15, 0.9, rise)) + h11(ring) * 3.0;
+		float u = ang / TAU_ * n + turn;
+		float row = floor(h11(ring + 11.0) * 16.0);
+		vec2 q = vec2(u, (row + 1.0 - fract(rr)) / 16.0);
+		vec2 gx = vec2(dFdx(ang / TAU_ * n), dFdx(-rr / 16.0));
+		vec2 gy = vec2(dFdy(ang / TAU_ * n), dFdy(-rr / 16.0));
+		if (abs(ang) > 3.0) { gx.x = 0.004; gy.x = 0.004; }
+		float w = textureGrad(hello_tex, q, gx, gy).r;
+		float clear = 1.0 - 0.72 * smoothstep(0.46, 0.60, abs(p.x));
+		c = mix(c, vec3(1.7, 1.45, 0.95), w * (0.34 + 0.34 * rise + 0.25 * flash) * clear * smoothstep(hz, hz + 0.05, p.y));
+	}
+	float star = abs(sin(ang * 2.0));
+	float wave = 0.5 + 0.5 * sin(r * 70.0 - ang * 0.0 + 2.2 * cos(ang * 8.0) - t * 0.6);
+	float disc = 1.0 - smoothstep(R - 0.003, R + 0.003, r);
+	vec3 sunc = mix(vec3(1.0, 0.72, 0.24) * 2.0, vec3(1.0, 0.94, 0.66) * 3.0, smoothstep(R, 0.0, r));
+	float pt = smoothstep(0.02, -0.02, star * r - (R - r) * 0.42);
+	sunc = mix(sunc * (0.80 + 0.24 * wave), vec3(1.0, 0.97, 0.80) * 3.2, pt);
+	c = mix(c, sunc, disc);
+	// far hills
+	float hill = hz + 0.018 + 0.030 * wander(p.x * 0.55 + 0.2, 0.31, 3, vec4(1.0, 0.0, 0.0, 0.0)) + 0.012 * wander(p.x * 1.9, 0.62, 3, vec4(0.0, 1.0, 0.0, 0.0));
+	c = mix(c, vec3(0.55, 0.92, 1.05), smoothstep(0.003, -0.003, p.y - hill) * 0.75);
+	// clouds stand on the horizon
+	for (int k = 0; k < 3; k++) {
+		float fk = float(k);
+		float base = hz + 0.150 - 0.060 * fk;
+		float h = puffs(p, 4.6 - fk * 0.5, fk + 2.0, t * 0.010 * (1.0 + fk * 0.5)) * 0.72 * smoothstep(-0.05, 0.25, wander(p.x * 0.5 + fk * 0.31 + t * 0.001, 0.2 + 0.2 * fk, 4, vec4(0.0, 1.0, 0.0, 0.0)) + 0.14);
+		float d = base + h - p.y;
+		float a = smoothstep(0.0, 0.006, d) * smoothstep(-0.028, 0.012, p.y - base + 0.03);
+		vec3 cc = mix(vec3(2.1, 1.95, 1.65), vec3(0.75, 1.10, 1.18), smoothstep(0.0, 0.11, d));
+		c = mix(c, cc, a * 0.80);
+	}
+	// the plain. Farther is higher, so that is where the fields get small
+	if (p.y < hz) {
+		float z = 1.0 / (hz - p.y + 0.10);
+		vec2 g = vec2(p.x * z, z);
+		float px = fwidth(g.x) + fwidth(g.y);
+		vec2 plot = g * vec2(3.4, 3.0);
+		plot.x += 0.45 * floor(plot.y) + 0.10 * sin(g.y * 3.0);
+		vec2 id = floor(plot);
+		vec2 f = fract(plot);
+		float h = h12(id + 3.0);
+		vec3 land = mix(vec3(1.02, 0.72, 0.32), vec3(0.50, 0.70, 0.24), smoothstep(0.35, 0.62, h));
+		land = mix(land, vec3(0.16, 0.58, 0.42), step(0.80, h));
+		float far = smoothstep(7.5, 2.0, z);
+		float rows = 0.5 + 0.5 * sin((h12(id + 9.0) > 0.5 ? f.x : f.y) * 50.0);
+		land *= 1.0 - 0.20 * rows * far * smoothstep(0.05, 0.015, px);
+		float hedge = smoothstep(0.07, 0.03, min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y)));
+		land = mix(land, vec3(0.34, 0.80, 0.84), hedge * 0.70 * far);
+		land *= 1.30;
+		// two rivers
+		for (int k = 0; k < 2; k++) {
+			float s = k == 0 ? -1.0 : 1.0;
+			float x = s * (0.62 + 0.20 * z) + 0.20 * sin(z * 1.9 + s * 2.0) + 0.05 * sin(z * 5.1);
+			float w = 0.085 + 0.012 * z;
+			float d = abs(g.x - x);
+			float glint = pow(0.5 + 0.5 * sin(g.y * 40.0 + g.x * 14.0 - t * 2.0 + 5.0 * nz(g * 0.5).r), 6.0);
+			land = mix(land, vec3(1.25, 1.02, 0.60), smoothstep(w + 0.055, w + 0.010, d) * 0.7);
+			land = mix(land, mix(vec3(0.05, 0.58, 0.86), vec3(1.8, 1.6, 1.15), glint * 0.5 + 0.30 * smoothstep(2.5, 9.0, z)), smoothstep(w, w - 0.02, d));
+		}
+		// every road there is, and people on it
+		vec2 gate = vec2(0.375, -0.015);
+		float gz = 1.0 / (hz - gate.y + 0.10);
+		vec2 q = g - vec2(gate.x * gz, gz);
+		float d = length(q);
+		float a = atan(q.x, -q.y) / TAU_ * 17.0;
+		a += 0.16 * sin(d * 1.7 + floor(a + 0.5) * 2.0) * smoothstep(0.0, 1.0, d);
+		float lane = floor(a);
+		float way = abs(fract(a) - 0.5) * d * TAU_ / 17.0;
+		float road = smoothstep(0.052, 0.036, way) * smoothstep(0.1, 0.5, d);
+		land = mix(land, vec3(1.75, 1.42, 0.92), road * 0.85);
+		float walk = d * 8.0 + t * (0.55 + 0.30 * h11(lane + 2.0)) + h11(lane) * 9.0;
+		float who = h12(vec2(floor(walk), lane));
+		float body = smoothstep(0.30, 0.20, length(vec2(fract(walk) - 0.5, (way - 0.012) * 8.0)));
+		vec3 robe = who > 0.80 ? vec3(1.5, 0.30, 0.12) : (who > 0.55 ? vec3(0.08, 0.20, 0.75) : vec3(0.45, 0.16, 0.10));
+		land = mix(land, robe, body * step(0.42, who) * smoothstep(0.1, 0.5, d));
+		// haze
+		land = mix(land, vec3(1.40, 1.20, 0.88), smoothstep(3.6, 10.0, z) * 0.85);
+		c = mix(c, land, smoothstep(0.0, 0.004, hz - p.y));
+	}
+	// birds, going the same way for once
+	for (int k = 0; k < 9; k++) {
+		float fk = float(k);
+		vec2 lead = vec2(fract(t * 0.013 + 0.2) * 2.6 - 1.3, 0.36 + 0.03 * sin(t * 0.2));
+		float s = mod(fk, 2.0) < 0.5 ? 1.0 : -1.0;
+		vec2 b = lead + vec2(-0.034 * ceil(fk * 0.5), s * 0.020 * ceil(fk * 0.5));
+		vec2 q = (p - b) / 0.0125;
+		float fl = 0.35 + 0.45 * sin(t * 7.0 + fk * 0.6);
+		float ax = abs(q.x);
+		float yy = q.y - ax * fl + ax * ax * 0.38;
+		c = mix(c, vec3(2.0, 1.95, 1.8), clamp(1.0 - smoothstep(0.12, 0.28, abs(yy) + max(ax - 1.35, 0.0) * 2.0), 0.0, 1.0) * 0.9);
+	}
+	c += vec3(1.0, 0.9, 0.6) * flash * 0.12;
+	COLOR = vec4(finish(c * 0.92, FRAGCOORD.xy), 1.0);
+}
