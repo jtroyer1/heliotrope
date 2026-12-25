@@ -84,10 +84,12 @@ void fragment() {
 		slip = step(1.0 - fault * 0.75, hash12(vec2(row, when)));
 		mu.x += slip * (hash12(vec2(when, row)) - 0.5) * 0.055;
 	}
-	vec4 ma = texture(motif_a, mu);
+	// (all twelve engravings lie in four pictures. Look only into those that are out: the old one and the new)
 	vec4 mb = texture(motif_b, mu);
-	vec4 mc = texture(motif_c, mu);
-	float md = texture(motif_d, mu).r;
+	vec2 mm = vec2(dot(mb, mot_b0), dot(mb, mot_b1));
+	if (mot_a0 != vec4(0.0) || mot_a1 != vec4(0.0)) { vec4 q = texture(motif_a, mu); mm += vec2(dot(q, mot_a0), dot(q, mot_a1)); }
+	if (mot_c0 != vec4(0.0) || mot_c1 != vec4(0.0)) { vec4 q = texture(motif_c, mu); mm += vec2(dot(q, mot_c0), dot(q, mot_c1)); }
+	if (mot_d0.x + mot_d1.x > 0.0) { mm += texture(motif_d, mu).r * vec2(mot_d0.x, mot_d1.x); }
 	float w = wiped(p);
 	vec3 cb = mix(p_base0.rgb, p_base1.rgb, w);
 	vec3 cd = mix(p_deep0.rgb, p_deep1.rgb, w);
@@ -95,7 +97,7 @@ void fragment() {
 	vec3 ca = mix(p_a0.rgb, p_a1.rgb, w);
 	vec3 sky = mix(p_sky0.rgb, p_sky1.rgb, w);
 	vec4 env = mix(p_env0, p_env1, w);
-	float m = mix(dot(ma, mot_a0) + dot(mb, mot_b0) + dot(mc, mot_c0) + md * mot_d0.x, dot(ma, mot_a1) + dot(mb, mot_b1) + dot(mc, mot_c1) + md * mot_d1.x, w);
+	float m = mix(mm.x, mm.y, w);
 	if (grid > 0.0 && w < 1.0) { m += bricks(p) * (1.0 - w); }
 	float mine = mix(many0, many, w);
 	if (mine > 0.0) { cl = mix(cl, own(p, cl), mine); }

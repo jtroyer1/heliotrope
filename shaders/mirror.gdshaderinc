@@ -29,16 +29,21 @@ vec3 table_seen(vec2 p0, float h, vec3 r, float w, vec4 env, float soft) {
 	if (uv.x <= 0.0 || uv.x >= 1.0 || uv.y <= 0.0 || uv.y >= 1.0) { return box; }
 	float lod = clamp(log2(1.0 + t * 1.6) + soft, 0.0, 5.0);
 	vec4 b = textureLod(base_tex, uv, lod);
-	float m = dot(textureLod(motif_a, uv, lod), mot_a1) + dot(textureLod(motif_b, uv, lod), mot_b1) + dot(textureLod(motif_c, uv, lod), mot_c1) + textureLod(motif_d, uv, lod).r * mot_d1.x;
+	// (twelve engravings lie in four pictures. Only one of them is out)
+	float m = 0.0;
+	if (mot_a1 != vec4(0.0)) { m = dot(textureLod(motif_a, uv, lod), mot_a1); }
+	else if (mot_b1 != vec4(0.0)) { m = dot(textureLod(motif_b, uv, lod), mot_b1); }
+	else if (mot_c1 != vec4(0.0)) { m = dot(textureLod(motif_c, uv, lod), mot_c1); }
+	else { m = textureLod(motif_d, uv, lod).r * mot_d1.x; }
 	vec3 cl = mix(p_line0.rgb, p_line1.rgb, w);
 	vec3 paint = mix(mix(p_base0.rgb, p_base1.rgb, w), mix(p_deep0.rgb, p_deep1.rgb, w), b.b);
 	paint = mix(paint, cl, m * 0.6);
-	vec3 lamp = lamps_at(at) * env.w;
+	vec3 lamp = textureLod(light_buf, uv, 0.0).rgb * LB_SCALE * env.w;
 	vec3 c = paint * (env.x + lamp) * b.a;
-	vec2 idk = texture(id_tex, uv).rg;
 	float ins = smoothstep(0.45, 0.6, b.g);
-	if (ins > 0.01 && (idk.g < 0.25 || idk.g > 0.75)) {
-		c = mix(c, texelFetch(lamp_tex, ivec2(int(idk.r * 255.0 + 0.5), idk.g > 0.5 ? 1 : 0), 0).rgb * 1.1 + 0.02, ins);
+	if (ins > 0.01) {
+		vec2 idk = textureLod(id_tex, uv, 0.0).rg;
+		if (idk.g < 0.25 || idk.g > 0.75) { c = mix(c, texelFetch(lamp_tex, ivec2(int(idk.r * 255.0 + 0.5), idk.g > 0.5 ? 1 : 0), 0).rgb * 1.1 + 0.02, ins); }
 	}
 	return mix(box, c + lamp * 0.22, exp(-t * 0.10));
 }

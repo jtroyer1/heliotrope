@@ -23,9 +23,11 @@ void vertex() {
 // what one place on it sees, if that is the way it is turned
 vec3 polished(vec3 o, vec3 n, vec3 v, float w, vec4 env, vec3 sky, vec3 ca, vec3 cl, float blur) {
 	vec3 r = reflect(-v, n);
-	vec3 up = room(r, sky, ca, cl, blur) * (0.62 + env.x * 0.60);
-	vec3 dn = table_seen(tbl(o), o.y, r, w, env, 0.8 + blur * 3.0) * 1.6;
-	return balls_seen(mix(dn, up, smoothstep(-0.05 - blur * 0.5, 0.04 + blur * 0.5, r.y)), o, r);
+	float k = smoothstep(-0.05 - blur * 0.5, 0.04 + blur * 0.5, r.y);
+	vec3 c = vec3(0.0);
+	if (k > 0.0) { c = room(r, sky, ca, cl, blur) * (0.62 + env.x * 0.60) * k; }
+	if (k < 1.0) { c += table_seen(tbl(o), o.y, r, w, env, 0.8 + blur * 3.0) * 1.6 * (1.0 - k); }
+	return balls_seen(c, o, r);
 }
 
 // A thin wire throws the light of a lamp back at you from exactly the places where it leans
@@ -50,16 +52,19 @@ void fragment() {
 	vec3 v = normalize(CAMERA_POSITION_WORLD - wp);
 	vec3 n = normalize(wn);
 	vec3 alb = mix(tint + cb * 0.5, cl, use_line);
-	vec3 c = surf(wp, n, v, alb, gloss);
+	vec3 c = vec3(0.0);
+	if (chrome < 1.0) { c = surf(wp, n, v, alb, gloss); }
 	if (chrome > 0.0) {
 		vec3 sky = mix(p_sky0.rgb, p_sky1.rgb, w);
-		vec3 m = polished(wp, n, v, w, env, sky, ca, cl, turning(reflect(-v, n)));
+		vec3 m = vec3(0.0);
+		float turn = turning(reflect(-v, n));
 		// A wire is three or four dots across, and half of everything there is gets squeezed into
 		// them. When it is as thin as that, look three times, spread over the side that is turned
 		// this way: the shine then runs along it, where there is room for it
 		float thick = length(way);
 		float dots = thick * abs(PROJECTION_MATRIX[1][1]) * VIEWPORT_SIZE.y / length(CAMERA_POSITION_WORLD - wp);
 		float fine = thick > 0.001 ? smoothstep(16.0, 7.0, dots) : 0.0;
+		if (fine < 1.0) { m = polished(wp, n, v, w, env, sky, ca, cl, turn); }
 		if (fine > 0.0) {
 			vec3 d = way / thick;
 			vec3 f = normalize(v - d * dot(v, d));

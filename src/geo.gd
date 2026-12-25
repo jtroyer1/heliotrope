@@ -155,6 +155,29 @@ func place(t: Transform3D, from := 0) -> void:
 		if int(q[0]) >= from: q[2] = t.basis * (q[2] as Vector3)
 
 
+## Which points of a path it cannot do without: leave out the others and it strays from
+## where it went by no more than `off`. (A wire that runs straight needs two)
+static func _bends(pts: PackedVector3Array, off: float) -> PackedInt32Array:
+	var keep := PackedByteArray()
+	keep.resize(pts.size())
+	keep[0] = 1
+	keep[-1] = 1
+	var todo := [Vector2i(0, pts.size() - 1)]
+	while not todo.is_empty():
+		var s: Vector2i = todo.pop_back()
+		var far := off
+		var at := -1
+		for i in range(s.x + 1, s.y):
+			var d := pts[i].distance_to(Geometry3D.get_closest_point_to_segment(pts[i], pts[s.x], pts[s.y]))
+			if d > far: far = d; at = i
+		if at > 0:
+			keep[at] = 1
+			todo.append(Vector2i(s.x, at)); todo.append(Vector2i(at, s.y))
+	var out := PackedInt32Array()
+	for i in keep.size(): if keep[i] == 1: out.append(i)
+	return out
+
+
 ## Round tube along world-space points.
 func tube(pts: PackedVector3Array, r: float, segs := 8, taper := 1.0, caps := true) -> void:
 	var c := pts.size()
@@ -162,7 +185,7 @@ func tube(pts: PackedVector3Array, r: float, segs := 8, taper := 1.0, caps := tr
 		return
 	var up := Vector3.UP
 	var rows := []
-	for i in c:
+	for i: int in _bends(pts, r * 0.05):
 		var t := (pts[mini(i + 1, c - 1)] - pts[maxi(i - 1, 0)]).normalized()
 		var s := t.cross(up)
 		if s.length() < 0.05:
@@ -178,7 +201,7 @@ func tube(pts: PackedVector3Array, r: float, segs := 8, taper := 1.0, caps := tr
 			var nn := s * cos(a) + u * sin(a)
 			row.append(vert(pts[i] + nn * rr, nn, Vector2(float(j) / segs, float(i) / (c - 1)), Vector2(0.25, 0)))
 		rows.append(row)
-	for i in c - 1:
+	for i in rows.size() - 1:
 		for j in segs:
 			quad(rows[i][j], rows[i][j + 1], rows[i + 1][j + 1], rows[i + 1][j])
 	if caps:
@@ -188,7 +211,7 @@ func tube(pts: PackedVector3Array, r: float, segs := 8, taper := 1.0, caps := tr
 			var ce := vert(pts[i], t)
 			var ring := []
 			for j in segs + 1:
-				ring.append(vert(v[rows[i][j]], t))
+				ring.append(vert(v[rows[0 if e == 0 else -1][j]], t))
 			for j in segs:
 				tri(ce, ring[j], ring[j + 1])
 

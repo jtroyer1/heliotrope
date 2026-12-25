@@ -114,7 +114,8 @@ static func wires(g: Geo, pts: PackedVector3Array, from: int, to: int, hoops := 
 				hoop.append(Geo.w3(p + nn * cos(a) * 0.36, z + 0.27 + sin(a) * 0.31))
 			g.tube(hoop, 0.034, 6)
 		i += 2
-	for q: PackedVector3Array in tr: g.tube(q, WIRE, 8)
+	# (five sides look as thick from everywhere. Six or eight do not, and at this size nobody can count them)
+	for q: PackedVector3Array in tr: g.tube(q, WIRE * 1.05, 5)
 
 
 ## a six-sided steel post with a foot and a head, the kind that holds machines like this together
