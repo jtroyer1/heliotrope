@@ -2,8 +2,6 @@ class_name World
 extends Node3D
 ## The place behind the table. Rendered small and soft, then hung on the far wall.
 
-const FILES := ["seed", "word", "pattern", "memory", "dream", "storm", "dawn", "unify", "mirage", "flattery", "plenty"]
-
 var views: Array[SubViewport] = []
 var rects: Array[ColorRect] = []
 var mats: Array[ShaderMaterial] = []
@@ -12,6 +10,8 @@ var quad_mat: ShaderMaterial
 var level := PackedInt32Array([-1, -1])
 var rise := 0.0
 var flash := 0.0
+var late := 0.0                # the last of them goes from noon to night while you are in it
+var bored := 0.0
 var scale_px := 0.5
 var _rise := 0.0
 var _size := Vector2i.ZERO
@@ -45,10 +45,10 @@ func setup() -> void:
 
 static func material(l: int) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
-	m.shader = load("res://shaders/world/%s.gdshader" % FILES[l])
+	m.shader = load("res://shaders/world/%s.gdshader" % Levels.id(l))
 	var L: Dictionary = Levels.DATA[l]
 	m.set_shader_parameter("noise_tex", Mats.t("res://assets/art/noise.png"))
-	if l in [1, Levels.UNIFICATION]:
+	if l in [Levels.WORD, Levels.UNIFICATION]:
 		m.set_shader_parameter("hello_tex", Mats.t("res://assets/art/hello.png"))
 	for k: Array in [["c_base", "base"], ["c_deep", "deep"], ["c_ink", "ink"], ["c_a", "a"], ["c_b", "b"], ["c_c", "c"], ["c_sky", "sky"]]:
 		m.set_shader_parameter(k[0], L[k[1]])
@@ -86,6 +86,9 @@ func update(delta: float, cam: Camera3D, wipe: Vector4) -> void:
 			mats[i].set_shader_parameter("aspect", asp)
 			mats[i].set_shader_parameter("rise", _rise if i == 0 else 0.0)
 			mats[i].set_shader_parameter("flash", flash)
+			if level[i] == Levels.VANITY:
+				mats[i].set_shader_parameter("late", late)
+				mats[i].set_shader_parameter("bored", bored)
 	# keep the wall square to the camera and larger than the view
 	var d := cam.far * 0.92
 	var h := 2.0 * d * tan(deg_to_rad(cam.fov) * 0.5) * 1.1

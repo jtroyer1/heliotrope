@@ -10,6 +10,8 @@ var rise := 0.0
 var t := 0.0
 var look_at := Vector2.ZERO
 var gust := 0.0
+var late := 0.0                # how much of the day has gone, in the one place that has a day
+var bored := 0.0
 var thin := 0.0                # 1 on a phone held upright: there is no room beside the table, only behind it
 var goal := 0.0                # how much of it has been built, or how many have been helped
 var have := 0.0
@@ -23,22 +25,35 @@ var mm_seed := PackedFloat32Array()
 
 func setup(l: int) -> void:
 	level = l
-	seed(l * 77 + 5)
+	seed(Levels.DATA[l].dice)
 	match l:
-		0: _seedlings()
-		1: _letters()
-		2: _polyhedra()
-		3: _lanterns()
-		4: _jellies()
-		5: _petals_wind()
-		6: _sunflowers()
+		Levels.SEED: _seedlings()
+		Levels.WORD: _letters()
+		Levels.PATTERN: _polyhedra()
+		Levels.MEMORY: _lanterns()
+		Levels.DREAM: _jellies()
+		Levels.STORM: _petals_wind()
+		Levels.DAWN: _sunflowers()
 	randomize()
 	_place(0.0)
 
 
-## the hours after dawn have more to build than these do
+## some hours have more to build than these do
 static func of(l: int) -> WorldProps:
-	return Afterward.new() if l >= Levels.UNIFICATION else WorldProps.new()
+	if l == Levels.VANITY: return Desert.new()
+	return Visions.new() if l in Levels.BRIGHT or l in Levels.DARK else WorldProps.new()
+
+
+## something out there turns out not to have been worth keeping
+func crumble() -> void: pass
+
+
+## and somebody out there is glad they came
+func cheer() -> void: pass
+
+
+## [where, how bright] of whatever out there is close enough to light the table
+func lights() -> Array: return []
 
 
 ## how it looks when it is done, and before it is begun
@@ -355,29 +370,29 @@ func _place(delta: float, beat := 0.0) -> void:
 		var s: float = d.s
 		p.y += 0.18 * sin(t * 0.6 + ph) - (1.0 - gg) * 5.0
 		match level:
-			0:
+			Levels.SEED:
 				var u := smoothstep(d.at, d.at + 0.25, rise + 0.06)
 				p.y += -1.4 * (1.0 - u)
 				d.leaf.scale = Vector3.ONE * maxf(u, 0.02) * 0.9
 				d.seed.scale = Vector3.ONE * (0.55 + 0.45 * (1.0 - u) + beat * 0.12)
 				n.rotation = Vector3(sin(t * 0.7 + ph) * 0.05, 0, cos(t * 0.6 + ph) * 0.05)
-			1:
+			Levels.WORD:
 				n.rotation = Vector3(-0.5 + sin(t * 0.4 + ph) * 0.25, sin(t * d.spin + ph) * 0.7, cos(t * 0.33 + ph) * 0.22)
-			2:
+			Levels.PATTERN:
 				n.basis = Basis(d.axis, t * d.spin + ph)
 				if d.has("inner"): d.inner.rotation = Vector3(t * 0.9, -t * 0.7, 0)
 				s *= 1.0 + beat * 0.07
-			3, 4:
+			Levels.MEMORY, Levels.DREAM:
 				var span := 9.0
 				p.y = fposmod(d.p.y + 6.0 + t * d.v, span) - 6.0 - (1.0 - gg) * 5.0
 				var f := smoothstep(-6.0, -4.0, p.y) * smoothstep(3.0, 1.2, p.y)
 				s *= f
 				p.x += sin(t * 0.35 + ph) * 0.35
 				n.rotation = Vector3(sin(t * 0.5 + ph) * 0.08, ph, cos(t * 0.4 + ph) * 0.08)
-			5:
+			Levels.STORM:
 				n.basis = Basis(d.axis, t * d.spin + ph)
 				p.x += sin(t * 0.9 + ph) * 0.25
-			6:
+			Levels.DAWN:
 				var at := Vector2(p.x, -p.z)
 				var to := (look_at - at)
 				var dir := to.normalized()

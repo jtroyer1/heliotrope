@@ -8,6 +8,8 @@ var lamps: Lamps
 
 var mat_field: ShaderMaterial
 var mat_ball: ShaderMaterial
+var mat_gold: ShaderMaterial                 # and in the last hour, yours
+var mat_lapis: ShaderMaterial                # and theirs
 var mat_rail: ShaderMaterial
 var mat_metal: ShaderMaterial
 var mat_shell: ShaderMaterial
@@ -42,6 +44,8 @@ func setup(l: Layout, s: Sim, lp: Lamps) -> void:
 	layout = l; sim = s; lamps = lp
 	mat_field = Mats.art(Mats.make("playfield"))
 	mat_ball = Mats.art(Mats.make("ball"))
+	mat_gold = Mats.art(Mats.make("ball", {"coat": Color("ffb52a"), "metal": 1.0, "glow": Color(1.0, 0.72, 0.25)}))
+	mat_lapis = Mats.art(Mats.make("ball", {"coat": Color("1b3fd0"), "stone": 1.0, "glow": Color(0.30, 0.52, 1.0)}))
 	mat_rail = Mats.make("rail", {"tint": Vector3(0.05, 0.05, 0.06), "use_line": 0.10, "edge_glow": 0.75})
 	mat_metal = Mats.make("rail", {"tint": Vector3(0.32, 0.32, 0.36), "use_line": 0.18, "edge_glow": 0.12, "gloss": 1.6})
 	mat_shell = Mats.make("rail", {"tint": Vector3(0.03, 0.03, 0.035), "use_line": 0.04, "edge_glow": 1.1, "gloss": 1.2})
@@ -400,10 +404,12 @@ func set_motif(old: int, new: int) -> void:
 	mat_field.set_shader_parameter("mot_a0", a[0])
 	mat_field.set_shader_parameter("mot_b0", a[1])
 	mat_field.set_shader_parameter("mot_c0", a[2])
-	for m: ShaderMaterial in [mat_field, mat_ball]:
+	mat_field.set_shader_parameter("mot_d0", a[3])
+	for m: ShaderMaterial in [mat_field, mat_ball, mat_gold, mat_lapis]:
 		m.set_shader_parameter("mot_a1", b[0])
 		m.set_shader_parameter("mot_b1", b[1])
 		m.set_shader_parameter("mot_c1", b[2])
+		m.set_shader_parameter("mot_d1", b[3])
 
 
 func update(delta: float) -> void:
@@ -435,12 +441,21 @@ func update(delta: float) -> void:
 func _update_balls(delta: float) -> void:
 	var seen := {}
 	var bi: Array = []
+	var tints: Array = []
 	for i in 4:
 		var node := ball_nodes[i]
 		if i < sim.balls.size():
 			var b := sim.balls[i]
 			node.visible = true
-			node.position = Geo.w3(b.p, b.z + Layout.BALL_R)
+			var to := Geo.w3(b.p, b.z + Layout.BALL_R)
+			node.material_override = [mat_ball, mat_gold, mat_lapis][b.who]
+			if b.who == 2:
+				# chrome looks the same whichever way up it is. A stone rolls
+				var d := to - node.position
+				var ax := Vector3(d.z, 0.0, -d.x)
+				if ax.length() > 0.0005 and d.length() < 2.0: node.basis = (Basis(ax.normalized(), Vector2(d.x, d.z).length() / Layout.BALL_R) * node.basis).orthonormalized()
+			node.position = to
+			tints.append(b.who)
 			RenderingServer.global_shader_parameter_set("ball%d" % i, Vector4(b.p.x, b.p.y, b.z, 1.0))
 			bi.append(Vector3(b.p.x, b.p.y, b.z))
 			seen[b.id] = true
@@ -454,6 +469,7 @@ func _update_balls(delta: float) -> void:
 			node.visible = false
 			RenderingServer.global_shader_parameter_set("ball%d" % i, Vector4(0, -50, 0, 0))
 	lamps.balls_in = bi
+	lamps.owners = tints
 	for k: int in trails.keys():
 		if not seen.has(k):
 			trails.erase(k)

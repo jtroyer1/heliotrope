@@ -753,6 +753,53 @@ def give():
     return y
 
 
+@sfx(db=-15.5)
+def gold():
+    """heavy, and lovely, the first time"""
+    y = Z(1.25)
+    for k, (t, p) in enumerate([(0, "C6"), (.045, "E6"), (.090, "G6"), (.150, "C7")]):
+        put(y, nt("bell", p, .30, .95 - .06 * k), secs(t), .40)
+        put(y, nt("glass", p, .22, .8), secs(t + .004), .22)
+    put(y, nt("brass", "C4", .26, .9), 0, .26); put(y, nt("brass", "G4", .26, .9), 0, .22)
+    for k in range(9):
+        t = .10 + .055 * k + .018 * ((k * 7) % 5)
+        put(y, ring([2950 + 310 * ((k * 5) % 7), 4720 + 270 * ((k * 3) % 5), 7300], .055, .20, 40 + k), secs(t), .30 * .88 ** k)
+    return y
+
+
+@sfx(db=-21.5, stereo=True)
+def sand():
+    """and this is it going through your fingers"""
+    n = secs(1.7)
+    r = np.random.default_rng(12)
+    i = np.arange(n) / SR
+    e = np.minimum(i / .09, 1) * np.exp(-np.maximum(i - .25, 0) / .42)
+    out = []
+    for c in range(2):
+        w = r.uniform(-1, 1, n)
+        body = bp(w, 900, 3200) * .55 + bp(w, 3200, 9000) * .8
+        grain = np.zeros(n)
+        for _ in range(900):
+            a = int(r.beta(1.5, 2.6) * (n - 400))
+            m = int(r.integers(20, 90))
+            grain[a:a + m] += r.uniform(-1, 1, m) * np.hanning(m) * r.uniform(.3, 1.6)
+        out.append((body * .55 + bp(grain, 1500, 11000) * .9) * e)
+    return np.stack(out, 1)
+
+
+@sfx(db=-17, stereo=True)
+def welcome():
+    """somebody has walked a long way, and here is a chair"""
+    y = Z(1.9)
+    for t, p, v in ((0, "G4", .75), (.17, "C5", .95), (.34, "E5", .85)):
+        put(y, nt("kalimba", p, .5, v), secs(t), .55)
+        put(y, nt("harp", p, .6, v), secs(t + .006), .26)
+    put(y, nt("bell", "C6", .5, .55), secs(.34), .20)
+    for p, g in (("C4", .30), ("G4", .30), ("E5", .22)):
+        put(y, nt("choir", p, .75, .75), secs(.10), g)
+    return wet(y, .34, 2.6, 1.0, dly=.17)
+
+
 def _everybody():
     from scipy.io import wavfile
     import glob

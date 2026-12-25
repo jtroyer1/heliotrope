@@ -12,7 +12,7 @@ func _go() -> void:
 	while not main.up: await process_frame
 	main.set_process(false)
 	var g: Game = main.game
-	var sheet := Image.create_empty(4 * 420, 2 * 420, false, Image.FORMAT_RGB8)
+	var sheet := Image.create_empty(4 * 420, 3 * 420, false, Image.FORMAT_RGB8)
 	for l in Levels.DATA.size():
 		g.auto = true
 		g.start(l)

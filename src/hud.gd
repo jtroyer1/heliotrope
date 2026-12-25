@@ -71,12 +71,13 @@ func update(delta: float) -> void:
 	if sp != caps.spacing_glyph:
 		caps.spacing_glyph = sp
 		caps.spacing_space = sp * 2
-	var D: Dictionary = Levels.DATA[game.level]
-	var goal: Array = D.get("print", [D.a, D.b, D.c, Color(1.0, 0.97, 0.92)])
+	var D := stage.look(game.level)
+	var by_day: float = D.get("day", 1.0 if D.has("print") else 0.0)
+	var goal: Array = D.print if by_day > 0.5 else [D.a, D.b, D.c, Color(1.0, 0.97, 0.92)]
 	var k := 1.0 - exp(-delta * 5.0)
 	for i in 3: _pal[i] = (_pal[i] as Color).lerp(goal[i], k)
 	_ink = _ink.lerp(goal[3], k)
-	_day = lerpf(_day, 1.0 if D.has("print") else 0.0, k)
+	_day = lerpf(_day, by_day, k)
 	_shadow()
 	_hot = maxf(_hot - delta * 3.0, 0.0)
 	_pip = maxf(_pip - delta * 2.0, 0.0)
@@ -108,9 +109,9 @@ func _shadow() -> void:
 		m.set_shader_parameter("corner", 0.0)
 		m.set_shader_parameter("left", clampf(room.x / size.x * 1.15, 0.05, 0.45))
 		m.set_shader_parameter("right", clampf(room.y / size.x * 1.15, 0.05, 0.45))
-	var D: Dictionary = Levels.DATA[game.level]
+	var D := stage.look(game.level)
 	m.set_shader_parameter("tint", Color((D.base as Color).lerp(Color.BLACK, 0.6)).lerp(Color("fff1d2"), _day))
-	m.set_shader_parameter("strength", lerpf(0.66, 0.80 if portrait() else 0.62, _day) * _fade * (1.0 - stage.rig.away))
+	m.set_shader_parameter("strength", lerpf(0.66, 0.80 if portrait() else (0.42 if game.level == Levels.VANITY else 0.62), _day) * _fade * (1.0 - stage.rig.away))
 
 
 # ----------------------------------------------------------------------- helpers
@@ -225,15 +226,19 @@ func _wide() -> void:
 	var x := m
 	var top := minf(250.0 * u, size.y * 0.25 + 4.0)
 	var y := top
-	var when := Levels.when(game.level, game.lap) + (" OF 7" if game.lap == 1 and game.level < Levels.NIGHT else "")
-	_put(caps, Vector2(x, y), when, minf(_fit(caps, "NIGHT 2, HOUR 7", 24.0 * u, lw), _fit(caps, when, 24.0 * u, lw)), c)
+	var when := Levels.when(game.level, game.lap) + (" OF %d" % Levels.DATA.size() if game.lap == 1 else "")
+	_put(caps, Vector2(x, y), when, minf(_fit(caps, "NIGHT 2, HOUR 12", 24.0 * u, lw), _fit(caps, when, 24.0 * u, lw)), c)
 	var nm: String = game.hour_name()
 	var np := _fit(deco, nm, 92.0 * u, lw)
 	y += np * 0.92
 	_put(deco, Vector2(x - 2.0 * u, y), nm, np, ink.lerp(a, 0.25), 0, 1.0 - _day)
 	y += 38.0 * u
-	_put(text, Vector2(x, y), D.line, _fit(text, D.line, 24.0 * u, lw), Color(c, 0.95))
-	y += 34.0 * u
+	var said: PackedStringArray = [D.line]
+	if _fit(text, D.line, 24.0 * u, lw * 0.86) < 24.0 * u: said = (D.line as String).replace(". ", ".|").split("|")   # a breath where there is one
+	for s in said:
+		_put(text, Vector2(x, y), s, _fit(text, s, 24.0 * u, lw), Color(c, 0.95))
+		y += 31.0 * u
+	y += 3.0 * u
 	if game.wizard:
 		y = _wrap(bold, Vector2(x, y + 26.0 * u), "EVERY SHOT IS A JACKPOT", 34.0 * u, a, lw)
 		y = _wrap(text, Vector2(x, y), "It is morning. Keep them all in the air.", 25.0 * u, Color(ink, 0.86), lw)

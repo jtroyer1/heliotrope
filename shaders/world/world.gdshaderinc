@@ -1,4 +1,4 @@
-// The seven places. All of them are the same place: one horizon, one sun,
+// The twelve places. All of them are the same place: one horizon, one sun,
 // and the sun is a little higher every time you get here.
 
 uniform float aspect = 1.778;

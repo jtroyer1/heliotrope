@@ -7,12 +7,15 @@ uniform highp sampler2D id_tex : filter_nearest, repeat_disable;
 uniform sampler2D motif_a : filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D motif_b : filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D motif_c : filter_linear_mipmap_anisotropic, repeat_disable;
+uniform sampler2D motif_d : filter_linear_mipmap_anisotropic, repeat_disable;
 uniform vec4 mot_a0;   // which engraving belongs to the old level (one-hot, first four)
 uniform vec4 mot_b0;
 uniform vec4 mot_c0;
+uniform vec4 mot_d0;
 uniform vec4 mot_a1;   // and to the new one
 uniform vec4 mot_b1;
 uniform vec4 mot_c1;
+uniform vec4 mot_d1;
 uniform float dark = 0.0;     // the storm: how far the dark has crept in
 uniform float swim = 0.0;     // the engraving will not keep still
 uniform float fault = 0.0;    // and here somebody has not been telling the truth about it
@@ -60,6 +63,7 @@ void fragment() {
 	vec4 ma = texture(motif_a, mu);
 	vec4 mb = texture(motif_b, mu);
 	vec4 mc = texture(motif_c, mu);
+	float md = texture(motif_d, mu).r;
 	float w = wiped(p);
 	vec3 cb = mix(p_base0.rgb, p_base1.rgb, w);
 	vec3 cd = mix(p_deep0.rgb, p_deep1.rgb, w);
@@ -67,7 +71,7 @@ void fragment() {
 	vec3 ca = mix(p_a0.rgb, p_a1.rgb, w);
 	vec3 sky = mix(p_sky0.rgb, p_sky1.rgb, w);
 	vec4 env = mix(p_env0, p_env1, w);
-	float m = mix(dot(ma, mot_a0) + dot(mb, mot_b0) + dot(mc, mot_c0), dot(ma, mot_a1) + dot(mb, mot_b1) + dot(mc, mot_c1), w);
+	float m = mix(dot(ma, mot_a0) + dot(mb, mot_b0) + dot(mc, mot_c0) + md * mot_d0.x, dot(ma, mot_a1) + dot(mb, mot_b1) + dot(mc, mot_c1) + md * mot_d1.x, w);
 
 	vec3 lamp = lamps_at(p) * env.w;
 	float ins = aa(b.g, 0.5);

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The score. One motif, seven hours, and four songs for afterwards.
+"""The score. One motif, twelve hours, and a few songs for in between.
 
 Sol - do - re - mi: the machine asks the same question every level, in the
 key it has reached, and stops one note before the answer. At DAWN it lands.
@@ -588,7 +588,110 @@ def plenty():
     return s.finish(delay_beats=.75, fb=.34, target=-16.5, trims={"voice": 1.15})
 
 
-ALL = [over, attract, seed_, word, pattern, memory, dream, storm, dawn, together, unify, mirage, flattery, plenty]
+# things that are only heard in the desert
+def dum(v=1.0):
+    """the middle of a frame drum"""
+    n = secs(.55)
+    f = 69.3 * (1 + .55 * np.exp(-np.arange(n) / (.030 * SR)))
+    y = np.sin(sweep(f, n)) * expd(n, .20) + .30 * np.sin(sweep(f * 1.59, n)) * expd(n, .075)
+    y += .45 * bp(noise(n), 180, 900) * expd(n, .016)
+    return np.tanh(crunch(y, 24000, 10) * 1.4) * v * .85
+
+
+def tek(v=1.0, f=1.0):
+    """and its edge"""
+    n = secs(.16)
+    i = np.arange(n) / SR
+    y = .8 * bp(noise(n), 1500, 6500) * expd(n, .010)
+    y += .55 * np.sin(2 * np.pi * 880 * f * i) * expd(n, .030) + .35 * np.sin(2 * np.pi * 1423 * f * i) * expd(n, .020)
+    return crunch(y, 24000, 9) * v * .62
+
+
+def jingles(v=1.0, k=3):
+    """little cymbals in a wooden ring, never quite together"""
+    n = secs(.26)
+    y = np.zeros(n)
+    for q in range(k):
+        a = secs(.007 * q)
+        m = n - a
+        i = np.arange(m) / SR
+        z = sum(np.sin(2 * np.pi * f * (1 + .013 * q) * i + q) for f in (5230, 6890, 8460, 10240)) / 4
+        y[a:] += (z + .35 * hp(noise(m), 6500)) * expd(m, .055 - .008 * q) * (1 - .22 * q)
+    return y * v * .34
+
+
+def wind(v, dur, seed):
+    """it goes round and round, and comes back to where it was"""
+    n = secs(dur)
+    r = np.random.default_rng(seed)
+    i = np.arange(n) / n
+    y = np.zeros(n)
+    for c, a in ((210, 1.0), (370, .9), (640, .60), (1100, .34), (1900, .16)):
+        e = .55 + .45 * np.sin(2 * np.pi * (i * r.integers(2, 5) + r.uniform()))
+        y += bp(r.uniform(-1, 1, n), c * .84, c * 1.19) * e * a * 2.4
+    return y * np.sin(np.pi * i) * v
+
+
+class Reed:
+    """a flute with a throat: every note is leaned into, and half of it is air"""
+    def note(s, m, dur, vel=1.0, **k):
+        from scipy.ndimage import uniform_filter1d
+        m = N(m)
+        y = P["flute"].note(m, dur, vel, glide=m - .9, gtime=.055)
+        e = uniform_filter1d(np.abs(y), secs(.020)) * 1.5
+        f = hz(m)
+        return y * .9 + (bp(noise(len(y)), f * .9, f * 3.4) * .85 + bp(noise(len(y)), 3200, 8000) * .20) * e
+
+
+OUD = Patch(4, (3, 1, 1, 1), (1.5, .80, 1.7, .46), (.001, .001, .001, .001), (.06, .46, .13, .38), (0, 0, 0, 0), (.05, .20, .08, .16), detune=(0, .28, 0, -.30), fb=.6, vel_mod=.8, ks=.5, bend=.18, btime=.014, gain=.95)
+
+
+def vanity():
+    """The same question again, older than all the others. When it is bored the players stop, one after another."""
+    s = Song("vanity", 92, 16, swing=.05, rev=2.8, bright=5600, air=1.7)
+    half = 32 * 60 / 92
+    s.drum("bed", wind, [(0, 1.0, half, 1), (16, 1.0, half, 2), (32, 1.0, half, 3), (48, 1.0, half, 4)], g=.17, pan_=-.25, rev=.35)
+    s.drum("bed", wind, [(8, 1.0, half, 5), (24, 1.0, half, 6), (40, 1.0, half, 7), (56, 1.0, half, 8)], g=.15, pan_=.35, rev=.35)
+    s.drum("bed", dum, grid("x.......x.......", bars=8, v=.92) + grid("x.....o.x.......", start=32, bars=8, v=.95, ghost=.55), g=.86, rev=.16, kick_=True)
+    s.drum("bed", tek, grid("..x...x.....x..o", bars=8, v=.80, ghost=.45) + grid("..x.o.x..o..x.oo", start=32, bars=8, v=.85, ghost=.40), g=1.05, rev=.24, pan_=.22)
+    s.drum("bed", jingles, grid("..o...o...o...o.", bars=8, v=.7, ghost=.5) + grid("o.x.o.x.o.x.o.xo", start=32, bars=8, v=.85, ghost=.45), g=.80, rev=.2, pan_=-.3)
+    s.track("bed", "fretless", line(["C#2", "C#2", "D2", "C#2", "F#1", "D2", "B1", "C#2", "F#1", "A1", "D2", "C#2", "F#1", "D2", "B1", "C#2"],
+                                    [(0, 5, 0), (6, 2, 7, .7), (8, 3, 0, .85), (12, 2, 12, .7), (14, 2, 7, .65)], v=.88), g=.62, rev=.06)
+    s.track("bed", "pad", [(0, 32, ["C#3", "G#3"], .6), (32, 32, ["C#3", "F#3"], .6)], g=.16, rev=.4, cho=.5, spread=.5)
+
+    Cs, D, Fm, Bm, A = "C#3 G#3 C#4 F4", "D3 A3 D4 F#4", "F#3 C#4 F#4 A4", "B2 F#3 B3 D4", "A2 E3 A3 C#4"
+    cs = [Cs, Cs, D, Cs, Fm, D, Bm, Cs, Fm, A, D, Cs, Fm, D, Bm, Cs]
+    s.track("body", OUD, arp(cs, [0, None, 2, 3, None, 2, 1, None, 2, None, 3, 2, 4, 3, 2, None], step=.25, v=.80, ln=1.4), g=.50, rev=.2, dly=.10, pan_=-.35)
+    s.track("body", OUD, arp(cs[8:], [None, 4, None, 5, 4, None, 3, None, None, 5, None, 4, 6, None, 5, 4], step=.25, start=32, v=.60, ln=1.4), g=.30, rev=.25, dly=.14, pan_=.45)
+    # the others answer, all on one string
+    an = check("""r:4 | r:2.5 G#4:.25 F#4:.25 F4:.25 D4:.25 C#4:.5 | r:4 | r:1.5 C#4:.25 D4:.25 F4:.25 F#4:.25 G#4:.5 F4:.5 C#4:.5
+                 | r:4 | r:3 F#4:.25 F4:.25 D4:.25 A3:.25 | B3:.5 D4:.5 F#4:1 F4:.5 D4:.5 B3:1 | C#4:.25 D4:.25 F4:.25 F#4:.25 G#4:.5 F#4:.25 F4:.25 D4:.5 C#4:1.5""", 8)
+    ans = mel(an, 0, .85)
+    s.track("body", "strings", ans, g=.40, rev=.3, cho=.4, pan_=.3)
+    s.track("body", "strings", [(b, d, N(n) - 12, v * .9) for b, d, n, v in ans], g=.34, rev=.3, cho=.4, pan_=.1)
+    s.track("body", "strings", chords(cs[8:], [(0, 16)], start=32, v=.62), g=.24, rev=.4, cho=.5, spread=.7, duck=.25)
+    # eight people round a table
+    s.drum("body", clap, grid("....x..x....x...", start=32, bars=8, v=.62), g=.26, rev=.35, pan_=-.1)
+    s.drum("body", clap, [(b + .045, v * .7) for b, v in grid("....x..x....x...", start=32, bars=8, v=.62)], g=.20, rev=.35, pan_=.4)
+
+    reed = Reed()
+    ta = check("""G#4:.5 C#5:.5 D5:.5 F5:2.5! | F5:.25 F#5:.25 F5:.5 D5:1 C#5:1.5 r:.5 | D5:.5 F5:.5 F#5:1.5 G#5:.5 F#5:.5 F5:.5 | F5:1 D5:.5 C#5:2 r:.5
+                 | F#5:.5 G#5:.5 A5:2! G#5:.5 F#5:.5 | A5:.5 G#5:.5 F#5:1 F5:.25 F#5:.25 F5:.5 D5:1 | D5:.5 C#5:.5 B4:1 D5:.5 C#5:.5 B4:.5 A4:.5 | C#5:3 r:1""", 8)
+    # and then somebody else is singing it too
+    tb = check("""C#5:1 F#5:1.5 G#5:.5 A5:1 | A5:.5 G#5:.5 E5:2 C#5:.5 E5:.5 | F#5:1 A5:1.5 G#5:.5 F#5:1 | G#5:.5 F#5:.5 F5:2.5 r:.5
+                 | C#5:.5 F#5:.5 A5:1 C#6:1.5! B5:.5 | A5:1 F#5:.5 A5:.5 G#5:.5 F#5:.5 D5:1 | B4:.5 D5:.5 F#5:1 F5:.5 D5:.5 F5:.5 G#5:.5 | F#5:.5 F5:.5 C#5:2 r:1""", 8)
+    tc = check("""A4:1 C#5:1.5 E5:.5 F#5:1 | F#5:.5 E5:.5 C#5:2 A4:.5 C#5:.5 | D5:1 F#5:1.5 E5:.5 D5:1 | F5:.5 D5:.5 C#5:2.5 r:.5
+                 | A4:.5 C#5:.5 F#5:1 A5:1.5! G#5:.5 | F#5:1 D5:.5 F#5:.5 E5:.5 D5:.5 A4:1 | F#4:.5 B4:.5 D5:1 D5:.5 B4:.5 D5:.5 F5:.5 | A4:.5 G#4:.5 F4:2 r:1""", 8)
+    a, b, c = mel(ta, 0, .92), mel(tb, 32, .92), mel(tc, 32, .88)
+    s.track("voice", reed, a + b, g=.50, rev=.36, dly=.18, pan_=-.15)
+    s.track("voice", "ondes", c, g=.34, rev=.34, dly=.16, pan_=.3)
+    s.track("voice", OUD, [(q, d, N(n), v * .8) for q, d, n, v in c], g=.28, rev=.25, dly=.16, pan_=.35)
+    s.track("voice", "bell", [(q, d, N(n) + 12, v * .5) for q, d, n, v in b if d >= 1], g=.14, rev=.5, dly=.2)
+    s.track("voice", "choir", chords([" ".join(x.split()[1:]) for x in cs[8:]], [(0, 16)], start=32, v=.7), g=.26, rev=.5, spread=.6, cho=.5)
+    return s.finish(delay_beats=.75, fb=.38, target=-17.0, trims={"bed": 1.5, "body": 1.3, "voice": 1.0})
+
+
+ALL = [over, attract, seed_, word, unify, pattern, memory, together, dream, mirage, storm, flattery, dawn, plenty, vanity]
 if __name__ == "__main__":
     pick = sys.argv[2:] or None
     P["bass"].note("A2", .1)       # compile once before the workers fork

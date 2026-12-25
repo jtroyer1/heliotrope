@@ -44,12 +44,11 @@ enum Lamp {
 	S, T, A, Y2,
 	SUN_S, SUN_U, SUN_N,
 	KNOCK_1, KNOCK_2, KNOCK_3,
-	HOUR_1, HOUR_2, HOUR_3, HOUR_4, HOUR_5, HOUR_6, HOUR_7,
+	HOUR_1, HOUR_2, HOUR_3, HOUR_4, HOUR_5, HOUR_6, HOUR_7, HOUR_8, HOUR_9, HOUR_10, HOUR_11, HOUR_12,
 	X2, X3, X4, X5,
 	NOT_YET,
 	GEM_RAMP_L, GEM_RAMP_R, GEM_ORBIT_L, GEM_ORBIT_R,
 	EYE_L, EYE_R,
-	DAY_1, DARK_1, DARK_2, DAY_2,
 	COUNT,
 }
 
@@ -624,13 +623,10 @@ func _lamps() -> void:
 	put.call(Lamp.KNOCK_1, Vector2(-0.62, 13.02))
 	put.call(Lamp.KNOCK_2, Vector2(0.0, 12.84))
 	put.call(Lamp.KNOCK_3, Vector2(0.62, 13.02))
-	for i in 7:
-		var a := deg_to_rad(270.0 + (i - 3) * 11.6)
-		put.call(Lamp.HOUR_1 + i, FIELD_C + Vector2(cos(a), sin(a)) * 3.42, (i - 3) * 11.6)
-	# the night is under the flower, and the days go over the top of it
-	for i in 4:
-		var a := deg_to_rad(90.0 + [27.5, 14.0, -14.0, -27.5][i])
-		put.call(Lamp.DAY_1 + i, FIELD_C + Vector2(cos(a), sin(a)) * 3.44)
+	# the hours go round the flower the way they do on a clock, and the face is at twelve
+	for i in 12:
+		var a := deg_to_rad(90.0 - (i + 0.5) * 30.0)
+		put.call(Lamp.HOUR_1 + i, FIELD_C + Vector2(cos(a), sin(a)) * 3.39)
 	for i in 4:
 		put.call(Lamp.X2 + i, Vector2(-0.93 + i * 0.62, 4.32 - (0.0 if i in [1, 2] else -0.09)))
 	put.call(Lamp.NOT_YET, Vector2(0.0, 3.2))

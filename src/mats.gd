@@ -47,11 +47,13 @@ static func art(m: ShaderMaterial) -> ShaderMaterial:
 	m.set_shader_parameter("motif_a", t("res://assets/art/pf_motif_a.png"))
 	m.set_shader_parameter("motif_b", t("res://assets/art/pf_motif_b.png"))
 	m.set_shader_parameter("motif_c", t("res://assets/art/pf_motif_c.png"))
+	m.set_shader_parameter("motif_d", t("res://assets/art/pf_motif_d.png"))
 	return m
 
 
-## which channel of which picture holds an engraving. (The eighth is not one: it is gold dust, for all of them)
+## which channel of which picture holds an engraving. (The eighth is not one: it is gold dust,
+## for all of them. The thirteenth has a picture to itself)
 static func onehot(i: int) -> Array:
-	var out := [Vector4.ZERO, Vector4.ZERO, Vector4.ZERO]
+	var out := [Vector4.ZERO, Vector4.ZERO, Vector4.ZERO, Vector4.ZERO]
 	out[i / 4][i % 4] = 1.0
 	return out

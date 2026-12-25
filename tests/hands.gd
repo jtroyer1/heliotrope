@@ -2,7 +2,8 @@ extends SceneTree
 ## Plays the real game with hands you write down, and takes pictures on the way.
 ##   godot --path . --resolution 1600x900 --script tests/hands.gd -- --test hour=1 seed=1 \
 ##         do=1.5:pull+,2.6:pull-,6:left+,6.1:left- at=2.5,3,4 out=/tmp/x
-## `do` presses (+) and lets go (-) of left, right and pull at game times (`6:fill` lights the whole flower);
+## `do` presses (+) and lets go (-) of left, right and pull at game times (`6:fill` lights the whole flower, `6:won` ends the hour,
+## and in the last hour `6:come` brings somebody to the table and `6:gold` is a shot for yourself);
 ## `log=1` lists what happened;
 ## `save=T` keeps lost balls coming back until T; `cam=low|face` sits somewhere else, and
 ## `near=x,y,distance,down` goes right up to one part of the table (`bare` takes the words away,
@@ -43,6 +44,11 @@ func _go() -> void:
 					e[0] = -1.0
 					var what: String = e[1]
 					if what == "fill": g.light(999)
+					elif what == "won": g.rise(true)
+					elif what == "come":
+						g.cue.met = true
+						g.cue._love(Vector2(0, 8))
+					elif what == "gold": g.cue._gold(Vector2(0, 8))
 					else: g.set(what.left(-1), what.ends_with("+"))
 			if t < float(a.save): g.save_for(2.0)
 			main._process(DT)

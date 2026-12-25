@@ -7,15 +7,22 @@ uniform sampler2D base_tex : filter_linear_mipmap, repeat_disable;
 uniform sampler2D motif_a : filter_linear_mipmap, repeat_disable;
 uniform sampler2D motif_b : filter_linear_mipmap, repeat_disable;
 uniform sampler2D motif_c : filter_linear_mipmap, repeat_disable;
+uniform sampler2D motif_d : filter_linear_mipmap, repeat_disable;
 uniform highp sampler2D id_tex : filter_nearest, repeat_disable;
 uniform vec4 mot_a1;
 uniform vec4 mot_b1;
 uniform vec4 mot_c1;
+uniform vec4 mot_d1;
+uniform vec4 coat : source_color = vec4(1.0);   // what it is made of, if it is not chrome
+uniform float metal = 0.0;                      // solid gold, say
+uniform float stone = 0.0;                      // or lapis, with gold in it
 uniform vec4 glow : source_color = vec4(1.0, 0.9, 0.7, 1.0);
 uniform float lit = 1.0;
 varying vec3 wp;
 varying vec3 wn;
+varying vec3 op;
 void vertex() {
+	op = VERTEX;
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	wn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 }
@@ -36,7 +43,7 @@ void fragment() {
 	if (uv.x > 0.0 && uv.x < 1.0 && uv.y > 0.0 && uv.y < 1.0) {
 		float lod = clamp(log2(1.0 + t * 1.6), 0.0, 5.0);
 		vec4 b = textureLod(base_tex, uv, lod);
-		float m = dot(textureLod(motif_a, uv, lod), mot_a1) + dot(textureLod(motif_b, uv, lod), mot_b1) + dot(textureLod(motif_c, uv, lod), mot_c1);
+		float m = dot(textureLod(motif_a, uv, lod), mot_a1) + dot(textureLod(motif_b, uv, lod), mot_b1) + dot(textureLod(motif_c, uv, lod), mot_c1) + textureLod(motif_d, uv, lod).r * mot_d1.x;
 		vec3 cl = mix(p_line0.rgb, p_line1.rgb, w);
 		vec3 paint = mix(mix(p_base0.rgb, p_base1.rgb, w), mix(p_deep0.rgb, p_deep1.rgb, w), b.b);
 		paint = mix(paint, cl, m * 0.6);
@@ -58,7 +65,25 @@ void fragment() {
 	// and plain bright metal once it is day
 	float day = smoothstep(0.55, 0.95, env.x);
 	float face = clamp(dot(n, v), 0.0, 1.0);
-	c = mix(c, c * vec3(0.50, 0.58, 0.80), day);
+	c = mix(c, c * vec3(0.50, 0.58, 0.80), day * (1.0 - max(metal, stone)));
+	if (metal > 0.0) {
+		float y = dot(c, vec3(0.3, 0.55, 0.15));
+		c = mix(c, vec3(y), 0.6) * coat.rgb * 1.9 + coat.rgb * (0.10 + 0.34 * env.x) * (0.35 + 0.65 * clamp(n.y * 0.6 + 0.5, 0.0, 1.0));
+	}
+	if (stone > 0.0) {
+		// lapis lazuli: night, with a few veins of cloud and a lot of small gold stars
+		vec3 o = op * 9.0;
+		float cl2 = vnoise(o.xy * 0.9 + o.z) * vnoise(o.yz * 1.3 - o.x);
+		vec3 deep = coat.rgb * (0.40 + 0.9 * vnoise(o.xz * 0.7 + 4.0)) + vec3(0.30, 0.40, 0.60) * smoothstep(0.42, 0.8, cl2);
+		vec3 g3 = op * 21.0;
+		vec3 id3 = floor(g3);
+		float star = hash12(id3.xy + id3.z * 17.0);
+		float fleck = step(0.86, star) * smoothstep(0.52, 0.20, length(fract(g3) - 0.5 - 0.2 * (star - 0.93) * 8.0));
+		vec3 L = lamps_at(p0 + vec2(n.x, -n.z) * 0.4) * env.w;
+		vec3 body = deep * (0.25 + 1.0 * env.x * (0.45 + 0.55 * clamp(dot(n, normalize(vec3(-0.35, 0.85, 0.4))), 0.0, 1.0)) + L * 0.6);
+		body += vec3(1.0, 0.72, 0.22) * fleck * (0.35 + 1.1 * env.x + L);
+		c = body + c * (0.10 + 0.55 * f);
+	}
 	c += glow.rgb * (pow(face, 3.0) * mix(0.78, 0.10, day) + f * mix(0.90, 0.0, day) + mix(0.10, 0.0, day)) * lit;
 	c += pow(max(dot(n, normalize(vec3(-0.35, 0.85, 0.4))), 0.0), 60.0) * (0.9 + env.x);
 	c += mix(p_a1.rgb, vec3(1.0), 0.4) * wipe_edge(p0) * 0.6;

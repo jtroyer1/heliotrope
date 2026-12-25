@@ -14,7 +14,7 @@ cp "$ENGINE/engine.js" "$ENGINE/engine.wasm" dist/web/
 cp "$ENGINE"/licences/* assets/fonts/OFL-Limelight.txt assets/fonts/OFL-Jost.txt dist/web/licences/
 cp web/index.html web/boot.js web/audio.js dist/web/
 cp -r web/audio dist/web/
-cp assets/art/{pf_base,pf_ids,pf_motif_a,pf_motif_b,pf_motif_c,noise,hello,we}.png dist/web/art/
+cp assets/art/{pf_base,pf_ids,pf_motif_a,pf_motif_b,pf_motif_c,pf_motif_d,noise,hello,we}.png dist/web/art/
 cp assets/fonts/{Limelight,Jost}.ttf dist/web/fonts/
 python3 - <<'P'
 import glob, json, os, re

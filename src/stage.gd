@@ -26,13 +26,16 @@ var moons: Array = []                   # [node, material, scale, goal]
 var flights: Flights
 var dark := 0.0                         # the storm's tide, 0..1
 var storm_flash := 0.0
-# things that are wrong with what it sees, 0 .. 1. The hours after dawn set these
+# things that are wrong with what it sees, 0 .. 1. The dark hours set these
 var swim := 0.0                         # the engraving will not keep still
 var stray := 0.0                        # its eyes wander off
 var ghost := 0.0                        # there is a second ball, and it is not there
 var fault := 0.0                        # strips of the table are not where they should be
 var love := 0.0                         # it only has eyes for you
-var _ails := PackedFloat32Array([0.0, 0.0, 0.0, 0.0, 0.0])
+var bored := 0.0                        # it has everything, and the colour is going out of it
+var late := 0.0                         # how much of the last day has gone by
+var _ails := PackedFloat32Array([0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
+var _seen := Vector2.ZERO               # how late and how bored the colours were mixed for
 var _ghost: MeshInstance3D
 var _ghost_mat: ShaderMaterial
 
@@ -85,7 +88,7 @@ func setup() -> void:
 
 ## well again
 func calm() -> void:
-	swim = 0.0; stray = 0.0; ghost = 0.0; fault = 0.0; love = 0.0
+	swim = 0.0; stray = 0.0; ghost = 0.0; fault = 0.0; love = 0.0; bored = 0.0; late = 0.0
 
 
 ## Everything a level needs is built once, up front, so that turning into it
@@ -127,14 +130,32 @@ func rehearse(l: int) -> void:
 	flights.seeds(lay.field_pos, 1, Vector3(0, 2, 0), Color.WHITE, Color.WHITE)
 
 
+## the colours of a level, as they are just now
+func look(l: int) -> Dictionary:
+	return Levels.look(l, _ails[6], _ails[5])
+
+
+## in the last place the light changes while you play
+func _hours_pass() -> void:
+	var now := Vector2(_ails[6], _ails[5])
+	if now.distance_to(_seen) < 0.004: return
+	_seen = now
+	if level == Levels.VANITY:
+		_palette(0, level)
+		if not _turning:
+			_palette(1, level)
+			_lamp_colours(level)
+	elif _turning and _next == Levels.VANITY: _palette(1, _next)
+
+
 func _palette(slot: int, l: int) -> void:
-	var L: Dictionary = Levels.DATA[l]
+	var L := look(l)
 	for k: Array in [["base", "base"], ["deep", "deep"], ["line", "ink"], ["a", "a"], ["b", "b"], ["sky", "sky"], ["env", "env"]]:
 		RenderingServer.global_shader_parameter_set("p_%s%d" % [k[0], slot], L[k[1]])
 
 
 func _lamp_colours(l: int) -> void:
-	var L: Dictionary = Levels.DATA[l]
+	var L := look(l)
 	lamps.pal_a = L.a; lamps.pal_b = L.b; lamps.pal_c = L.c
 	lamps.ball_power = L.get("ball", 1.0)
 
@@ -190,6 +211,9 @@ func _settle() -> void:
 		return
 	_turning = false
 	level = _next
+	if level != Levels.VANITY:
+		_ails[5] = 0.0
+		_ails[6] = 0.0
 	_swap_props()
 	# everything from any other hour goes, even if this one was overtaken on the way in
 	for i in _sets.size():
@@ -220,8 +244,9 @@ func _swap_props() -> void:
 
 ## its petals open a little further every hour, and once it is day they stay open
 func _awake(l: int) -> void:
-	face.bloom_goal = 0.25 + mini(l, 6) * 0.16
-	face.wake_goal = 0.1 + mini(l, 6) * 0.14
+	var u := minf(l / float(Levels.DAWN), 1.0)
+	face.bloom_goal = 0.25 + 0.96 * u
+	face.wake_goal = 0.1 + 0.84 * u
 
 
 func turning() -> bool:
@@ -307,10 +332,15 @@ func update(delta: float, look: Vector2, has_ball: bool) -> void:
 	storm_flash = maxf(storm_flash - delta * 3.2, 0.0)
 	RenderingServer.global_shader_parameter_set("pulse", Vector4(beat, 0.0, 0.0, storm_flash * storm_flash))
 	view.mat_field.set_shader_parameter("dark", dark)
-	var want := [swim, stray, ghost, fault, love]
+	var want := [swim, stray, ghost, fault, love, bored, late]
 	# whoever has asked for things to keep still gets the lies without the seasickness
-	if rig.still: want = [0.0, stray, ghost, fault * 0.3, love]
-	for i in 5: _ails[i] = move_toward(_ails[i], want[i], delta * [0.6, 0.6, 2.5, 1.2, 0.5][i])
+	if rig.still: want = [0.0, stray, ghost, fault * 0.3, love, bored, late]
+	for i in 7: _ails[i] = move_toward(_ails[i], want[i], delta * [0.6, 0.6, 2.5, 1.2, 0.5, 0.7, 0.14][i])
+	_hours_pass()
+	world.bored = _ails[5]
+	world.late = _ails[6]
+	around.late = _ails[6]
+	around.bored = _ails[5]
 	view.mat_field.set_shader_parameter("swim", _ails[0])
 	view.mat_field.set_shader_parameter("fault", _ails[3])
 	face.stray = _ails[1]

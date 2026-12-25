@@ -15,7 +15,7 @@ var lay: Layout
 # what the rules tell it
 var kicked := PackedFloat32Array([0, 0])     # the outlane pistons, as they fire
 var balls_left := 0                          # waiting in the tray
-var hour := 0                                # this many of the seven small wheels are lit
+var hour := 0                                # this many of the twelve small wheels are lit
 var strain := 0.0                            # the plunger is as far back as it goes
 var ajar := PackedFloat32Array([0, 0, 0])    # doors that would like a visitor: side, right ear, left ear
 var night := 0.0                             # 0 awake .. 1 the machine is asleep: everything idles
@@ -361,10 +361,10 @@ func _lift() -> void:
 
 # --------------------------------------------------------------------- the gears
 const GEAR_AT := Vector2(-4.10, 0.76)
-const MODULE := 0.0475
-const SUN := 21
-const PLANET := 8
-const PLANETS := 7
+const MODULE := 0.03515
+const SUN := 34
+const PLANET := 8                             # an even number: a tooth on one side, a tooth on the other
+const PLANETS := 12
 
 ## a gear lying flat, its teeth turned so that one points along +x
 static func gear(g: Geo, teeth: int, module: float, base: float, h: float, inside := false) -> void:
@@ -394,8 +394,8 @@ static func gear(g: Geo, teeth: int, module: float, base: float, h: float, insid
 		g.quad(low[i], low[j], up2[j], up2[i])
 
 
-## where the k-th planet sits on the carrier. Seven will not go evenly round 58 teeth,
-## so each one takes the nearest place where it fits
+## where the k-th planet sits on the carrier. A wheel only fits where the teeth on both
+## sides allow it, every 84th of a turn; twelve of them stand exactly seven places apart
 static func planet_angle(k: int) -> float:
 	var ring := SUN + 2 * PLANET
 	return TAU * roundf(float(k) / PLANETS * (SUN + ring)) / (SUN + ring)
@@ -422,14 +422,13 @@ func _gears() -> void:
 	sg.tint = Color(1, 0, 0)
 	gear(sg, SUN, MODULE, 0.0, 0.10)
 	sg.tint = Color(0, 0, 1)
-	sg.lathe(Vector3(0, 0.10, 0), PackedVector2Array([Vector2(0.10, 0.0), Vector2(0.09, 0.05), Vector2(0.001, 0.07)]), 16)
+	sg.lathe(Vector3(0, 0.10, 0), PackedVector2Array([Vector2(0.13, 0.0), Vector2(0.115, 0.05), Vector2(0.001, 0.075)]), 18)
 	# a sunflower's face on the sun wheel
-	for k in 21:
-		var a := TAU * k / 21.0
-		var d := Vector2.from_angle(a)
+	for k in 34:
+		var d := Vector2.from_angle(TAU * k / 21.0) * 0.44 if k < 21 else Vector2.from_angle(TAU * (k - 20.5) / 13.0) * 0.285
 		var from := sg.v.size()
 		sg.tint = Color(0, 0, 1)
-		sg.sphere(Geo.w3(d * 0.29, 0.10), 0.026, 8, 5)
+		sg.sphere(Geo.w3(d, 0.10), 0.030, 8, 5)
 		for q in range(from, sg.uv2.size()): sg.uv2[q] = Vector2(0.7, 0)
 	_mi(sg.commit(), _solid, _sun)
 	for k in PLANETS:
@@ -438,7 +437,7 @@ func _gears() -> void:
 		g.tint = Color(0, 1, 0)
 		gear(g, PLANET, MODULE, 0.0, 0.10)
 		g.tint = Color(0, 0, 1)
-		g.lathe(Vector3(0, 0.10, 0), PackedVector2Array([Vector2(0.075, 0.0), Vector2(0.06, 0.045), Vector2(0.001, 0.055)]), 12)
+		g.lathe(Vector3(0, 0.10, 0), PackedVector2Array([Vector2(0.058, 0.0), Vector2(0.046, 0.040), Vector2(0.001, 0.050)]), 12)
 		var m := Mats.make("solid", {"edge_glow": 1.2})
 		_mi(g.commit(), m, n)
 		_planets.append(n)

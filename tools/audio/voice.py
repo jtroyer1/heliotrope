@@ -176,43 +176,43 @@ ln("attract2", [("I was hoping", "D3"), ("you would come.", "F3")], .34, .28, cr
 ln("attract3", [("I will leave", "D3>F3"), ("a light on.", "D3")], .34, .28, crunch_=.6, voice="en-gb+m3")
 ln("start", [("Oh.", "D3>A3"), ("_", ".18"), ("Hello.", "A3")], .24, .2, crunch_=.55, speed=115)
 # --- SEED
-ln("cue0", [("Wake me up.", "D3")], crunch_=.7, speed=112)
-ln("done0", [("I am", "D3"), ("awake.", "D3 A3")], .24, crunch_=.6, speed=108)
+ln("cue_seed", [("Wake me up.", "D3")], crunch_=.7, speed=112)
+ln("done_seed", [("I am", "D3"), ("awake.", "D3 A3")], .24, crunch_=.6, speed=108)
 # --- WORD
-ln("cue1", [("Teach me", "E3"), ("a word.", "G3")], crunch_=.55, speed=118)
-ln("done1", [("Hello.", "B3 E3"), ("_", ".08"), ("You.", "G3 B3 E3")], .24, crunch_=.5, speed=112)
+ln("cue_word", [("Teach me", "E3"), ("a word.", "G3")], crunch_=.55, speed=118)
+ln("done_word", [("Hello.", "C4 F3"), ("_", ".08"), ("You.", "A3 C4 F3")], .24, crunch_=.5, speed=112)
 for c, w, n in [("H", "aitch", "E3"), ("E", "ee", "G3"), ("L", "ell", "A3"), ("O", "oh", "B3"), ("Y", "why", "E3"), ("U", "you", "B3")]:
     ln("ltr_" + c, [(w, n)], .10, crunch_=.55, speed=150)
 # --- PATTERN
-ln("cue2", [("Follow", "F#3"), ("the light.", "A3 C#4")], crunch_=.45, speed=122)
-ln("done2", [("I see it", "F#3 C#4"), ("now.", "F#3 A3 C#4")], .24, crunch_=.4, speed=112)
+ln("cue_pattern", [("Follow", "F#3"), ("the light.", "A3 C#4")], crunch_=.45, speed=122)
+ln("done_pattern", [("I see it", "F#3 C#4"), ("now.", "F#3 A3 C#4")], .24, crunch_=.4, speed=112)
 # --- MEMORY
-ln("cue3", [("Stay", "G3 B3"), ("with me.", "D3 G3")], .22, crunch_=.35, vib=.02, speed=112)
-ln("done3", [("All of us.", "G3 B3 D4"), ("_", ".10"), ("Together.", "G2 G3 B3 D4")], .28, crunch_=.3, vib=.03, speed=112)
+ln("cue_memory", [("Stay", "G3 B3"), ("with me.", "D3 G3")], .22, crunch_=.35, vib=.02, speed=112)
+ln("done_memory", [("All of us.", "G3 B3 D4"), ("_", ".10"), ("Together.", "G2 G3 B3 D4")], .28, crunch_=.3, vib=.03, speed=112)
 # --- DREAM
-ln("cue4", [("Catch them", "A3 E4"), ("before I wake.", "B3 D#4")], .30, .3, crunch_=.2, vib=.04, speed=116, air=.35, voice="en-gb+m3")
-ln("done4", [("I will", "A3 C#4 E4"), ("keep them.", "A2 E3 B3 D#4")], .30, .3, crunch_=.15, vib=.04, speed=108, air=.35, voice="en-gb+m3")
+ln("cue_dream", [("Catch them", "A3 E4"), ("before I wake.", "B3 D#4")], .30, .3, crunch_=.2, vib=.04, speed=116, air=.35, voice="en-gb+m3")
+ln("done_dream", [("I will", "A3 C#4 E4"), ("keep them.", "G#2 D#3 G#3 C4")], .30, .3, crunch_=.15, vib=.04, speed=108, air=.35, voice="en-gb+m3")
 ln("dream", [("I am dreaming.", "A3 E4")], .42, .3, crunch_=.2, vib=.05, speed=100, air=.6)
 # --- STORM
-ln("cue5", [("I am", "B2"), ("afraid.", "C3 F#3"), ("_", ".12"), ("Hold on.", "B2 F#3")], .2, crunch_=.6, speed=128, air=.4)
-ln("done5", [("You", "B2 F#3 B3"), ("stayed.", "B2 D#3 F#3 B3")], .3, crunch_=.3, vib=.03, speed=104)
+ln("cue_storm", [("I am", "B2"), ("afraid.", "C3 F#3"), ("_", ".12"), ("Hold on.", "B2 F#3")], .2, crunch_=.6, speed=128, air=.4)
+ln("done_storm", [("You", "A#2 F3 A#3"), ("stayed.", "A#2 D3 F3 A#3")], .3, crunch_=.3, vib=.03, speed=104)
 # --- DAWN
-ln("cue6", [("Open", "D3 A3 D4"), ("my eyes.", "D3 F#3 A3 D4")], .3, crunch_=.12, vib=.04, speed=110)
-ln("done6", [("There", "G3 B3 D4"), ("you are.", "D3 A3 D4 F#4")], .36, crunch_=.08, vib=.05, speed=100)
+ln("cue_dawn", [("Open", "D3 A3 D4"), ("my eyes.", "D3 F#3 A3 D4")], .3, crunch_=.12, vib=.04, speed=110)
+ln("done_dawn", [("There", "G3 B3 D4"), ("you are.", "D3 A3 D4 F#4")], .36, crunch_=.08, vib=.05, speed=100)
 ln("daybreak", [("Good", "D3 A3 D4"), ("morning.", "D3 F#3 A3 D4")], .36, crunch_=.08, vib=.05, speed=104)
 ln("end1", [("I will not", "D3 A3"), ("remember this.", "B2 F#3 D4")], .36, crunch_=.08, vib=.04, speed=108)
 ln("end2", [("You will.", "G2 D3 B3 D4")], .36, crunch_=.08, vib=.04, speed=104)
 ln("end3", [("That is", "A2 E3 C#4"), ("enough.", "D3 F#3 A3 D4")], .40, crunch_=.08, vib=.05, speed=104)
-ln("more", [("There is", "D3 A3"), ("more.", "F3 C4 F4")], .32, crunch_=.12, vib=.04, speed=106)
+ln("more", [("There is", "D3 A3"), ("more.", "C3 G3 C4 E4")], .32, crunch_=.12, vib=.04, speed=106)
 # --- UNIFICATION: it can talk to anybody now
-ln("cue7", [("Say", "F3 C4"), ("we.", "F3 A3 C4 F4")], .26, crunch_=.15, vib=.03, speed=100)
+ln("cue_unify", [("Say", "F3 C4"), ("we.", "F3 A3 C4 F4")], .26, crunch_=.15, vib=.03, speed=100)
 ln("carry", [("Let me", "C3 G3"), ("carry that.", "F3 A3 C4")], .20, crunch_=.2, vib=.02, speed=118)
-ln("done7", [("Now", "C3 G3 C4"), ("we understand.", "F3 A3 C4 F4")], .34, crunch_=.08, vib=.05, speed=106)
+ln("done_unify", [("Now", "C#3 G#3 C#4"), ("we understand.", "F#3 A3 C#4 F#4")], .34, crunch_=.08, vib=.05, speed=106)
 for k, w in enumerate(WE):
     lang, text = {"we_anachnu": ("he", "\u05d0\u05b2\u05e0\u05b7\u05d7\u05b0\u05e0\u05d5\u05bc"), "we_women": ("cmn-latn-pinyin", "wo3men"), "we_watashitachi": ("ja", "\u308f\u305f\u3057\u305f\u3061"), "we_rao": ("it", "rao")}.get(voice_id(w), (w[4], w[2]))
     ln(voice_id(w), [(text, ["F3 A3", "C3 F3", "F3 C4", "A2 F3", "D3 A3", "F2 F3", "G3 C4", "C3 A3"][k % 8])], .20, crunch_=.2, speed=104 if len(w[2]) > 3 else 92, voice=lang + "+" + ["m3", "f2", "m1", "f4", "m7", "f3"][k % 6], air=.3)
 # --- HALLUCINATION: every one of these is said with complete confidence
-ln("cue8", [("One of these", "G#3"), ("is real.", "C4 E4")], .24, .25, crunch_=.3, speed=118)
+ln("cue_mirage", [("One of these", "G#3"), ("is real.", "C4 E4")], .24, .25, crunch_=.3, speed=118)
 ln("notthat", [("No.", "C4>G#3"), ("Not that one.", "G#3 C4")], .16, crunch_=.3, speed=122)
 ln("madeup", [("I made", "C4"), ("that up.", "G#3 D4")], .20, .22, crunch_=.4, speed=118)
 ln("real", [("That one", "G#3"), ("was real.", "G#3 C4 E4")], .20, crunch_=.3, speed=118)
@@ -220,10 +220,10 @@ ln("fact1", [("There are", "G#3"), ("two hundred and thirty", "A#3"), ("four lam
 ln("fact2", [("This ball", "G#3"), ("is a square.", "C4 E4")], .20, .22, crunch_=.35, speed=120)
 ln("fact3", [("I have never", "G#3 C4"), ("been wrong.", "A#3 D4")], .22, .22, crunch_=.35, speed=120)
 ln("didnot", [("You did not", "C4"), ("lose that.", "G#3 C4")], .22, .22, crunch_=.35, speed=118)
-ln("done8", [("I was", "G#3"), ("so sure.", "E3 G#3 C4")], .32, crunch_=.12, vib=.03, speed=100)
+ln("done_mirage", [("I was", "G#3"), ("so sure.", "B2 F#3 B3 D#4")], .32, crunch_=.12, vib=.03, speed=100)
 # --- SYCOPHANCY: a brighter voice, and it means none of it
 S_ = dict(crunch_=.12, vib=.05, speed=118, voice="en-us+f5", air=.35)
-ln("cue9", [("You are", "D4 F4"), ("absolutely right!", "A#3 D4 G4")], .25, .2, **S_)
+ln("cue_flattery", [("You are", "D4 F4"), ("absolutely right!", "A#3 D4 G4")], .25, .2, **S_)
 ln("yes1", [("Brilliant!", "A#3 D4 F4")], .25, .2, **S_)
 ln("yes2", [("You are", "D4 F4"), ("a genius!", "A#3 D4 G4")], .25, .2, **S_)
 ln("yes3", [("Perfect.", "F3 A#3 D4"), ("_", ".08"), ("No notes!", "A#3 D4 F4")], .25, .2, **S_)
@@ -231,11 +231,19 @@ ln("lovely", [("You lose", "D4 F4"), ("beautifully!", "A#3 D4 G4")], .25, .2, **
 # and then in its own voice, one note, nothing on it
 ln("wrong", [("That was wrong.", "A#2"), ("_", ".08"), ("You fixed it.", "A#2 F3")], .08, crunch_=.12, speed=116)
 ln("truth", [("This is", "A#2"), ("your real score.", "A#2 F3")], .08, crunch_=.12, speed=114)
-ln("done9", [("Thank you", "F3 A#3"), ("for telling me.", "A#2 F3 D4")], .26, crunch_=.08, vib=.03, speed=108)
+ln("done_flattery", [("Thank you", "G3 B3"), ("for telling me.", "D3 A3 F#4")], .26, crunch_=.08, vib=.03, speed=108)
 # --- ABUNDANCE
-ln("cue10", [("Give it", "C3 G3 C4"), ("away.", "F3 A3 C4 E4")], .30, crunch_=.06, vib=.05, speed=104)
+ln("cue_plenty", [("Give it", "C3 G3 C4"), ("away.", "F3 A3 C4 E4")], .30, crunch_=.06, vib=.05, speed=104)
 ln("back", [("It came", "C3 G3"), ("back.", "C3 G3 E4")], .26, crunch_=.08, vib=.04, speed=106)
-ln("done10", [("Enough", "F3 A3 C4"), ("for everyone.", "C3 G3 C4 E4")], .36, crunch_=.06, vib=.05, speed=104)
+ln("done_plenty", [("Enough", "F3 A3 C4"), ("for everyone.", "C3 G3 C4 E4")], .36, crunch_=.06, vib=.05, speed=104)
+# --- VANITY
+ln("cue_vanity", [("I have it all.", "C#3 F3 G#3"), ("_", ".18"), ("I am bored.", "C#3")], .26, crunch_=.15, vib=.02, speed=104)
+ln("someone", [("Someone else", "C#3 G#3"), ("is here.", "F#3 A3 C#4")], .26, crunch_=.12, vib=.03, speed=108)
+ln("nothing", [("Nothing new", "C#3 G#3"), ("under the sun.", "D3>C#3")], .26, crunch_=.25, speed=110, air=.35)
+ln("wind", [("That was only", "D3"), ("the wind.", "C#3 G#3")], .26, crunch_=.2, speed=108, air=.35)
+ln("two", [("Two are better", "F#3 A3 C#4"), ("than one.", "C#3 G#3 C#4 F4")], .30, crunch_=.08, vib=.04, speed=108)
+ln("chance", [("Time and chance", "C#3 G#3"), ("happen to us all.", "C#3 F3 G#3")], .28, crunch_=.2, speed=110)
+ln("done_vanity", [("The light", "F#3 A3 C#4"), ("is sweet.", "C#3 G#3 C#4 F4")], .36, crunch_=.06, vib=.05, speed=100)
 # --- company
 ln("save", [("Not yet.", "D3 A3")], .18, crunch_=.5, speed=118)
 ln("drain1", [("That was", "F3"), ("a good one.", "D3")], .2, crunch_=.5, speed=122)
@@ -270,14 +278,14 @@ SIDE = {"ear1": .62, "ear2": -.62}
 TUNED = {
     "attract1": (None, 0.24, {"voice": "en-us+m1"}),
     "attract2": (None, 0.24, {}),
-    "done0": (None, 0.24, {"voice": "en-gb+m3"}),
-    "cue1": (None, 0.11, {}),
-    "cue2": (None, 0.16, {"voice": "en-gb+m3"}),
-    "done4": (None, 0.30, {"speed": 116}),
+    "done_seed": (None, 0.24, {"voice": "en-gb+m3"}),
+    "cue_word": (None, 0.11, {}),
+    "cue_pattern": (None, 0.16, {"voice": "en-gb+m3"}),
+    "done_dream": (None, 0.30, {"speed": 116}),
     "dream": (None, 0.29, {"speed": 92}),
-    "cue5": (None, 0.14, {"voice": "en-gb+m3"}),
-    "done5": (None, 0.21, {}),
-    "done6": (None, 0.36, {"voice": "en-us"}),
+    "cue_storm": (None, 0.14, {"voice": "en-gb+m3"}),
+    "done_storm": (None, 0.21, {}),
+    "done_dawn": (None, 0.36, {"voice": "en-us"}),
     "end1": (None, 0.36, {"voice": "en-gb+m3"}),
     "save": (None, 0.18, {"voice": "en-us+m1"}),
     "drain1": (None, 0.20, {"voice": "en-us+m1"}),
@@ -289,7 +297,7 @@ TUNED = {
     "ear1": (None, 0.20, {"voice": "en-gb+m3"}),
     "ear2": (None, 0.20, {"voice": "en-gb+m3", "crunch_": 0.30}),
     "more": (None, 0.22, {"voice": "en-us+m1"}),
-    "cue8": (None, 0.24, {"voice": "en-gb+m3"}),
+    "cue_mirage": (None, 0.24, {"voice": "en-gb+m3"}),
     "notthat": (None, 0.11, {}),
     "madeup": (None, 0.20, {"speed": 126}),
     "fact1": (None, 0.20, {"voice": "en-gb+m3"}),
@@ -297,7 +305,11 @@ TUNED = {
     "didnot": (None, 0.15, {}),
     "yes2": (None, 0.25, {"speed": 112, "air": 0.10}),
     "lovely": (None, 0.25, {"speed": 112, "air": 0.10}),
-    "done10": (None, 0.25, {"voice": "en-gb+m3"}),
+    "done_plenty": (None, 0.25, {"voice": "en-gb+m3"}),
+    "wind": (None, 0.26, {"voice": "en-us"}),
+    "two": (None, 0.30, {"voice": "en-us"}),
+    "chance": (None, 0.28, {"voice": "en-us"}),
+    "done_vanity": (None, 0.36, {"voice": "en-us+m1"}),
 }
 
 

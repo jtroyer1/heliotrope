@@ -31,6 +31,7 @@ class Ball:
 	var held_by := 0
 	var stuck := 0.0
 	var hue := 0.0
+	var who := 0             # 0 nobody asks, 1 yours, 2 somebody else's
 
 
 class Flipper:

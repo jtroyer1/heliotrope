@@ -130,6 +130,16 @@ func seeds(field: PackedVector2Array, n: int, to: Vector3, warm: Color, cool: Co
 		_live.append([from, over, to + Vector3(randf_range(-0.5, 0.5), randf_range(-0.35, 0.35), randf_range(-0.4, 0.4)), -0.022 * k - randf() * 0.05, randf_range(0.95, 1.2), randf_range(0.13, 0.21), warm.lerp(cool, randf() * 0.5)])
 
 
+## `n` of them blow away, and they are not going anywhere
+func sand(field: PackedVector2Array, n: int, col: Color) -> void:
+	var s := -1.0 if randf() < 0.5 else 1.0
+	for k in n:
+		if _live.size() >= SEEDS: _live.pop_front()
+		var from := Geo.w3(field[field.size() - 1 - (k * 5 + randi() % 5) % 200], 0.1)
+		var to := from + Vector3(s * randf_range(7.0, 15.0), randf_range(0.5, 4.5), randf_range(-7.0, 2.0))
+		_live.append([from, from.lerp(to, 0.4) + Vector3(0, randf_range(0.6, 2.2), 0), to, -0.012 * k - randf() * 0.1, randf_range(1.1, 1.9), randf_range(0.07, 0.13), col.lerp(Color(0.95, 0.80, 0.55), randf() * 0.8)])
+
+
 # ------------------------------------------------------------------ the frame
 static func _arc(a: Vector3, b: Vector3, c: Vector3, u: float) -> Vector3:
 	return a.lerp(b, u).lerp(b.lerp(c, u), u)

@@ -53,6 +53,7 @@ var cue_strength := 0.0
 var dark := 0.0
 var balls_in: Array = []       # positions of balls, set by the game
 var ball_col := Color(1.0, 0.86, 0.62)
+var owners: Array = []        # whose they are, if anybody cares: 1 yours, 2 somebody else's
 var ball_power := 1.0
 var beams: Array = []          # [position, colour, power, radius]
 var blackout := 0.0
@@ -399,7 +400,9 @@ func update(delta: float) -> void:
 		if i < nb:
 			var bp: Vector3 = balls_in[i]
 			var pos := Vector2(bp.x, bp.y)
-			_put(2, BALL0 + i, _lin(ball_col) * ball_power * (1.0 + 0.25 * beat))
+			var own: int = owners[i] if i < owners.size() else 0
+			var cast_ := _lin(ball_col if own == 0 else (pal_a if own == 1 else pal_b))
+			_put(2, BALL0 + i, cast_ * (ball_power if own < 2 else maxf(ball_power, 0.7) * 1.5) * (1.0 + 0.25 * beat))
 			_blobs.set_instance_transform_2d(_dyn0 + i, Transform2D(0.0, Vector2.ONE * (2.6 + bp.z) * k2, 0.0, _to_px(pos)))
 			_halos.set_instance_transform(_dynh0 + i, Transform3D(Basis.IDENTITY, Geo.w3(pos, bp.z + 0.27)))
 		else:

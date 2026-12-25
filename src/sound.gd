@@ -21,12 +21,12 @@ const SONGS := {
 	"mirage": [96.0, 60.0, ["bed", "body", "voice"]],
 	"flattery": [118.0, 64.0, ["bed", "body", "voice"]],
 	"plenty": [128.0, 64.0, ["bed", "body", "voice"]],
+	"vanity": [92.0, 64.0, ["bed", "body", "voice"]],
 	"together": [132.0, 64.0, ["bed"]],
 	"over": [72.0, 28.0, ["all"]],
 }
-const HOURS: Array[String] = ["seed", "word", "pattern", "memory", "dream", "storm", "dawn", "unify", "mirage", "flattery", "plenty"]
-const LONG: Array[String] = ["applause", "babel", "bank", "coin", "cue", "cue_done", "drain", "everyone", "extra", "fade", "fanfare", "jackpot", "lanes", "levelup", "lid", "lock", "moon", "push", "rain", "ramp_done", "save", "skill", "start", "super", "swirl", "think", "thunder", "tilt", "total", "unwind"]
-const SHORT: Array[String] = ["brick", "bump0", "bump1", "bump2", "combo", "drop", "flap", "flip_dn", "flip_up", "give", "glitch", "heart", "home", "honest", "kickout", "knock", "knocker", "lane", "launch", "letter0", "letter1", "letter2", "letter3", "letter4", "lift", "metal0", "metal1", "move", "ok", "orbit", "petal", "pull", "rail", "ramp", "reset", "roll", "rubber", "sling", "slip", "spin", "target", "tick", "twang", "warn", "waver"]
+const LONG: Array[String] = ["applause", "babel", "bank", "coin", "cue", "cue_done", "drain", "everyone", "extra", "fade", "fanfare", "jackpot", "lanes", "levelup", "lid", "lock", "moon", "push", "rain", "ramp_done", "sand", "save", "skill", "start", "super", "swirl", "think", "thunder", "tilt", "total", "unwind", "welcome"]
+const SHORT: Array[String] = ["brick", "bump0", "bump1", "bump2", "combo", "drop", "flap", "flip_dn", "flip_up", "give", "glitch", "gold", "heart", "home", "honest", "kickout", "knock", "knocker", "lane", "launch", "letter0", "letter1", "letter2", "letter3", "letter4", "lift", "metal0", "metal1", "move", "ok", "orbit", "petal", "pull", "rail", "ramp", "reset", "roll", "rubber", "sling", "slip", "spin", "target", "tick", "twang", "warn", "waver"]
 const LOOPS: Array[String] = ["roll", "rail", "rain", "lift"]
 const PANS := 5
 

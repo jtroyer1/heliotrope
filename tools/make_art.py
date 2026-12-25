@@ -3,7 +3,7 @@
 
 Everything on the table is drawn by code: signed-distance ink and inserts, an
 id map that tells the shader which lamp sits behind which pixel, baked
-occlusion under the walls, and eleven full-table engravings, one per level.
+occlusion under the walls, and twelve full-table engravings, one per level.
 
     godot --headless --path . --script tools/dump_layout.gd
     python3 tools/make_art.py                      (--quick: not the engravings)
@@ -176,7 +176,7 @@ def lamp_shape(name):
         return circ(c, 0.32)
     if name.startswith("KNOCK"):
         return smile(int(name[-1]) - 1)
-    if name.startswith("HOUR") or name.startswith("DAY") or name.startswith("DARK"):
+    if name.startswith("HOUR"):
         return circ(c, 0.235)
     if name in ("X2", "X3", "X4", "X5"):
         return circ(c, 0.235)
@@ -266,9 +266,9 @@ tiny = FONT("Jost.ttf", 0.155)
 for f in (small, tiny):
     f.setEmbolden(True)
     f.setScaleX(1.12)
-text(cv, "THE HOURS", (0, 4.72), tiny, paint(1.0))
+text(cv, "THE HOURS", (0, 5.13), tiny, paint(1.0))
 text(cv, "THOUGHTS", (0, 18.42), tiny, paint(1.0))
-text(cv, "KNOCK", (0, 12.45), tiny, paint(1.0))
+for s in (-1, 1): text(cv, "KNOCK", (0.66 * s, 12.44), tiny, paint(1.0))
 # round the disc in the attic, a sentence that never gets to the end of itself
 DC, DR = L["disc_c"], L["disc_r"]
 for r, w in ((DR + 0.12, 0.02), (DR + 0.42, 0.02)):
@@ -318,37 +318,53 @@ for name, ch in dict(SUN_S="S", SUN_U="U", SUN_N="N").items():
 for name, ch in dict(X2="2", X3="3", X4="4", X5="5").items():
     text(cv, ch, lamps[name]["p"], mid, paint(1.0))
 text(cv, "NOT YET", lamps["NOT_YET"]["p"], nyt, paint(1.0))
-# the seven hours: a moon that fills, then a sun
-for i in range(7):
-    c = lamps["HOUR_%d" % (i + 1)]["p"]
-    r = 0.15
-    if i < 6:
-        cv.drawPath(circ(c, r), paint(1.0))
-        ph = (i + 0.4) / 5.6
-        lit = skia.Path()
-        x, y = px(c)
-        lit.addCircle(x, y, r * 0.86 * S)
+# the hours go round like a clock. Six of them are a moon that fills; in between, two
+# suns that are only visiting and two that something is in front of. Then the sun comes up
+
+
+def moon(c, ph, r=0.15):
+    cv.drawPath(circ(c, r), paint(1.0))
+    lit = skia.Path()
+    x, y = px(c)
+    lit.addCircle(x, y, r * 0.86 * S)
+    cv.save()
+    cv.clipPath(lit, doAntiAlias=True)
+    cv.drawPath(circ((c[0] + (1 - ph) * 2.05 * r, c[1]), r * (1.0 + 0.25 * (1 - ph))), paint(0.0))
+    cv.restore()
+
+
+def sun(c, r=0.095, rays=8, half=False):
+    if half:                                    # over the edge of something: only what is above it
         cv.save()
-        cv.clipPath(lit, doAntiAlias=True)
-        xoff = (1 - ph) * 2.05 * r
-        cv.drawPath(circ((c[0] + xoff - 0.0, c[1]), r * (1.0 + 0.25 * (1 - ph))), paint(0.0))
+        x, y = px(c)
+        cv.clipRect(skia.Rect.MakeLTRB(x - S, y - S, x + S, y))
+    cv.drawPath(circ(c, r), paint(1.0))
+    for k in range(rays):
+        a = (k + 0.5) / rays * math.tau
+        cv.drawPath(path([(c[0] + math.cos(a) * r * 1.38, c[1] + math.sin(a) * r * 1.38), (c[0] + math.cos(a) * r * 2.0, c[1] + math.sin(a) * r * 2.0)]), paint(1.0, 0.034))
+    if half:
         cv.restore()
-    else:
-        cv.drawPath(circ(c, 0.085), paint(1.0))
-        for k in range(12):
-            a = k / 12 * math.tau
-            cv.drawPath(path([(c[0] + math.cos(a) * 0.115, c[1] + math.sin(a) * 0.115), (c[0] + math.cos(a) * 0.17, c[1] + math.sin(a) * 0.17)]), paint(1.0, 0.026))
-# and above it what comes after: day, dark, dark, day
-for name, day in (("DAY_1", 1), ("DARK_1", 0), ("DARK_2", 0), ("DAY_2", 1)):
-    c = lamps[name]["p"]
-    if day:
-        cv.drawPath(circ(c, 0.095), paint(1.0))
-        for k in range(8):
-            a = (k + 0.5) / 8 * math.tau
-            cv.drawPath(path([(c[0] + math.cos(a) * 0.125, c[1] + math.sin(a) * 0.125), (c[0] + math.cos(a) * 0.185, c[1] + math.sin(a) * 0.185)]), paint(1.0, 0.038))
-    else:                                       # something in front of the sun
-        cv.drawPath(circ(c, 0.165), paint(1.0))
-        cv.drawPath(circ((c[0] + (0.035 if name == "DARK_1" else -0.035), c[1] + 0.03), 0.105), paint(0.0))
+
+
+def eclipse(c, side):
+    cv.drawPath(circ(c, 0.165), paint(1.0))
+    cv.drawPath(circ((c[0] + 0.035 * side, c[1] + 0.03), 0.105), paint(0.0))
+
+
+hour = lambda n: lamps["HOUR_%d" % n]["p"]
+for k, n in enumerate((1, 2, 4, 5, 6, 8)):
+    moon(hour(n), (k + 0.4) / 5.6)
+for n in (3, 11):
+    sun(hour(n))
+for n, side in ((7, 1), (9, -1)):
+    eclipse(hour(n), side)
+c = hour(10)                                    # half of it is still under the table
+sun((c[0], c[1] - 0.05), 0.10, 10, half=True)
+cv.drawPath(path([(c[0] - 0.17, c[1] - 0.085), (c[0] + 0.17, c[1] - 0.085)]), paint(1.0, 0.030))
+c = hour(12)                                    # and all of it over the sand
+cv.drawPath(circ((c[0] + 0.02, c[1] + 0.065), 0.088), paint(1.0))
+for k, w in ((0, 0.034), (1, 0.030)):
+    cv.drawPath(path([(c[0] - 0.175 + 0.035 * k + t * (0.35 - 0.07 * k), c[1] - 0.075 - 0.070 * k + 0.030 * math.sin(t * math.pi * 2.0 + 0.6 + k * 2.2)) for t in np.linspace(0, 1, 24)]), paint(1.0, w))
 letters = grab(s_let)
 
 # one channel carries both: ink above 0.5, letters go to alpha of the id texture
@@ -421,7 +437,7 @@ if not SOME:
 if "--quick" in sys.argv:
     sys.exit()
 
-# ========================================================== the eleven engravings
+# ========================================================== the engravings: one for each hour, and the stars
 print("engravings")
 
 
@@ -1068,8 +1084,143 @@ def fields():
     return grab(s)
 
 
+TIMES = (
+    "To every thing there is a season, and a time to every purpose under the heaven: a time to be born, and a time to die; "
+    "a time to plant, and a time to pluck up that which is planted; a time to kill, and a time to heal; a time to break down, and a time to build up; "
+    "a time to weep, and a time to laugh; a time to mourn, and a time to dance; a time to cast away stones, and a time to gather stones together; "
+    "a time to embrace, and a time to refrain from embracing; a time to get, and a time to lose; a time to keep, and a time to cast away; "
+    "a time to rend, and a time to sew; a time to keep silence, and a time to speak; a time to love, and a time to hate; a time of war, and a time of peace. "
+)
+
+
+def raked():
+    """sand. The wind wrote on it, somebody raked round the flower, and two people walked home"""
+    from scipy.interpolate import splprep, splev
+    lam = 0.37
+    R2 = FR + 0.62 + 0.235 * 5
+    r = np.hypot(UX - FC[0], UY - FC[1])
+
+    def wave(x, y):
+        # where a level line of the ground has wandered to
+        return y + 0.34 * np.sin(0.52 * x + 0.21 * y + 0.8) + 0.16 * np.sin(1.13 * x - 0.47 * y + 2.0) + 0.07 * np.sin(2.3 * x + 0.9 * y)
+
+    # one of them comes down the left side and one comes down the right
+    feet = []
+    for sg, start in ((-1, 0.0), (1, 0.21)):
+        ways = [(sg * x, y) for x, y in ((4.4, 14.6), (4.75, 11.4), (4.72, 7.6), (4.3, 4.9), (2.9, 3.0), (1.1, 2.35), (0.30, 1.2), (0.27, -1.4))]
+        xs, ys = splev(np.linspace(0, 1, 900), splprep(np.array(ways).T, s=0.02)[0])
+        d = np.concatenate([[0], np.cumsum(np.hypot(np.diff(xs), np.diff(ys)))])
+        for n, at in enumerate(np.arange(start, d[-1], 0.44)):
+            i = int(np.searchsorted(d, at))
+            j, i0 = min(i + 4, 899), max(i - 4, 0)
+            dirn = math.atan2(ys[j] - ys[i0], xs[j] - xs[i0])
+            side = 1 if n % 2 else -1
+            feet.append((xs[i] + math.cos(dirn - math.pi / 2) * 0.115 * side, ys[i] + math.sin(dirn - math.pi / 2) * 0.115 * side, dirn, side))
+
+    # "to every thing there is a season", a whole word at a time, never under anybody's foot
+    lines = [q for q in (24.10 - 4 * lam * k for k in range(17)) if abs(q + 0.09 - FC[1]) > 3.05]
+
+    def write(size):
+        fo = FONT("Jost.ttf", size)
+        fo.setEmbolden(True)
+        todo = TIMES.upper().split()
+        put = []
+        gap = fo.measureText(" ") / S + 0.05
+        for q in lines:
+            if q < 1.9:
+                break
+            x = -5.12
+            while todo and x < 6.1:
+                w = [fo.measureText(c) / S + 0.028 for c in todo[0]]
+                at = [x + sum(w[:i]) + w[i] / 2 for i in range(len(w))]
+                spots = []
+                for c in at:
+                    y = q
+                    for _ in range(5):
+                        y += q - wave(c, y)
+                    spots.append((c, y))
+                if all(within((c + e, y), 0.10) and math.hypot(c + e - FC[0], y + 0.09 - FC[1]) > R2 + 0.12 for c, y in spots for e in (-0.09, 0.09)) \
+                        and all(math.hypot(c - f[0], y + 0.09 - f[1]) > 0.33 for c, y in spots for f in feet):
+                    put += [(ch, c, y) for ch, (c, y) in zip(todo[0], spots)]
+                    x += sum(w) + gap
+                    todo.pop(0)
+                else:
+                    x += 0.04
+        return fo, put, todo
+
+    size = 0.292
+    while True:
+        fo, put, todo = write(size)
+        if not todo or size < 0.20:
+            break
+        size -= 0.004
+    print("   letters %.3f high, %d words left over" % (size, len(todo)))
+
+    u = wave(UX, UY)
+    ph = u / lam
+    # ripples meet, and one of them goes on alone
+    spots = []
+    while len(spots) < 58:
+        p = anywhere(0.2)
+        v = wave(*p)
+        if min(abs(v - q) for q in lines) > 0.50 and all(math.hypot(p[0] - q[0], p[1] - q[1]) > 0.7 for q in spots):
+            spots.append(p)
+    for k, p in enumerate(spots):
+        ph = ph + (1 if k % 2 else -1) * np.arctan2(UY - p[1], UX - p[0]) / math.tau
+    ph = ph + 0.10 * noise2(UX.shape, 2.2 * S, 71, 2)
+    f = ph - np.floor(ph)
+    soft = noise2(UX.shape, 3.0 * S, 72, 2)
+    m = (0.10 + 0.62 * (1 - f) ** 2.4) * (0.78 + 0.30 * soft) + 0.32 * np.clip(1 - np.minimum(f, 1 - f) / 0.07, 0, 1)
+    # the words lie in the troughs
+    for q in lines:
+        if q > 1.9:
+            m *= np.clip((np.abs(u - q - 0.085) - 0.185) / 0.05, 0, 1)
+    # five strokes of a rake
+    a = np.arctan2(UY - FC[1], UX - FC[0])
+    rk = (r - FR - 0.62 + 0.018 * np.sin(a * 9 + 1) + 0.012 * np.sin(a * 23)) / 0.235
+    g = rk - np.floor(rk)
+    rake = 0.16 + 0.84 * np.clip(1 - np.abs(g - 0.5) / 0.26, 0, 1) ** 0.6
+    m = np.where(r < FR + 0.62, 0.0, np.where(r < R2, rake, np.where(r < R2 + 0.07, 0.0, m)))
+    s = surface()
+    cv = s.getCanvas()
+    cv.drawImage(skia.Image.fromarray(np.dstack([to8(m)] * 3 + [np.full(m.shape, 255, np.uint8)])), 0, 0)
+    for ch, x, y in put:
+        slope = -(wave(x + 0.05, y) - wave(x - 0.05, y)) / 0.1
+        cv.save()
+        cv.translate(*px((x, y)))
+        cv.rotate(-math.degrees(math.atan(slope)))
+        cv.drawString(ch, -fo.measureText(ch) / 2, 0, fo, paint(1.0))
+        cv.restore()
+
+    def foot(c, d, side):
+        cv.save()
+        cv.translate(*px(c))
+        cv.rotate(90 - math.degrees(d))
+        cv.scale(side, 1)
+        z = 0.42 * S
+        for grow, v in ((0.055 * S, 0.0), (0.0, 1.0)):
+            p = skia.Path()
+            p.moveTo(-0.13 * z, 0.34 * z)
+            p.cubicTo(-0.17 * z, 0.52 * z, 0.13 * z, 0.52 * z, 0.11 * z, 0.32 * z)
+            p.cubicTo(0.09 * z, 0.16 * z, 0.05 * z, 0.05 * z, 0.13 * z, -0.12 * z)
+            p.cubicTo(0.20 * z, -0.30 * z, -0.20 * z, -0.34 * z, -0.20 * z, -0.12 * z)
+            p.cubicTo(-0.20 * z, 0.05 * z, -0.12 * z, 0.18 * z, -0.13 * z, 0.34 * z)
+            pt = paint(v)
+            if grow:
+                pt.setStyle(skia.Paint.kStrokeAndFill_Style)
+                pt.setStrokeWidth(grow * 2)
+            cv.drawPath(p, pt)
+            for tx, ty, tr in ((-0.15, -0.42, 0.075), (-0.04, -0.45, 0.052), (0.05, -0.42, 0.046), (0.12, -0.36, 0.040), (0.18, -0.28, 0.036)):
+                cv.drawCircle(tx * z, ty * z, tr * z + grow, paint(v))
+        cv.restore()
+
+    for x, y, d, side in feet:
+        foot((x, y), d, side)
+    return grab(s)
+
+
 JOBS = [("seed", roots), ("word", words), ("pattern", penrose), ("memory", rings), ("dream", flow), ("storm", storm), ("dawn", dawn), ("stars", stars),
-        ("tower", tower), ("mirage", mirage), ("damask", damask), ("fields", fields)]
+        ("tower", tower), ("mirage", mirage), ("damask", damask), ("fields", fields), ("raked", raked)]
 FLOOR = half(INSIDE.astype(np.float32))
 
 
@@ -1083,9 +1234,12 @@ def job(i):
 
 
 def save(M):
-    """four engravings to a picture"""
+    """four engravings to a picture, and the last one by itself"""
     for k, name in enumerate("abc"):
-        Image.fromarray(np.dstack([to8(m) for m in M[k * 4:k * 4 + 4]]), "RGBA").save(os.path.join(OUT, "pf_motif_%s.png" % name), optimize=True)
+        if not SOME or any(j // 4 == k for j in SOME):
+            Image.fromarray(np.dstack([to8(m) for m in M[k * 4:k * 4 + 4]]), "RGBA").save(os.path.join(OUT, "pf_motif_%s.png" % name), optimize=True)
+    if not SOME or 12 in SOME:
+        Image.fromarray(to8(M[12]), "L").save(os.path.join(OUT, "pf_motif_d.png"), optimize=True)
 
 
 if __name__ == "__main__":
@@ -1094,7 +1248,7 @@ if __name__ == "__main__":
         M = pool.map(job, SOME or range(len(JOBS)), chunksize=1)
     if SOME:
         old = [np.asarray(Image.open(os.path.join(OUT, "pf_motif_%s.png" % k)).convert("RGBA").resize((W, H)), np.float32) / 255 for k in "abc"]
-        keep = [o[:, :, c] for o in old for c in range(4)]
+        keep = [o[:, :, c] for o in old for c in range(4)] + [np.asarray(Image.open(os.path.join(OUT, "pf_motif_d.png")).convert("L").resize((W, H)), np.float32) / 255]
         for k, m in zip(SOME, M):
             keep[k] = m
         M = keep

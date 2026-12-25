@@ -72,7 +72,7 @@
   window.HelioPage = {
     touch: window.matchMedia("(pointer: coarse)").matches,
     still: window.matchMedia("(prefers-reduced-motion: reduce)").matches,
-    progress(x) { built = x; say("Building the night, and what comes after"); },
+    progress(x) { built = x; say("Building the night, one hour at a time"); },
     ready() {
       built = 1; done = true;
       wake.classList.add("gone");
