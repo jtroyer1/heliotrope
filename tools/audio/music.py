@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The score. One motif, twelve hours, and a few songs for in between.
+"""The score. One motif, thirteen hours, and a few songs for in between.
 
 Sol - do - re - mi: the machine asks the same question every level, in the
 key it has reached, and stops one note before the answer. At DAWN it lands.
@@ -758,7 +758,60 @@ def vanity():
     return s.finish(delay_beats=.75, fb=.38, target=-17.0, trims={"bed": 1.5, "body": 1.3, "voice": 1.0})
 
 
-ALL = [over, attract, seed_, word, unify, pattern, memory, together, dream, mirage, storm, flattery, dawn, plenty, vanity]
+def wander():
+    """The four notes once more, and this time there is a fifth: one step higher than anybody asked for.
+    A sequencer that would go on by itself, the way they do on a long way out."""
+    s = Song("wander", 112, 32, rev=3.6, bright=7400, air=2.4)
+    E, FE, Cm, Dm, Gm, F, Bb, Fa = "Eb4 G4 Bb4 D5", "Eb4 F4 A4 C5", "Eb4 G4 Bb4 C5", "D4 F4 A4 C5", "D4 G4 Bb4 D5", "C4 F4 A4 C5", "D4 F4 Bb4 D5", "C4 F4 A4 Eb5"
+    cs = [E, FE, E, FE, Cm, Dm, Gm, F] + [E, FE, E, FE, Cm, Dm, E, F] + [Bb, Fa, Gm, Dm, E, Cm, Dm, Fa] + [E, FE, Gm, Cm, Bb, E, F, F]
+    hold = [(0, 1, 0), (2, 1, 0, .7), (3, 1, 12, .8), (4, 1, 0, .9), (6, 1, 12, .75), (7, 1, 0, .6), (8, 1, 0, .95), (10, 1, 0, .7), (11, 1, 12, .8), (12, 1, 0, .85), (13, 1, 12, .6), (14, 1, 12, .8), (15, 1, 0, .6)]
+    walk = [(0, 1, 0), (2, 1, 0, .7), (3, 1, 12, .8), (4, 1, 7, .85), (6, 1, 12, .75), (7, 1, 7, .6), (8, 1, 0, .95), (10, 1, 12, .75), (11, 1, 7, .7), (12, 1, 0, .85), (13, 1, 7, .65), (14, 1, 12, .8), (15, 1, 7, .65)]
+    lo = ["Eb2", "Eb2", "Eb2", "Eb2", "C2", "D2", "G1", "F1", "Eb2", "Eb2", "Eb2", "Eb2", "C2", "D2", "Eb2", "F1", "Bb1", "A1", "G1", "F1", "Eb2", "C2", "D2", "F1", "Eb2", "Eb2", "G1", "C2", "D2", "Eb2", "F1", "F1"]
+    still = {0, 1, 2, 3, 8, 9, 10, 11, 17, 19, 24, 25, 28}
+    # --- the machine: it keeps going
+    s.drum("bed", kick, grid("x...x...x...x...", bars=32, v=.95), g=.80, kick_=True)
+    s.drum("bed", snare, [(b, v, 178, .17) for b, v in grid("....X.......X...", bars=32, v=.8)], g=.40, rev=.42)
+    s.drum("bed", clap, grid("............x...", start=32, bars=24, v=.7), g=.26, rev=.40, pan_=.12)
+    s.drum("bed", hat, grid("..x...x...x...x.", bars=8, v=.8) + grid("o.x.o.x.o.x.o.xo", start=32, bars=24, v=.85), g=.40, pan_=.2)
+    s.drum("bed", shaker, grid("xoxoxoxoxoxoxoxo", start=64, bars=16, v=.6), g=.30, pan_=-.4)
+    s.drum("bed", crash, [(0, .8), (64, .9), (96, .8)], g=.46, rev=.4, pan_=.3)
+    s.drum("bed", tom, [(q * 32 + 30 + k * .25, .85 - .03 * k, n) for q in range(4) for k, n in enumerate(["G3", "G3", "Eb3", "Eb3", "C3", "C3", "G2", "G2"])], g=.46, rev=.35)
+    s.track("bed", "bass", line([(r, hold if k in still else walk) for k, r in enumerate(lo)], hold, v=.92), g=.54, rev=.03)
+    s.track("bed", "sub", line([(r, [(0, 15, 0)]) for r in lo], hold, v=.7), g=.26, rev=.04, duck=.5)
+    s.track("bed", "pad", chords([" ".join(c.split()[:3]) for c in cs], [(0, 16)], v=.62), g=.20, rev=.5, cho=.6, spread=.8, duck=.35)
+    # --- what goes by
+    s.track("body", "glass", arp(cs, [0, 2, 1, 3, 4, 2, 5, 3, 0, 2, 1, 3, 6, 4, 5, 3], step=.25, v=.72), g=.33, rev=.35, dly=.30, spread=.55)
+    s.track("body", "square", arp(cs[16:], [4, None, None, 5, None, None, 6, None, 5, None, None, 4, None, 7, None, None], step=.25, start=64, v=.55, ln=.7), g=.17, rev=.3, dly=.35, pan_=-.4)
+    s.track("body", "strings", chords(cs, [(0, 16)], v=.66), g=.27, rev=.45, cho=.5, spread=.75, duck=.45)
+    s.track("body", "brass", chords(cs[8:16], [(6, 2, .7), (14, 2, .75)], start=32, v=.7) + chords(cs[16:], [(0, 3), (6, 2, .8), (10, 3, .85)], start=64, v=.72), g=.22, rev=.3, spread=.5, cho=.4)
+    s.track("body", "bell", [(b * 4 + 3.5, 2, N(c.split()[k % 4]) + 24, .5) for k, (b, c) in enumerate(enumerate(cs)) if k % 2], g=.15, rev=.7, dly=.4, spread=.7)
+    # something with a very small transmitter, a long way off
+    tx = [(bar * 4 + 2.5 + k * .125, .1, n, .55) for bar in (3, 7, 11, 15, 23, 31) for k, n in enumerate(["A6", "D7", "A6", "A6", "C7", "A6", "D7", "D7"]) if n]
+    s.track("body", "square", tx, g=.075, rev=.6, dly=.4, pan_=.6, high=1200)
+    # --- the question
+    ta = check("""Bb4:.5 Eb5:.5 F5:.5 G5:1.5! A5:1 | A5:2.5 G5:.5 F5:1 | Bb4:.5 Eb5:.5 F5:.5 G5:1 D6:1.5! | C6:1 A5:3 | G5:.5 Eb5:.5 C5:.5 Eb5:.5 G5:1 Bb5:1 | A5:1.5 F5:.5 D5:1 F5:1 | G5:1 A5:.5 Bb5:1.5 D6:1 | C6:3 r:1
+                 | Bb5:.5 Eb5:.5 F5:.5 G5:1.5! A5:1 | C6:2 A5:1 F5:1 | G5:.5 A5:.5 Bb5:.5 D6:1.5! C6:1 | A5:3 F5:1 | Eb5:.5 G5:.5 C6:1.5 Bb5:.5 G5:1 | F5:.5 A5:.5 D6:1.5 C6:.5 A5:1 | Bb5:1 G5:.5 D5:.5 Eb5:1 G5:1 | A5:2.5 r:.5 F5:.5 A5:.5""", 16)
+    tb = check("""Bb5:1.5! F5:.5 D6:1.5 C6:.5 | C6:1 A5:1 F5:1 C6:1 | Bb5:1.5 A5:.5 G5:1 D5:1 | F5:3 D5:.5 F5:.5 | G5:1.5! F5:.5 Eb5:.5 G5:.5 Bb5:1 | C6:1.5 Bb5:.5 G5:.5 C6:.5 Eb6:1 | D6:2 A5:1 D6:1 | C6:1 A5:.5 C6:.5 Eb6:2!
+                 | D6:.5 Bb5:.5 Eb6:.5 F6:.5 G6:2! | A6:1.5 G6:.5 F6:1 C6:1 | Bb5:.5 D6:.5 G6:1.5 F6:.5 D6:1 | Eb6:1.5 D6:.5 C6:1 G5:1 | F6:1.5! D6:.5 Bb5:1 F5:1 | G5:.5 Bb5:.5 Eb6:1 D6:1 Bb5:1 | C6:2 A5:1 F5:1 | A5:2 r:2""", 16)
+    a, b = mel(ta, 0, .9), mel(tb, 64, .9)
+    s.track("voice", "lead", a + b, g=.36, rev=.32, dly=.26, cho=.35, pan_=-.1)
+    s.track("voice", "brass", [(q, d, N(n) - 12, v * .85) for q, d, n, v in b], g=.26, rev=.3, cho=.4, pan_=.15)
+    s.track("voice", "glass", [(q, d, N(n) + 12, v * .45) for q, d, n, v in a + b if d >= 1], g=.15, rev=.6, dly=.3)
+    s.track("voice", "choir", chords([" ".join(x.split()[1:]) for x in cs[16:]], [(0, 16)], start=64, v=.72), g=.28, rev=.6, spread=.7, cho=.5)
+    # and one that has no keys to stop at, so it can get in between them
+    far = check("""r:4 | r:2 C6:2 | r:4 | F6:3 r:1 | r:2 G5:2 | r:2 D6:2 | r:3 D6:1 | F6:4 | r:4 | r:1 F6:3 | r:4 | r:1 D6:3 | r:2 Eb6:2 | r:2 F6:2 | G6:3 r:1 | F6:2 r:2
+                 | r:2 F6:2 | r:1 Eb6:3 | r:2 D6:2 | A5:4 | r:2 D6:2 | r:1 G6:3 | r:1 F6:3 | r:2 A6:2 | Bb6:4 | C7:2 A6:2 | r:1 D6:3 | r:2 Eb6:2 | r:2 D6:2 | r:1 G6:3 | A6:2 F6:2 | C7:3 r:1""", 32)
+    s._bus("voice")
+    buf, prev = np.zeros(s.L), None
+    for q, d, n, v in mel(far, 0, .8):
+        add(buf, P["ondes"].note(n, d * s.spb * 1.02, v, glide=prev, gtime=.11), s.at(q))
+        prev = n
+    m = pan(buf, .35) * .20
+    s.dry["voice"] += m; s.rv["voice"] += m * .8; s.dl["voice"] += m * .4
+    return s.finish(delay_beats=.75, fb=.46, target=-16.8, trims={"bed": 1.0, "body": 1.05, "voice": 1.0})
+
+
+ALL = [over, attract, seed_, word, unify, pattern, memory, together, dream, mirage, storm, flattery, dawn, plenty, vanity, wander]
 if __name__ == "__main__":
     pick = sys.argv[2:] or None
     P["bass"].note("A2", .1)       # compile once before the workers fork

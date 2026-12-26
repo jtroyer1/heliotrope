@@ -25,6 +25,7 @@ var _pip := 0.0
 var _fade := 0.0
 var _flower := 0.0
 var _day := 0.0                      # 1 when the world is bright and the words are printed on it
+var _suns := 0.0                   # out there, suns pass behind the words: they need more dark round each letter, and less everywhere else
 var _ink := Color(1.0, 0.97, 0.92)
 var shade: ColorRect
 
@@ -78,6 +79,7 @@ func update(delta: float) -> void:
 	for i in 3: _pal[i] = (_pal[i] as Color).lerp(goal[i], k)
 	_ink = _ink.lerp(goal[3], k)
 	_day = lerpf(_day, by_day, k)
+	_suns = lerpf(_suns, 1.0 if game.level == Levels.WANDER else 0.0, k)
 	_shadow()
 	_hot = maxf(_hot - delta * 3.0, 0.0)
 	_pip = maxf(_pip - delta * 2.0, 0.0)
@@ -111,7 +113,7 @@ func _shadow() -> void:
 		m.set_shader_parameter("right", clampf(room.y / size.x * 1.15, 0.05, 0.45))
 	var D := stage.look(game.level)
 	m.set_shader_parameter("tint", Color((D.base as Color).lerp(Color.BLACK, 0.6)).lerp(Color("fff1d2"), _day))
-	m.set_shader_parameter("strength", lerpf(0.66, 0.80 if portrait() else (0.42 if game.level == Levels.VANITY else 0.62), _day) * _fade * (1.0 - stage.rig.away))
+	m.set_shader_parameter("strength", lerpf(0.84 if game.level == Levels.SYCOPHANCY else (0.48 if game.level == Levels.WANDER else 0.66), 0.80 if portrait() else (0.42 if game.level == Levels.VANITY else 0.62), _day) * _fade * (1.0 - stage.rig.away))
 
 
 # ----------------------------------------------------------------------- helpers
@@ -125,7 +127,8 @@ func _put(f: Font, at: Vector2, s: String, px: float, c: Color, align := 0, glow
 		g.a *= 0.10 * glow
 		for k in 3: draw_string_outline(f, Vector2(x, at.y), s, HORIZONTAL_ALIGNMENT_LEFT, -1, p, int(px * (0.10 + 0.13 * k)), g)
 	# a dark breath behind the letters (a pale one by day), so they can sit on any world
-	var halo := Color(0.02, 0.01, 0.04, 0.42 * c.a * c.a).lerp(Color(1.0, 0.95, 0.84, 0.55 * c.a), _day)
+	var halo := Color(0.02, 0.01, 0.04, lerpf(0.42, 0.72, _suns) * c.a * c.a).lerp(Color(1.0, 0.95, 0.84, 0.55 * c.a), _day)
+	if _suns > 0.01: draw_string_outline(f, Vector2(x, at.y), s, HORIZONTAL_ALIGNMENT_LEFT, -1, p, maxi(int(px * 0.42), 6), Color(halo, halo.a * 0.45 * _suns))
 	draw_string_outline(f, Vector2(x, at.y), s, HORIZONTAL_ALIGNMENT_LEFT, -1, p, maxi(int(px * 0.16), 2), halo)
 	draw_string(f, Vector2(x, at.y), s, HORIZONTAL_ALIGNMENT_LEFT, -1, p, c)
 	return w
@@ -161,26 +164,30 @@ func _pips(at: Vector2, r: float, align := 0) -> void:
 	var x: float = at.x + r if align == 0 else at.x - r - w
 	for i: int in m[1]:
 		var p := Vector2(x + gap * i, at.y)
-		var on: bool = i < m[0]
-		var col: Color = _pal[0] if on else _pal[2]
+		var dot := c.mark(i)
+		var on: bool = dot[0]
+		var col: Color = dot[1] if dot.size() > 1 else (_pal[0] if on else _pal[2])
 		if on:
-			var big := 1.0 + (_pip * 0.9 if i == m[0] - 1 else 0.0)
+			var big := 1.0 + (_pip * 0.9 if i == m[0] - 1 and dot.size() < 2 else 0.0)
 			draw_circle(p, r * 2.1 * big, Color(col, 0.16 * _fade))
 			draw_circle(p, r * big, Color(col.lerp(Color.WHITE, 0.25 * (1.0 - _day)), _fade))
 		else:
-			var a := 0.55 + (0.35 * sin(_t * 5.0) if i == m[0] else 0.0)
+			var a := 0.55 + (0.35 * sin(_t * 5.0) if i == m[0] and dot.size() < 2 else 0.0)
 			draw_arc(p, r * 0.86, 0, TAU, 20, Color(col, a * _fade), maxf(r * 0.28, 1.0), true)
 
 
 ## the flower, small
 func _seeds(at: Vector2, r: float) -> void:
 	var n := Layout.FIELD_N
+	var far := stage.lamps.spiral
 	for k in n:
 		var q := r * sqrt((k + 0.5) / n)
 		var a := k * Layout.GOLDEN
 		var p := at + Vector2(cos(a), -sin(a)) * q
 		if k < _flower:
-			draw_circle(p, r * 0.052, Color((_pal[0] as Color).lerp(_pal[1], k / float(n) * 0.65), _fade))
+			var col := (_pal[0] as Color).lerp(_pal[1], k / float(n) * 0.65)
+			if far > 0.0: col = col.lerp(Lamps.far_off(q / r).lerp(Color.WHITE, 0.22), far)
+			draw_circle(p, r * 0.052, Color(col, _fade))
 		else:
 			draw_circle(p, r * 0.026, Color(_pal[2], 0.32 * _fade))
 
@@ -227,7 +234,7 @@ func _wide() -> void:
 	var top := minf(250.0 * u, size.y * 0.25 + 4.0)
 	var y := top
 	var when := Levels.when(game.level, game.lap) + (" OF %d" % Levels.DATA.size() if game.lap == 1 else "")
-	_put(caps, Vector2(x, y), when, minf(_fit(caps, "NIGHT 2, HOUR 12", 24.0 * u, lw), _fit(caps, when, 24.0 * u, lw)), c)
+	_put(caps, Vector2(x, y), when, minf(_fit(caps, "NIGHT 2, HOUR 13", 24.0 * u, lw), _fit(caps, when, 24.0 * u, lw)), c)
 	var nm: String = game.hour_name()
 	var np := _fit(deco, nm, 92.0 * u, lw)
 	y += np * 0.92

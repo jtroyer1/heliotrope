@@ -1049,6 +1049,136 @@ def everyone():
     return y * np.minimum((T - np.arange(len(y)) / SR) / .8, 1)[:, None]
 
 
+# ---- what it sounds like out there. (It does not sound like anything out there)
+def _pass(T, at):
+    """how high something sounds that goes by at that moment, and how loud, and on which side"""
+    i = np.arange(secs(T)) / SR
+    x = (i - at) / .22
+    return i, 1.0 - .13 * x / np.sqrt(1 + x * x), 1.0 / (1 + .62 * x * x) ** .8, np.tanh(x * .55)
+
+
+@sfx(db=-17, stereo=True)
+def flyby():
+    """something the size of a world, and not very far away"""
+    T, at = 2.7, .92
+    i, f, a, side = _pass(T, at)
+    n = len(i)
+    r = np.random.default_rng(5)
+    y = np.zeros((n, 2))
+    low = sum(g * np.sin(sweep(65.4 * h * f, n) + p) for h, g, p in [(1, 1.0, 0), (1.5, .55, 1), (2, .6, 2), (2.01, .4, 0), (3, .30, 3), (4, .20, 1), (6, .11, 2)])
+    air = np.stack([lp(r.uniform(-1, 1, n), 900) * 2.6 + bp(r.uniform(-1, 1, n), 900, 3800) * a * 1.5 for _ in range(2)], 1)
+    lr = np.stack([np.cos((side + 1) * np.pi / 4), np.sin((side + 1) * np.pi / 4)], 1) * 1.3
+    y += (low * a * .55)[:, None] * lr
+    y += air * (a ** 1.3)[:, None] * lr * .50
+    for m, g in (("C4", .28), ("G4", .24), ("D5", .17)):
+        c = nt("choir", m, T - .7, .85)
+        k = min(len(c), n)
+        y[:k] += pan(c[:k] * a[:k], .1) * g
+    ir = reverb_ir(3.4, 5200)
+    y += np.stack([fftconvolve(y[:, c], ir[:, c])[:n] for c in range(2)], 1) * .34
+    return y * np.minimum(i / .10, 1)[:, None] * np.minimum((T - i) / .8, 1)[:, None]
+
+
+@sfx(db=-16, stereo=True)
+def flare():
+    """and this one is on fire"""
+    T = 2.0
+    n = secs(T)
+    i = np.arange(n) / SR
+    e = np.minimum(i / .16, 1) ** 1.5 * np.exp(-np.maximum(i - .3, 0) / .62)
+    y = Z(T)
+    for k, (m, g) in enumerate([("C3", .42), ("G3", .34), ("C4", .30), ("E4", .28), ("B4", .22), ("F#5", .15)]):     # with that one note that has no business being there
+        put(y, nt("brass", m, 1.1 - .06 * k, .92), secs(.012 * k), g)
+    fire = bp(np.random.default_rng(3).uniform(-1, 1, n), 260, 5200) * (.6 + .4 * np.sin(2 * np.pi * 17 * i + 3 * np.sin(2 * np.pi * 2.3 * i)))
+    y = y * (.35 + .65 * e) + fire * e * .55
+    put(y, thunk(150, 42, .22, .7), 0, .9)
+    for k in range(12):
+        put(y, nt("glass", 84 + [0, 4, 7, 11, 14, 18][(k * 5) % 6], .15, .7), secs(.08 + .07 * k), .10)
+    return wet(y, .32, 2.8, .6, dly=.19)
+
+
+@sfx(db=-18.5, stereo=True)
+def comet():
+    """ice, coming undone"""
+    y = Z(2.3)
+    for k in range(38):
+        t = .02 + 1.9 * (k / 38) ** 1.25
+        m = 103 - 26 * (k / 38) ** .8
+        m = min([84 + o + q for o in (-24, -12, 0, 12, 24) for q in (0, 2, 4, 6, 7, 9, 11)], key=lambda q: abs(q - m))
+        put(y, nt("glass" if k % 3 else "bell", m + 12 * (k % 5 == 2), .16, .95 - .016 * k), secs(t), .22 * (1 - .55 * k / 38))
+    put(y, whoosh(2.2, 7800, 700, 1.2, 1.3), 0, 1.1)
+    return wet(y, .42, 3.0, .5, dly=.14)
+
+
+@sfx(db=-14.5, stereo=True)
+def hole():
+    """everything there is goes in, and that includes the sound"""
+    T = 2.5
+    n = secs(T)
+    i = np.arange(n) / SR
+    y = np.zeros((n, 2))
+    inn = np.clip(i / 1.15, 0, 1) ** 3.2 * (i < 1.15)
+    r = np.random.default_rng(9)
+    for c in range(2):
+        w = r.uniform(-1, 1, n)
+        y[:, c] += (bp(w, 300, 2200) * .9 + bp(w, 2200, 9000) * .6 * np.clip(i / 1.15, 0, 1)) * inn * .55
+    up = sum(g * np.sin(sweep(130.8 * h * 2 ** (np.clip(i, 0, 1.15) * 1.6), n)) for h, g in ((1, .6), (1.5, .4), (2.02, .3)))
+    y += (up * inn * .35)[:, None]
+    after = np.maximum(i - 1.17, 0)
+    fall = np.sin(sweep(26 + 130 * np.exp(-after / .16), n)) * np.exp(-after / .55) * (i > 1.17)
+    y += (soft(fall * 1.6, 1.3) * .95)[:, None]
+    ir = reverb_ir(3.8, 3600)
+    y += np.stack([fftconvolve((fall * .8), ir[:, c])[:n] for c in range(2)], 1) * .45
+    return y * np.minimum((T - i) / .5, 1)[:, None]
+
+
+@sfx(db=-21)
+def signal():
+    """twenty-three watts, from a light day away. It is still saying where it is"""
+    T = 1.05
+    n = secs(T)
+    i = np.arange(n) / SR
+    bits = [1, 0, 1, 1, 0, 1, 0, 0, 1, 1, 1, 0, 1, 0, 1, 1, 0, 0, 1, 0]
+    k = np.minimum((i / .043).astype(int), len(bits) - 1)
+    f = np.where(np.array(bits)[k] > 0, hz(96), hz(91))
+    on = (i < len(bits) * .043) & (((k // 5) % 2 == 0) | (k % 2 == 0))
+    e = lp(on.astype(float), 220)
+    y = np.sin(sweep(f, n)) * e * .6 + .2 * np.sign(np.sin(sweep(f, n))) * e
+    hiss = bp(np.random.default_rng(77).uniform(-1, 1, n), 1300, 5200) * np.exp(-((i - .45) / .42) ** 2)
+    return crunch(y, 11025, 6) * .7 + hiss * .16
+
+
+@sfx(db=-15.5, stereo=True)
+def faraway():
+    """turning round, and it all getting smaller"""
+    T = 7.0
+    n = secs(T)
+    i = np.arange(n) / SR
+    y = Z(T)
+    for k, (m, g) in enumerate([("C3", .40), ("G3", .36), ("C4", .30), ("D4", .26), ("G4", .24), ("B4", .16), ("D5", .13)]):
+        put(y, nt("strings", m, 5.4 - .45 * k, .8), secs(.05 * k), g)
+        put(y, nt("choir", m, 4.6 - .40 * k, .7), secs(.05 * k + .1), g * .7)
+    # the further away, the less of it gets here
+    dull = [lp(y, c) for c in (7000, 2600, 1000, 420)]
+    q = np.clip((i - .5) / 1.35, 0, 2.999)
+    a, fr = q.astype(int), q - q.astype(int)
+    y = np.stack(dull)[a, np.arange(n)] * (1 - fr) + np.stack(dull)[a + 1, np.arange(n)] * fr
+    y *= np.exp(-np.maximum(i - 1.0, 0) / 2.2)
+    put(y, whoosh(3.2, 2600, 90, 1.4, 1.1), 0, 1.0)
+    put(y, np.sin(sweep(32.7 * (1 + .5 * np.exp(-i / .5)), n)) * np.exp(-i / 2.0) * np.minimum(i / .05, 1), 0, .55)
+    return wet(y, .5, 4.4, .8)
+
+
+@sfx(db=-20, stereo=True)
+def dot():
+    """one pixel"""
+    y = Z(1.2)
+    k = secs(.9)
+    i = np.arange(k) / SR
+    put(y, (np.sin(2 * np.pi * hz(84) * i) + .12 * np.sin(2 * np.pi * hz(96) * i)) * np.minimum(i / .004, 1) * np.exp(-i / .20), 0, .8)
+    return wet(y, .55, 5.0, 2.4, dly=.36)
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     rep, size = [], 0

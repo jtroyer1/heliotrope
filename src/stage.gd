@@ -38,10 +38,12 @@ var ghost := 0.0                        # there is a second ball, and it is not 
 var fault := 0.0                        # strips of the table are not where they should be
 var love := 0.0                         # it only has eyes for you
 var bored := 0.0                        # it has everything, and the colour is going out of it
-var late := 0.0                         # how much of the last day has gone by
+var late := 0.0                         # how much of the day has gone by, in VANITY
+var far := 0.0                          # it has turned round, and home is a long way off
+var _far := 0.0
 var _ails := PackedFloat32Array([0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
 var _seen := Vector2.ZERO               # how late and how bored the colours were mixed for
-var held := 0.0                         # how much of the third hour the tower has got hold of
+var held := 0.0                         # how much of BABEL the tower has got hold of
 var _ring := FAR
 var _warm := 0.0                        # the edge of that is hot while it moves
 var _ghost: MeshInstance3D
@@ -103,7 +105,7 @@ func setup() -> void:
 
 ## well again
 func calm() -> void:
-	swim = 0.0; stray = 0.0; ghost = 0.0; fault = 0.0; love = 0.0; bored = 0.0; late = 0.0
+	swim = 0.0; stray = 0.0; ghost = 0.0; fault = 0.0; love = 0.0; bored = 0.0; late = 0.0; far = 0.0
 
 
 ## Everything a level needs is built once, up front, so that turning into it
@@ -154,7 +156,7 @@ func look(l: int) -> Dictionary:
 	return Levels.look(l, _ails[6], _ails[5], held if l == level else 0.0)
 
 
-## in the last place the light changes while you play
+## in VANITY the light changes while you play
 func _hours_pass() -> void:
 	var now := Vector2(_ails[6], _ails[5])
 	if now.distance_to(_seen) < 0.004: return
@@ -207,7 +209,7 @@ func show_level(l: int) -> void:
 	_awake(l)
 
 
-## its colours, everywhere. The third hour has two sets of them, and a ring in between
+## its colours, everywhere. BABEL has two sets of them, and a ring in between
 func _rest(l: int) -> void:
 	var D := look(l)
 	if l == Levels.BABEL:
@@ -230,7 +232,7 @@ func turn_to(l: int) -> void:
 	_old_around = around
 	_old_props.grow_goal = 0.0
 	_old_around.grow_goal = 0.0
-	# whichever way it went in the third hour, that is what the next one has to deal with
+	# whichever way it went in BABEL, that is what the next one has to deal with
 	var taken := level == Levels.BABEL and _ring < 9.0
 	_palette(0, Levels.HELD if taken else (Levels.DATA[level] if level == Levels.BABEL else look(level)))
 	_palette(1, Levels.DATA[l] if l == Levels.BABEL else look(l))
@@ -249,6 +251,7 @@ func _settle() -> void:
 	if level != Levels.VANITY:
 		_ails[5] = 0.0
 		_ails[6] = 0.0
+	_far = 0.0
 	_swap_props()
 	# everything from any other hour goes, even if this one was overtaken on the way in
 	for i in _sets.size():
@@ -382,6 +385,7 @@ func update(delta: float, look: Vector2, has_ball: bool) -> void:
 			_settle()
 	elif level == Levels.BABEL: _hold(delta)
 	lamps.arms = move_toward(lamps.arms, 1.0 if level == Levels.BABEL and not _turning else 0.0, delta * 1.6)
+	lamps.spiral = move_toward(lamps.spiral, 1.0 if level == Levels.WANDER and not _turning else 0.0, delta * 1.2)
 	RenderingServer.global_shader_parameter_set("wipe", _wipe)
 	storm_flash = maxf(storm_flash - delta * 3.2, 0.0)
 	RenderingServer.global_shader_parameter_set("pulse", Vector4(beat, 0.0, 0.0, storm_flash * storm_flash))
@@ -389,12 +393,17 @@ func update(delta: float, look: Vector2, has_ball: bool) -> void:
 	var want := [swim, stray, ghost, fault, love, bored, late]
 	# whoever has asked for things to keep still gets the lies without the seasickness
 	if rig.still: want = [0.0, stray, ghost, fault * 0.3, love, bored, late]
+	world.gentle = rig.still
+	if rig.still and around is Cosmos: (around as Cosmos).rush = minf((around as Cosmos).rush, 1.0)
 	for i in 7: _ails[i] = move_toward(_ails[i], want[i], delta * [0.6, 0.6, 2.5, 1.2, 0.5, 0.7, 0.14][i])
 	_hours_pass()
 	world.bored = _ails[5]
 	world.late = _ails[6]
 	around.late = _ails[6]
 	around.bored = _ails[5]
+	_far = move_toward(_far, far, delta * 0.22)
+	world.far = _far
+	around.far = _far
 	view.mat_field.set_shader_parameter("swim", _ails[0])
 	view.mat_field.set_shader_parameter("fault", _ails[3])
 	face.stray = _ails[1]
@@ -418,12 +427,14 @@ func update(delta: float, look: Vector2, has_ball: bool) -> void:
 		dropped.emit(thud)
 	view.mat_field.set_shader_parameter("tower", Vector4(Layout.TOWER.x, Layout.TOWER.y, Layout.TOWER_R[mini(ceili(tower.standing), ToyTower.FLOORS)] * minf(tower.standing, 1.0), tower.standing * ToyTower.H))
 	for p: PropSet in ([props, _old_props] if _old_props != null and _old_props != props else [props]):
+		p.down = asin(clampf(rig.cam.global_basis.z.y, -1.0, 1.0))
 		p.update(delta, beat, look)
 		if p.grow <= 0.0 and p.grow_goal <= 0.0: p.visible = false
 	for a: WorldProps in ([around, _old_around] if _old_around != null and _old_around != around else [around]):
 		a.look_at = look
 		a.thin = 1.0 if rig.pitch > 50.0 else 0.0
 		a.wide = world.asp
+		if a is Cosmos: a.lean = asin(clampf(rig.cam.global_basis.z.y, -1.0, 1.0))
 		a.away = lerpf(a.away, 0.0 if rig.seat == CameraRig.Seat.PLAY else 1.0, 1.0 - exp(-delta * 3.0))
 		a.update(delta, beat)
 		if a.grow <= 0.0 and a.grow_goal <= 0.0: a.visible = false

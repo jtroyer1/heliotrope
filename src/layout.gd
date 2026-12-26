@@ -572,7 +572,7 @@ func _attic() -> void:
 
 
 # ---------------------------------------------------------------------- the tower
-## In the third hour a tower stands in the middle of the table. It is there or it is
+## In BABEL a tower stands in the middle of the table. It is there or it is
 ## not, and it is as wide as its lowest floor: tower1 .. tower7, one of them at a time.
 func _tower() -> void:
 	for k in range(1, TOWER_R.size()):

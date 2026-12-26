@@ -10,11 +10,15 @@ var quad_mat: ShaderMaterial
 var level := PackedInt32Array([-1, -1])
 var rise := 0.0
 var flash := 0.0
-var late := 0.0                # the last of them goes from noon to night while you are in it
+var late := 0.0                # one of them goes from noon to night while you are in it
 var bored := 0.0
 var asp := 1.778               # the shape of the window
-var floors := 0.0              # how much of a tower there is in the third
+var floors := 0.0              # how much of a tower there is in BABEL
 var held := 0.0                # and who won, when it is on its way out
+var whirl := 0.0               # somebody has given the galaxy a push
+var far := 0.0                 # and this is how far away it is
+var turn := 0.0                # how far round it has gone
+var gentle := false            # somebody would rather it did not spin much
 var scale_px := 0.5
 var _rise := 0.0
 var _size := Vector2i.ZERO
@@ -53,6 +57,8 @@ static func material(l: int) -> ShaderMaterial:
 	m.set_shader_parameter("noise_tex", Mats.t("res://assets/art/noise.png"))
 	if l in [Levels.WORD, Levels.BABEL]:
 		m.set_shader_parameter("hello_tex", Mats.t("res://assets/art/hello.png"))
+	if l == Levels.WANDER:
+		m.set_shader_parameter("galaxy_tex", Mats.t("res://assets/art/galaxy.png"))
 	for k: Array in [["c_base", "base"], ["c_deep", "deep"], ["c_ink", "ink"], ["c_a", "a"], ["c_b", "b"], ["c_c", "c"], ["c_sky", "sky"]]:
 		m.set_shader_parameter(k[0], L[k[1]])
 	return m
@@ -91,6 +97,8 @@ func update(delta: float, cam: Camera3D, wipe: Vector4, zone := Vector4.ZERO) ->
 		_size = want
 		for v in views: v.size = want
 	flash = maxf(flash - delta * 2.0, 0.0)
+	whirl = maxf(whirl - delta * (0.6 + whirl * 0.55), 0.0)
+	turn = fposmod(turn + delta * (0.025 if gentle else 0.11 + 0.06 * _rise + 0.10 * whirl), TAU)
 	_rise = lerpf(_rise, rise, 1.0 - exp(-delta * 1.2))
 	asp = size.x / size.y
 	for i in 2:
@@ -101,6 +109,9 @@ func update(delta: float, cam: Camera3D, wipe: Vector4, zone := Vector4.ZERO) ->
 			if level[i] == Levels.VANITY:
 				mats[i].set_shader_parameter("late", late)
 				mats[i].set_shader_parameter("bored", bored)
+			elif level[i] == Levels.WANDER:
+				mats[i].set_shader_parameter("turn", turn)
+				mats[i].set_shader_parameter("far", far if i == 0 else 0.0)
 			elif level[i] == Levels.BABEL:
 				mats[i].set_shader_parameter("floors", floors)
 				mats[i].set_shader_parameter("zone", _on_screen(cam, zone, size) if zone.z != 0.0 else Vector4(0.5, 0.5, -1.0 if i == 0 and held > 0.5 else 9.0, 0.0))

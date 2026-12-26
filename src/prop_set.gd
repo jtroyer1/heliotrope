@@ -2,8 +2,8 @@ class_name PropSet
 extends Node3D
 ## What the machine wears at each level. Same bones, different dreams:
 ## bulbs, typewriter keys, rubber stamps, crystals, paper lanterns, jellyfish, hands that
-## cannot count, Tesla coils, trophies for nothing, sunflowers, a harvest; and at the
-## very end a golden bowl, a pitcher and a wheel.
+## cannot count, Tesla coils, trophies for nothing, sunflowers, a harvest; a golden bowl,
+## a pitcher and a wheel; and at the very end, suns.
 
 var level := 0
 var nodes: Array[Node3D] = []
@@ -16,8 +16,11 @@ var t := 0.0
 var tops: Array[Node3D] = []
 var top_mats: Array[ShaderMaterial] = []
 var top_kick := PackedFloat32Array([0.0, 0.0])
-var glasses: Array = []          # two hourglasses, in the last hour
-var heads: Array = []            # two people who agree with it, in the third
+var glasses: Array = []          # two hourglasses, in VANITY
+var heads: Array = []            # two people who agree with it, in BABEL
+var orrery: Orrery               # and everything there is, in WANDER
+var sky_tops: Array[Node3D] = []
+var down := 0.7                  # how steeply it is being looked at
 var _arc: ImmediateMesh
 var _arc_t := 0.0
 
@@ -44,9 +47,13 @@ func setup(l: int) -> void:
 			Levels.DAWN: d = _flower(n, i)
 			Levels.ABUNDANCE: d = [_hive, _fruit, _sheaf][i].call(n)
 			Levels.VANITY: d = [_bowl, _pitcher, _wheel][i].call(n)
+			Levels.WANDER: d = _star(n, i)
 		parts.append(d)
 	for i in 2:
 		_topper(i)
+	if level == Levels.WANDER:
+		orrery = Orrery.new()
+		add_child(orrery)
 	if level == Levels.STORM:
 		_arc = ImmediateMesh.new()
 		var m := MeshInstance3D.new()
@@ -499,6 +506,68 @@ func _hourglass(n: Node3D) -> void:
 	glasses.append({"top": top, "sand": heaps, "goal": 0, "at": 0.0, "run": randf()})
 
 
+## a sun, held up on three wires
+func _star(n: Node3D, i: int) -> Dictionary:
+	var r: float = [0.34, 0.40, 0.56][i]
+	var g := Geo.new()
+	g.tint = Color(0, 0, 0.55)
+	for k in 3:
+		var a := TAU * k / 3.0 + 0.5
+		g.tube(PackedVector3Array([Vector3(cos(a) * 0.30, 0.44, sin(a) * 0.30), Vector3(cos(a) * 0.36, 0.70, sin(a) * 0.36), Vector3(cos(a) * r * 0.55, 1.08 - r * 0.72, sin(a) * r * 0.55)]), 0.026, 6)
+	_mi(g.commit(), Mats.make("solid", {"gloss": 1.8}), n)
+	var d := Cosmos.body(Cosmos.B.PROXIMA + i, true)
+	d.n.position.y = 1.08
+	n.add_child(d.n)
+	return {"sun": d, "r": r}
+
+
+## On the left a small machine that knows where all of them are. On the right a record of
+## people saying hello
+func _sling_sky(n: Node3D, i: int) -> void:
+	var m := Mats.make("craft", {"gloss": 1.3})
+	var top := Node3D.new()
+	n.add_child(top)
+	var g := Geo.new()
+	var gold := Color(0.95, 0.66, 0.20)
+	g.tint = gold
+	if i == 0:
+		g.lathe(Vector3.ZERO, PackedVector2Array([Vector2(0.17, 0.0), Vector2(0.15, 0.05), Vector2(0.035, 0.09), Vector2(0.030, 0.40), Vector2(0.001, 0.41)]), 16)
+		_mi(g.commit(), m, n)
+		for k in 4:
+			var arm := Node3D.new()
+			top.add_child(arm)
+			var h := Geo.new()
+			h.tint = gold
+			var r: float = 0.15 + 0.095 * k
+			h.tube(PackedVector3Array([Vector3(0, 0.36 - 0.06 * k, 0), Vector3(r, 0.36 - 0.06 * k, 0), Vector3(r, 0.42, 0)]), 0.012, 5)
+			h.tint = [Color("e0b088"), Color("ffe27a"), Color("4aa2ff"), Color("ff5a30")][k]
+			h.sphere(Vector3(r, 0.44, 0), 0.040 + 0.012 * (k % 3), 10, 7)
+			_mi(h.commit(), m, arm)
+		var s := Geo.new()
+		s.sphere(Vector3(0, 0.44, 0), 0.085, 14, 9)
+		_mi(s.commit(), Mats.make("emit", {"tint": Color("ffd890"), "power": 1.6}), n)
+	else:
+		top.rotation = Vector3(0.95, 0.0, 0.0)
+		top.position = Vector3(0, 0.24, 0.05)
+		var disc := Node3D.new()
+		top.add_child(disc)
+		g.lathe(Vector3.ZERO, PackedVector2Array([Vector2(0.001, -0.015), Vector2(0.37, -0.015), Vector2(0.37, 0.015), Vector2(0.13, 0.018)]), 40)
+		g.tint = Color(0.72, 0.46, 0.12)
+		for k in 5: g.torus(Vector3(0, 0.017, 0), 0.165 + 0.042 * k, 0.0045, 40, 4)
+		g.tint = Color(0.96, 0.92, 0.84)
+		g.lathe(Vector3(0, 0.018, 0), PackedVector2Array([Vector2(0.13, 0.0), Vector2(0.001, 0.004)]), 24)
+		g.tint = Color(0.25, 0.16, 0.10)
+		g.lathe(Vector3(0, 0.023, 0), PackedVector2Array([Vector2(0.018, 0.0), Vector2(0.001, 0.002)]), 10)
+		# the map on it says where we are. You have to know fourteen lighthouses to read it
+		for k in 14:
+			var a := TAU * k / 14.0 * 0.97 + 0.4 * sin(k * 2.3)
+			g.tube(PackedVector3Array([Vector3(cos(a) * 0.025, 0.026, sin(a) * 0.025), Vector3(cos(a), 0, sin(a)) * (0.06 + 0.06 * fposmod(k * 0.618, 1.0)) + Vector3(0, 0.026, 0)]), 0.0035, 4)
+		_mi(g.commit(), m, disc)
+		top = disc
+	top_mats.append(m)
+	sky_tops.append(top)
+
+
 ## the little sculpture that rides on each slingshot
 func _topper(i: int) -> void:
 	var s := -1.0 if i == 0 else 1.0
@@ -508,6 +577,9 @@ func _topper(i: int) -> void:
 	tops.append(n)
 	if level == Levels.VANITY:
 		_hourglass(n)
+		return
+	if level == Levels.WANDER:
+		_sling_sky(n, i)
 		return
 	var g := Geo.new()
 	var mat: ShaderMaterial = Mats.make("solid", {"gloss": 1.4})
@@ -608,6 +680,11 @@ func sling(i: int) -> void:
 	if i < glasses.size(): glasses[i].goal += 1
 
 
+## somebody has been to see it
+func leave(i: int) -> void:
+	if orrery != null: orrery.leave(i)
+
+
 func hit(i: int) -> void:
 	kick[i] = 1.0
 	if level == Levels.HALLUCINATION:
@@ -627,6 +704,10 @@ func update(delta: float, beat: float, ball: Vector2) -> void:
 		var e := energy[i]
 		var d: Dictionary = parts[i]
 		match level:
+			Levels.WANDER:
+				Cosmos.live(d.sun, t * 1.6)
+				d.sun.n.scale = Vector3.ONE * d.r * (1.0 + 0.04 * sin(t * 1.3 + i * 2.0) + k * 0.30 + beat * 0.03)
+				for q in d.sun.mats.size(): d.sun.mats[q].set_shader_parameter("power", (0.75 + 0.45 * e + k * 1.6) if q % 2 == 0 else (0.35 + 0.75 * e + k * 1.8 + beat * 0.12))
 			Levels.SEED:
 				var hum := 0.9 + 0.1 * sin(t * 41.0 + i)
 				d.fil.set_shader_parameter("power", (0.10 + e * 2.0 + k * 3.2 + beat * 0.25 * e) * hum)
@@ -729,6 +810,11 @@ func update(delta: float, beat: float, ball: Vector2) -> void:
 		tops[i].rotation.y = s * sin(k * PI) * 0.5 + (t * 0.6 * s if level == Levels.PATTERN else 0.0)
 		if level == Levels.WORD: top_mats[i].set_shader_parameter("power", 0.5 + k * 2.0 + beat * 0.2)
 		else: top_mats[i].set_shader_parameter("lit", 0.08 + k * 1.2 + beat * 0.08)
+	if orrery != null: orrery.update(delta, clampf(grow, 0.0, 1.0), beat, down)
+	if sky_tops.size() == 2:
+		for q in 4:
+			(sky_tops[0].get_child(q) as Node3D).rotation.y -= delta * [2.6, 1.7, 1.2, 0.85][q] * (1.0 + 9.0 * top_kick[0])
+		sky_tops[1].rotation.y -= delta * (1.74 + 14.0 * top_kick[1])        # sixteen and two thirds a minute
 	for i in heads.size():
 		# they agree with the beat, and with you
 		heads[i].rotation = Vector3(0.10 + 0.34 * smoothstep(0.1, 0.8, beat) + 0.55 * sin(top_kick[i] * TAU * 2.0) * top_kick[i], 0, 0)

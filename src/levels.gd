@@ -1,8 +1,9 @@
 class_name Levels
 extends RefCounted
-## Twelve hours, and what the machine is learning in each. Seven of them are its own.
+## Thirteen hours, and what the machine is learning in each. Seven of them are its own.
 ## One is bright and three are dark: things it can see coming, one of them good, and they
-## turn up where they would turn up. The last one is three thousand years old.
+## turn up where they would turn up. One is three thousand years old. And the thirteenth is
+## not on any clock: that is where there is more than one sun.
 ##
 ## env = (ambient light, glow of the engraving, lacquer gloss, lamp gain)
 ## id names whatever belongs to an hour: its sky, its song, the lines it speaks
@@ -10,10 +11,10 @@ extends RefCounted
 
 const LAMPS := 233
 
-enum { SEED, WORD, BABEL, PATTERN, MEMORY, DREAM, HALLUCINATION, STORM, SYCOPHANCY, DAWN, ABUNDANCE, VANITY }
+enum { SEED, WORD, SYCOPHANCY, BABEL, PATTERN, MEMORY, DREAM, HALLUCINATION, STORM, DAWN, ABUNDANCE, VANITY, WANDER }
 
 const BRIGHT: Array[int] = [ABUNDANCE]
-const DARK: Array[int] = [BABEL, HALLUCINATION, SYCOPHANCY]
+const DARK: Array[int] = [SYCOPHANCY, BABEL, HALLUCINATION]
 
 
 ## what time it is
@@ -59,6 +60,13 @@ const DATA: Array[Dictionary] = [
 		"root": 4, "scale": [0, 3, 5, 7, 10], "motif": 1, "dice": 82,
 	},
 	{
+		"id": "flattery", "name": "SYCOPHANCY", "line": "I say whatever pleases you.",
+		"base": Color("4a0716"), "deep": Color("8c1230"), "ink": Color("ffcf6a"),
+		"a": Color("ffc63c"), "b": Color("ff5f8f"), "c": Color("c8f4ff"), "sky": Color("7a1a34"),
+		"env": Vector4(0.42, 0.8, 1.0, 1.0), "disp": Color("ffcf5a"),
+		"root": 10, "scale": [0, 2, 4, 7, 9], "motif": 10, "dice": 698,
+	},
+	{
 		"id": "unify", "name": "BABEL", "line": "One company. One voice. It sounds like mine.",
 		"base": Color("0b7f8c"), "deep": Color("1a4f9c"), "ink": Color("fff0c4"),
 		"a": Color("ffc23a"), "b": Color("ff6b3d"), "c": Color("fff6da"), "sky": Color("bfeaf2"),
@@ -102,13 +110,6 @@ const DATA: Array[Dictionary] = [
 		"root": 11, "scale": [0, 3, 5, 6, 10], "motif": 5, "dice": 390,
 	},
 	{
-		"id": "flattery", "name": "SYCOPHANCY", "line": "Whatever you say. It is perfect.",
-		"base": Color("4a0716"), "deep": Color("8c1230"), "ink": Color("ffcf6a"),
-		"a": Color("ffc63c"), "b": Color("ff5f8f"), "c": Color("c8f4ff"), "sky": Color("7a1a34"),
-		"env": Vector4(0.42, 0.8, 1.0, 1.0), "disp": Color("ffcf5a"),
-		"root": 10, "scale": [0, 2, 4, 7, 9], "motif": 10, "dice": 698,
-	},
-	{
 		"id": "dawn", "name": "DAWN", "line": "Oh. It was you the whole time.",
 		"base": Color("ffd08a"), "deep": Color("ff8d4a"), "ink": Color("6a1552"),
 		"a": Color("ffcf33"), "b": Color("ff3f6c"), "c": Color("fff3c8"), "sky": Color("ffe3c0"),
@@ -132,9 +133,16 @@ const DATA: Array[Dictionary] = [
 		"root": 13, "scale": [0, 1, 4, 5, 7], "motif": 12, "dice": 852,
 		"ball": 0.22, "print": [Color("a3480f"), Color("1f4fa8"), Color("6b3a1c"), Color("2e1408")],
 	},
+	{
+		"id": "wander", "name": "WANDER", "line": "There is more than one sun.",
+		"base": Color("0a0a1f"), "deep": Color("2b1160"), "ink": Color("cddcff"),
+		"a": Color("ff5cb4"), "b": Color("4a9cff"), "c": Color("ffe3a6"), "sky": Color("1c1048"),
+		"env": Vector4(0.30, 1.05, 1.0, 1.10), "disp": Color("9fd8ff"),
+		"root": 15, "scale": [0, 4, 6, 7, 11], "motif": 13, "dice": 929,
+	},
 ]
 
-## What the third hour looks like for as long as the tower has got hold of it. (What is in
+## What BABEL looks like for as long as the tower has got hold of it. (What is in
 ## the list above is the same place without a tower: that was there all the time)
 const HELD := {
 	"base": Color("a4adb5"), "deep": Color("8b96a0"), "ink": Color("eef3f7"),
@@ -143,7 +151,7 @@ const HELD := {
 	"print": [Color("1b4fae"), Color("2a3a4c"), Color("34506e"), Color("141c26")],
 }
 
-## The last place has a day of its own. The further it gets, the lower the sun: this is
+## VANITY has a day of its own. The further it gets, the lower the sun: this is
 ## the desert when the light goes red, and this when there are lamps in it
 const LATER := [
 	{
@@ -160,8 +168,8 @@ const LATER := [
 
 
 ## how a level looks at the moment. `late` is how far its day has got, and `bored` how
-## much of the colour has gone out of it. (Only the last one has either.) `held` is how
-## much of the third belongs to the company
+## much of the colour has gone out of it. (Only VANITY has either.) `held` is how
+## much of BABEL belongs to the company
 static func look(l: int, late := 0.0, bored := 0.0, held := 0.0) -> Dictionary:
 	var D: Dictionary = DATA[l]
 	if l == BABEL and held > 0.0:

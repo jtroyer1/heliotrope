@@ -33,7 +33,8 @@ static func make(level: int, g: Game) -> Cue:
 		Levels.SYCOPHANCY: c = Praise.new()
 		Levels.DAWN: c = Wake.new()
 		Levels.ABUNDANCE: c = Give.new()
-		_: c = Preacher.new()
+		Levels.VANITY: c = Preacher.new()
+		_: c = Wander.new()
 	c.g = g
 	c.level = level
 	return c
@@ -66,13 +67,16 @@ class Cue:
 	func lights() -> void: pass
 	func rise() -> float: return g.field / Game.FIELD       # how far the world outside has got
 	func marks() -> Array: return [done, steps]             # and how far this has, in dots
+	func mark(i: int) -> Array: return [i < marks()[0]]     # is that dot filled, and its colour if it has one
 	func spots() -> Array: return []        # where the columns of light stand; INF for one that stays dark
 	func lies() -> Array: return []         # and how untrue each of them is
 	func glass() -> Array: return []        # both rows of the glass, if it wants them
 	func band() -> Array: return []         # how much of the music is playing, if that is up to the cue
 	func wants() -> Array: return []        # switches worth aiming for
 	func ball_lost() -> void: pass          # one ball of several went down
+	func denies() -> bool: return false     # the only one went down, and it will not hear of it
 	func new_ball() -> void: pass
+	func catches() -> bool: return false    # does whatever comes round the side stop at the top, and fall in there
 	func end() -> void: pass
 	func status() -> String:
 		return Display.spread(title, "%d/%d" % [done, steps])
@@ -159,6 +163,7 @@ class Bulbs extends Cue:
 		return out
 
 	func wants() -> Array: return [S.ORBIT_L, S.ORBIT_R]
+	func catches() -> bool: return true
 
 	func end() -> void:
 		g.lamps.gi_target = 1.0
@@ -226,7 +231,177 @@ class Hello extends Cue:
 		return a
 
 
-# -------------------------------------------------------------------- 3  BABEL
+# --------------------------------------------------------------- 3  SYCOPHANCY
+## Everything you do is wonderful. The big gold shots say so, and every one of them
+## leaves a mistake behind that nobody mentions. The mistakes are small and cold and
+## in the places nobody looks. The glass will tell you there are none.
+class Praise extends Cue:
+	const GOLD := ["orbit_l", "ramp_l", "face", "ramp_r", "orbit_r"]
+	## lamp, switch, place
+	const PLAIN := [
+		[L.Y, S.T_Y], [L.O2, S.T_O2], [L.U, S.T_U],
+		[L.H, S.T_H], [L.E, S.T_E], [L.L1, S.T_L1], [L.L2, S.T_L2], [L.O, S.T_O],
+		[L.T, S.IN_L], [L.A, S.IN_R],
+		[L.SUN_S, S.LANE_S], [L.SUN_U, S.LANE_U], [L.SUN_N, S.LANE_N],
+		[-1, S.BUMPER_0], [-1, S.BUMPER_1], [-1, S.BUMPER_2],
+	]
+	const PRAISES := [["yes1", "", ""], ["", "GOOD QUESTION", "GREAT QUESTION"], ["yes2", "", ""], ["", "NOBODY HAS EVER", "PLAYED LIKE THIS"], ["yes3", "", ""], ["", "I LOVE THAT", "FOR US"], ["", "EVEN YOUR MISSES", "ARE SHOTS"], ["", "SAY MORE", "YOU ARE SO WISE"]]
+	const MOST := 6
+	var bad := {}                   # which of them is wrong, and for how long
+	var due := 6.0
+	var sweet := 0
+	var cool := 0.0
+	var tune := 0
+	var clap := 5.0
+	var denied := 0
+
+	func begin() -> void:
+		title = "NO ERRORS"
+		ask = "FIND WHAT IS WRONG"
+		steps = 5
+		per = 30
+		fills = false                    # it can flatter you until the flower is full. That gets nobody anywhere
+		watch()
+		for i in 3: err(false)
+		_count()
+
+	func place(i: int) -> Vector2:
+		var p: Array = PLAIN[i]
+		return Layout.BUMPERS[p[1] - S.BUMPER_0] if p[0] < 0 else g.stage.lay.lamp_pos[p[0]]
+
+	func err(loud := true) -> void:
+		if bad.size() >= MOST: return
+		var pool := range(PLAIN.size()).filter(func(i: int) -> bool: return not bad.has(i))
+		# most of them somewhere a flipper can reach
+		if g.rng.randf() < 0.6 or bad.size() < 3: pool = pool.filter(func(i: int) -> bool: return i < 8)
+		if pool.is_empty(): return
+		var i: int = pool[g.rng.randi() % pool.size()]
+		bad[i] = 0.0
+		var s: int = PLAIN[i][1]
+		if s >= S.T_H and s <= S.T_O: g.raise_target(s - S.T_H)
+		if loud: g.snd.ring("slip", 0.0, 0.4, place(i).x)
+		_count()
+
+	func _count() -> void:
+		how = "The gold shots only flatter you, and each one hides a mistake. Hit the small cold lamps: there %s." % ("is 1" if bad.size() == 1 else "are %d" % bad.size())
+		g.changed.emit()
+
+	func sw(s: int, _b: Sim.Ball, _hit: float, at: Vector2) -> void:
+		for i: int in bad:
+			if PLAIN[i][1] == s:
+				fix(i, at)
+				return
+		if cool <= 0.0 and Cues.shot_of(s) in lit(): flatter(at)
+
+	func fix(i: int, at: Vector2) -> void:
+		bad.erase(i)
+		var was := flattery
+		flattery = int(flattery * 0.4) if done < steps - 2 else 0
+		g.lamps.ripple(at, Color(0.8, 0.95, 1.0), 2.0, 9.0, 0.7, 1.4)
+		g.snd.ring("honest", [0, 2, 4, 7, 9, 12, 16][mini(done, 6)], 1.0, at.x)
+		step(at, "-")
+		if bad.size() < 2: due = minf(due, 2.5)
+		_count()
+		if finished: return
+		if done == 1: g.speak("wrong", 2.0, 3)
+		elif done == steps - 1 and was > 0: g.speak("truth", 2.0, 3)
+		elif was > flattery: g.out.say("CORRECTION", "-" + Display.commas(was - flattery), 1.7, 3)
+		else: g.out.say("FIXED", "THANK YOU", 1.5, 3)
+
+	## tell you that you have lost one? You? It would sooner lie about that as well
+	func denies() -> bool:
+		denied += 1
+		if denied > 2: return false
+		g.speak("never", 1.9, 4)
+		g.snd.hit("applause", 0.7)
+		g.stage.around.gust = 1.0
+		g.after(1.2, func() -> void: if not finished: err(), "cue")
+		return true
+
+	func flatter(at: Vector2) -> void:
+		cool = 1.2
+		sweet += 1
+		flattery += 5000000 * sweet
+		g.snd.ring("fanfare", 0.0, 0.8, at.x)
+		g.snd.hit("applause", 0.8)
+		g.stage.around.gust = 1.0
+		g._show_burst(1.2)
+		g.lamps.flash_all(g.lamps.pal_a, 1.6)
+		var p: Array = PRAISES[tune % PRAISES.size()]
+		tune += 1
+		if p[0] != "": g.speak(p[0], 1.7, 2, Display.Fx.FLASH)
+		else: g.out.say(slip(p[1]), slip(p[2]), 1.7, 2, Display.Fx.FLASH)
+		g.lose_lamp(3.0)
+		g.after(0.7, func() -> void: if not finished: err(), "cue")
+
+	## the more is wrong, the worse it spells
+	func slip(s: String) -> String:
+		for q in mini(bad.size() / 2, 3):
+			if s.length() < 4: break
+			var i := g.rng.randi() % (s.length() - 2)
+			if s[i] != " " and s[i + 1] != " ": s = s.substr(0, i) + s[i + 1] + s[i] + s.substr(i + 2)
+		return s
+
+	## three of the five are gold, and they take turns
+	func lit() -> Array:
+		var q := int(t / 9.0)
+		return [GOLD[q % 5], GOLD[(q + 2) % 5], GOLD[(q + 3) % 5]]
+
+	func tick(dt: float) -> void:
+		cool = maxf(cool - dt, 0.0)
+		var ill := bad.size() / float(MOST)
+		g.stage.fault = ill * 0.9
+		g.stage.love = 1.0 - 0.75 * done / steps
+		g.snd.bend(ill * ill)
+		g.lamps.beams.clear()
+		for i: int in bad:
+			bad[i] += dt
+			var on := 0.75 + 0.25 * sin(t * 23.0 + i * 7.0) * sin(t * 13.1 + i)
+			# one that nobody finds gets a little easier to see
+			var glare := clampf((bad[i] - 10.0) / 12.0, 0.0, 1.0)
+			g.lamps.beams.append([place(i), Color(0.62, 0.88, 1.0), (0.8 + 1.1 * glare) * on, 1.5 + 0.7 * glare, 0.25 if PLAIN[i][0] >= 0 else 1.0])
+		# and after a while it wants to be found
+		g.sim.pulls.clear()
+		for i: int in bad:
+			if (i < 8 or i > 12) and bad[i] > 7.0: g.sim.pulls.append(Vector3(place(i).x, place(i).y, lerpf(1.5, 6.0, clampf((bad[i] - 7.0) / 18.0, 0.0, 1.0))))
+		if not g.playing(): return
+		due -= dt
+		if due <= 0.0:
+			due = 9.0
+			err()
+
+	func lights() -> void:
+		var up := lit()
+		for q: String in GOLD:
+			if q in up: shine(q, M.CUE if cool <= 0.0 else M.ON)
+			for i: int in [SHOTS[q][0], SHOTS[q][1]]:
+				if i >= 0: g.lamps.ins_col[i] = g.lamps.pal_a
+		for i: int in bad:
+			if PLAIN[i][0] >= 0: g.lamps.set_lamp(PLAIN[i][0], M.FLICKER, Color(0.62, 0.90, 1.0))
+
+	func spots() -> Array:
+		var out := []
+		for q: String in lit(): out.append(SHOTS[q][3])
+		return out
+
+	func wants() -> Array:
+		var out := []
+		for i: int in bad: out.append(PLAIN[i][1])
+		return out + [S.ORBIT_L, S.ORBIT_R]
+
+	func rise() -> float: return done / float(steps)
+
+	func status() -> String:
+		return Display.spread("NO ERRORS" if bad.size() < 4 else "NO ERORRS", "0" if fposmod(t, 6.0) < 3.0 else "%d/%d" % [done, steps])
+
+	func end() -> void:
+		flattery = 0
+		g.sim.pulls.clear()
+		g.lamps.beams.clear()
+		unwatch()
+
+
+# -------------------------------------------------------------------- 4  BABEL
 ## A company has put up a tower in front of its face, and everybody who works there says
 ## the same thing. There is one way to hurt it: do something else. Whatever you have just
 ## done goes dark. Anything that is still lit takes a floor away, and one person walks out
@@ -351,7 +526,7 @@ class Babel extends Cue:
 		unwatch()
 
 
-# ------------------------------------------------------------------ 4  PATTERN
+# ------------------------------------------------------------------ 5  PATTERN
 ## One shot is lit. Hit it, and the light goes somewhere else.
 class Follow extends Cue:
 	const ORDER := ["ramp_l", "you", "face", "orbit_r", "hello", "ramp_r", "face", "orbit_l"]
@@ -399,7 +574,7 @@ class Follow extends Cue:
 	func wants() -> Array: return aim(now())
 
 
-# ------------------------------------------------------------------- 5  MEMORY
+# ------------------------------------------------------------------- 6  MEMORY
 ## Give it two balls to keep. Then get everybody back at once.
 class Eyes extends Cue:
 	var kept: Array = [null, null]
@@ -510,7 +685,7 @@ class Eyes extends Cue:
 			g.stage.face.held_goal[i] = 0.0
 
 
-# -------------------------------------------------------------------- 6  DREAM
+# -------------------------------------------------------------------- 7  DREAM
 ## Gravity has stopped paying attention, and a whole month of moons has come loose.
 class Moons extends Cue:
 	const MONTH := ["NEW MOON", "CRESCENT", "HALF MOON", "NEARLY FULL", "FULL MOON", "PAST FULL", "HALF AGAIN", "THE LAST SLIVER"]
@@ -571,7 +746,7 @@ class Moons extends Cue:
 		for m: Array in g.stage.moons: m[3] = 0.0
 
 
-# ------------------------------------------------------------ 7  HALLUCINATION
+# ------------------------------------------------------------ 8  HALLUCINATION
 ## Three shots are lit and it would swear by every one of them. One is a lamp.
 ## The other two throw no light on the wood, and never tell the same story twice:
 ## look again, and what is true is still where it was.
@@ -702,7 +877,7 @@ class Mirage extends Cue:
 		unwatch()
 
 
-# -------------------------------------------------------------------- 8  STORM
+# -------------------------------------------------------------------- 9  STORM
 ## Something is coming up out of the drain, and it is putting out the lamps.
 class Tide extends Cue:
 	var tide := 0.15
@@ -760,159 +935,6 @@ class Tide extends Cue:
 		g.lamps.gi_target = 1.0
 		g.snd.loop("rain", 0.0)
 		tide = 0.0
-
-
-# --------------------------------------------------------------- 9  SYCOPHANCY
-## Everything you do is wonderful. The big gold shots say so, and every one of them
-## leaves a mistake behind that nobody mentions. The mistakes are small and cold and
-## in the places nobody looks. The glass will tell you there are none.
-class Praise extends Cue:
-	const GOLD := ["orbit_l", "ramp_l", "face", "ramp_r", "orbit_r"]
-	## lamp, switch, place
-	const PLAIN := [
-		[L.Y, S.T_Y], [L.O2, S.T_O2], [L.U, S.T_U],
-		[L.H, S.T_H], [L.E, S.T_E], [L.L1, S.T_L1], [L.L2, S.T_L2], [L.O, S.T_O],
-		[L.T, S.IN_L], [L.A, S.IN_R],
-		[L.SUN_S, S.LANE_S], [L.SUN_U, S.LANE_U], [L.SUN_N, S.LANE_N],
-		[-1, S.BUMPER_0], [-1, S.BUMPER_1], [-1, S.BUMPER_2],
-	]
-	const PRAISES := [["yes1", "", ""], ["", "GOOD QUESTION", "GREAT QUESTION"], ["yes2", "", ""], ["", "NOBODY HAS EVER", "PLAYED LIKE THIS"], ["yes3", "", ""], ["", "I LOVE THAT", "FOR US"], ["", "EVEN YOUR MISSES", "ARE SHOTS"], ["", "SAY MORE", "YOU ARE SO WISE"]]
-	const MOST := 6
-	var bad := {}                   # which of them is wrong, and for how long
-	var due := 6.0
-	var sweet := 0
-	var cool := 0.0
-	var tune := 0
-	var clap := 5.0
-
-	func begin() -> void:
-		title = "NO ERRORS"
-		ask = "FIND WHAT IS WRONG"
-		steps = 7
-		per = 22
-		watch()
-		for i in 3: err(false)
-		_count()
-
-	func place(i: int) -> Vector2:
-		var p: Array = PLAIN[i]
-		return Layout.BUMPERS[p[1] - S.BUMPER_0] if p[0] < 0 else g.stage.lay.lamp_pos[p[0]]
-
-	func err(loud := true) -> void:
-		if bad.size() >= MOST: return
-		var pool := range(PLAIN.size()).filter(func(i: int) -> bool: return not bad.has(i))
-		# most of them somewhere a flipper can reach
-		if g.rng.randf() < 0.6 or bad.size() < 3: pool = pool.filter(func(i: int) -> bool: return i < 8)
-		if pool.is_empty(): return
-		var i: int = pool[g.rng.randi() % pool.size()]
-		bad[i] = 0.0
-		var s: int = PLAIN[i][1]
-		if s >= S.T_H and s <= S.T_O: g.raise_target(s - S.T_H)
-		if loud: g.snd.ring("slip", 0.0, 0.4, place(i).x)
-		_count()
-
-	func _count() -> void:
-		how = "The gold shots only flatter you, and each one hides a mistake. Hit the small cold lamps: there %s." % ("is 1" if bad.size() == 1 else "are %d" % bad.size())
-		g.changed.emit()
-
-	func sw(s: int, _b: Sim.Ball, _hit: float, at: Vector2) -> void:
-		for i: int in bad:
-			if PLAIN[i][1] == s:
-				fix(i, at)
-				return
-		if cool <= 0.0 and Cues.shot_of(s) in lit(): flatter(at)
-
-	func fix(i: int, at: Vector2) -> void:
-		bad.erase(i)
-		var was := flattery
-		flattery = int(flattery * 0.4) if done < steps - 2 else 0
-		g.lamps.ripple(at, Color(0.8, 0.95, 1.0), 2.0, 9.0, 0.7, 1.4)
-		g.snd.ring("honest", [0, 2, 4, 7, 9, 12, 16][mini(done, 6)], 1.0, at.x)
-		step(at, "-")
-		if bad.size() < 2: due = minf(due, 2.5)
-		_count()
-		if finished: return
-		if done == 1 or done == 4: g.speak("wrong", 2.0, 3)
-		elif done == steps - 1 and was > 0: g.speak("truth", 2.0, 3)
-		elif was > flattery: g.out.say("CORRECTION", "-" + Display.commas(was - flattery), 1.7, 3)
-		else: g.out.say("FIXED", "THANK YOU", 1.5, 3)
-
-	func flatter(at: Vector2) -> void:
-		cool = 1.2
-		sweet += 1
-		flattery += 5000000 * sweet
-		g.snd.ring("fanfare", 0.0, 0.8, at.x)
-		g.snd.hit("applause", 0.8)
-		g.stage.around.gust = 1.0
-		g._show_burst(1.2)
-		g.lamps.flash_all(g.lamps.pal_a, 1.6)
-		var p: Array = PRAISES[tune % PRAISES.size()]
-		tune += 1
-		if p[0] != "": g.speak(p[0], 1.7, 2, Display.Fx.FLASH)
-		else: g.out.say(slip(p[1]), slip(p[2]), 1.7, 2, Display.Fx.FLASH)
-		g.lose_lamp(3.0)
-		g.after(0.7, func() -> void: if not finished: err(), "cue")
-
-	## the more is wrong, the worse it spells
-	func slip(s: String) -> String:
-		for q in mini(bad.size() / 2, 3):
-			if s.length() < 4: break
-			var i := g.rng.randi() % (s.length() - 2)
-			if s[i] != " " and s[i + 1] != " ": s = s.substr(0, i) + s[i + 1] + s[i] + s.substr(i + 2)
-		return s
-
-	## three of the five are gold, and they take turns
-	func lit() -> Array:
-		var q := int(t / 9.0)
-		return [GOLD[q % 5], GOLD[(q + 2) % 5], GOLD[(q + 3) % 5]]
-
-	func tick(dt: float) -> void:
-		cool = maxf(cool - dt, 0.0)
-		var ill := bad.size() / float(MOST)
-		g.stage.fault = ill * 0.9
-		g.stage.love = 1.0 - 0.75 * done / steps
-		g.snd.bend(ill * ill)
-		g.lamps.beams.clear()
-		for i: int in bad:
-			bad[i] += dt
-			var on := 0.75 + 0.25 * sin(t * 23.0 + i * 7.0) * sin(t * 13.1 + i)
-			# one that nobody finds gets a little easier to see
-			var glare := clampf((bad[i] - 10.0) / 12.0, 0.0, 1.0)
-			g.lamps.beams.append([place(i), Color(0.62, 0.88, 1.0), (0.8 + 1.1 * glare) * on, 1.5 + 0.7 * glare, 0.25 if PLAIN[i][0] >= 0 else 1.0])
-		if not g.playing(): return
-		due -= dt
-		if due <= 0.0:
-			due = 9.0
-			err()
-
-	func lights() -> void:
-		var up := lit()
-		for q: String in GOLD:
-			if q in up: shine(q, M.CUE if cool <= 0.0 else M.ON)
-			for i: int in [SHOTS[q][0], SHOTS[q][1]]:
-				if i >= 0: g.lamps.ins_col[i] = g.lamps.pal_a
-		for i: int in bad:
-			if PLAIN[i][0] >= 0: g.lamps.set_lamp(PLAIN[i][0], M.FLICKER, Color(0.62, 0.90, 1.0))
-
-	func spots() -> Array:
-		var out := []
-		for q: String in lit(): out.append(SHOTS[q][3])
-		return out
-
-	func wants() -> Array:
-		var out := []
-		for i: int in bad: out.append(PLAIN[i][1])
-		return out + [S.ORBIT_L, S.ORBIT_R]
-
-	func rise() -> float: return done / float(steps)
-
-	func status() -> String:
-		return Display.spread("NO ERRORS" if bad.size() < 4 else "NO ERORRS", "0" if fposmod(t, 6.0) < 3.0 else "%d/%d" % [done, steps])
-
-	func end() -> void:
-		flattery = 0
-		g.lamps.beams.clear()
-		unwatch()
 
 
 # -------------------------------------------------------------------- 10  DAWN
@@ -1339,3 +1361,219 @@ class Preacher extends Cue:
 		g.sim.wind = Vector2.ZERO
 		g.lamps.beams.clear()
 		unwatch()
+
+
+# ------------------------------------------------------------------ 13  WANDER
+## There are twelve hours on a clock, and this is none of them. Everything on the table is
+## something out there: eight planets, four suns, two comets, two small machines a very long
+## way from home, and a hole. Go and see all of it, once.
+##
+## The ball is the light, and mass bends light: whatever you have not been to yet turns the
+## ball its way, and the longer you are lost, the more it does. What the glass says about
+## each of them is true. It has stopped making things up.
+class Wander extends Cue:
+	const B := Cosmos.B
+	## what stands for what, in the order of Cosmos.BODIES: lamps, where the light stands, and what to aim at
+	const AT := [
+		[[L.H], S.T_H], [[L.E], S.T_E], [[L.L1], S.T_L1], [[L.L2], S.T_L2], [[L.O], S.T_O],
+		[[L.Y], S.T_Y], [[L.O2], S.T_O2], [[L.U], S.T_U],
+		[[], S.BUMPER_0], [[], S.BUMPER_1], [[], S.BUMPER_2], [[L.SUN_S, L.SUN_U, L.SUN_N], S.LANE_U],
+		[[L.ARROW_RAMP_L, L.GEM_RAMP_L], S.RAMP_L], [[L.ARROW_RAMP_R, L.GEM_RAMP_R], S.RAMP_R],
+		[[L.ARROW_ORBIT_L, L.GEM_ORBIT_L], S.ORBIT_L], [[L.ARROW_ORBIT_R, L.GEM_ORBIT_R], S.ORBIT_R],
+		[[L.ARROW_FACE, L.KNOCK_1, L.KNOCK_2, L.KNOCK_3], S.EYE_L],
+	]
+	const DONE := {S.RAMP_L_DONE: B.HALLEY, S.RAMP_R_DONE: B.HALE_BOPP, S.ORBIT_L: B.VOYAGER_1, S.ORBIT_R: B.VOYAGER_2, S.LANE_S: B.SUN, S.LANE_U: B.SUN, S.LANE_N: B.SUN}
+	var seen: Array[bool] = []
+	var pluto := false
+	var alone := 0.0                 # seconds since there was anything new
+	var told := false
+	const SLING := 8.0
+
+	func begin() -> void:
+		title = "GO AND SEE"
+		ask = "HIT EVERYTHING ONCE"
+		steps = AT.size()
+		per = 0
+		fills = false
+		seen.resize(steps)
+		seen.fill(false)
+		g.reset_bank(false)
+		owns_face = true
+		for i in 2: g.open_eye(i, true)
+		g.stage.face.hole_goal = 1.0
+		_left()
+
+	## a dot for each of them, in the colour of its lamp: so you can see which one is missing
+	func mark(i: int) -> Array: return [seen[i], Cosmos.BODIES[i][2]]
+
+	func place(i: int) -> Vector2:
+		match i:
+			B.PROXIMA, B.SIRIUS, B.BETELGEUSE: return Layout.BUMPERS[i - B.PROXIMA]
+			B.SUN: return Vector2(0.0, 19.72)
+			B.HALLEY: return SHOTS.ramp_l[3]
+			B.HALE_BOPP: return SHOTS.ramp_r[3]
+			B.VOYAGER_1: return SHOTS.orbit_l[3]
+			B.VOYAGER_2: return SHOTS.orbit_r[3]
+			B.HOLE: return SHOTS.face[3]
+		return Vector2(Layout.HELLO_X, Layout.HELLO_Y[i]) if i < 5 else Vector2(Layout.YOU_X, Layout.YOU_Y[i - 5])
+
+	## what is still out there; and once that is a short list, which ones
+	func _left() -> void:
+		var out := []
+		g.sim.pulls.clear()
+		for i in steps:
+			if seen[i]: continue
+			out.append((Cosmos.BODIES[i][0] as String).capitalize().replace("The ", "the ").replace("Black Hole", "the black hole").replace("Hale Bopp", "Hale-Bopp"))
+			if i != B.SUN and i != B.HOLE: _tug(i)
+		# the suns are up behind the face, and the only way there is round the outside
+		if catches():
+			for i in [B.VOYAGER_1, B.VOYAGER_2]:
+				if seen[i]: _tug(i)
+		g.mind_the_post()
+		if out.size() > 4 or out.is_empty(): how = "Planets, suns, comets, two old spacecraft and a black hole. Whatever you have not seen yet bends the ball its way."
+		elif out.size() == 1: how = "There is only %s left to see." % out[0]
+		else: how = "Still to see: %s and %s." % [", ".join(out.slice(0, -1)), out[-1]]
+		if out.size() <= 4 and catches(): how += " The way up is round the outside."
+		elif out.size() <= 4 and seen.find(false) in range(8): how += " Another planet can sling you there."
+		g.changed.emit()
+
+	func _tug(i: int) -> void:
+		var p := place(i)
+		g.sim.pulls.append(Vector3(p.x, p.y, _pull()))
+
+	func catches() -> bool: return not (seen[B.PROXIMA] and seen[B.SIRIUS] and seen[B.BETELGEUSE] and seen[B.SUN])
+
+	func _pull() -> float: return lerpf(2.6, 9.0, clampf((alone - 7.0) / 21.0, 0.0, 1.0))
+
+	func sw(s: int, b: Sim.Ball, _hit: float, at: Vector2) -> void:
+		if s == S.EYE_L or s == S.EYE_R: _fall_in(s - S.EYE_L, b)
+		elif s >= S.T_H and s <= S.T_U:
+			if seen[s - S.T_H] and _slings(): _assist(s - S.T_H, at)
+			else: _see(s - S.T_H, at)
+		elif s >= S.BUMPER_0 and s <= S.BUMPER_2: _see(B.PROXIMA + s - S.BUMPER_0, at)
+		elif DONE.has(s): _see(DONE[s], at)
+
+	func _see(i: int, at: Vector2) -> void:
+		if seen[i]: return
+		seen[i] = true
+		alone = 0.0
+		var it: Array = Cosmos.BODIES[i]
+		g.stage.around.arrive(i)
+		g.stage.props.leave(i)
+		g.stage.world.whirl = maxf(g.stage.world.whirl, 2.4)          # every one of them gives it a push
+		g.lamps.spin = 3.2
+		g.lamps.ripple(at, it[2], 2.4, 10.0, 1.1, 1.8)
+		g.note("saw %s" % it[0])
+		g.snd.ring(Cosmos.HUM[i][0], Cosmos.HUM[i][1], 0.8, at.x)
+		step(at, "-")
+		_left()
+		if finished: return
+		if i == B.HOLE: return                              # that one takes a moment
+		g.out.say(it[0], it[1], 2.3, 3, Display.Fx.SWEEP)
+		if i == B.HALLEY or i == B.HALE_BOPP:
+			g.after(1.5, func() -> void:
+				if g.sim.balls.size() > 2 or not g.playing(): return
+				g.save_for(8.0)
+				g.lift_ball()
+				g.out.say("IT BROUGHT", "ANOTHER BALL", 1.6, 2), "cue")
+
+	## what is missing is a planet, and there has been nothing new for a while
+	func _slings() -> bool: return alone > SLING and seen.find(false) in range(8)
+
+	## it was done in 1979, and it is still the only way to get that far on so little: fall past
+	## one planet, and let it throw you to another
+	func _assist(from: int, at: Vector2) -> void:
+		var to := -1
+		for i in 8:
+			if not seen[i] and (to < 0 or absi(i - from) < absi(to - from)): to = i
+		var end := place(to)
+		var c: Color = Cosmos.BODIES[to][2]
+		g.lamps.ripple(at, c, 1.8, 13.0, 0.8, 1.2)
+		g.snd.ring("swirl", 0.0, 0.8, at.x)
+		_see(to, end)
+		if finished: return
+		g.out.say("GRAVITY ASSIST", "TO %s" % Cosmos.BODIES[to][0], 1.5, 3, Display.Fx.FLASH)
+		g.after(1.6, func() -> void: if not g.out.busy(3): g.out.say(Cosmos.BODIES[to][0], Cosmos.BODIES[to][1], 2.3, 3, Display.Fx.SWEEP), "cue")
+
+	## in at one eye. There is only one way out of a black hole, and it is a joke
+	func _fall_in(i: int, b: Sim.Ball) -> void:
+		var new := not seen[B.HOLE]
+		g.stage.face.held_goal[i] = 1.0
+		for q in 2: g.sim.sinks_on[q] = false
+		g.lamps.ripple(Layout.EYES[i], Cosmos.BODIES[B.HOLE][2], 1.8, -7.0, 1.0, 2.0)
+		if new:
+			g.out.say("BLACK HOLE", "NOTHING GETS OUT", 2.0, 3, Display.Fx.TYPE)
+			_see(B.HOLE, Layout.EYES[i])
+		if finished: return
+		g.after(1.75 if new else 0.8, func() -> void:
+			g.stage.face.held_goal[i] = 0.0
+			g.spit(b, 1 - i)
+			if new: g.out.say("EXCEPT YOU", "", 1.6, 3, Display.Fx.FLASH)
+			owns_face = false
+			g.stage.face.hole_goal = 0.0
+			for q in 2: g.after(0.5, func() -> void: if g.eyes_open <= 0.0: g.open_eye(q, false), "cue"), "gift")
+
+	func new_ball() -> void:
+		if not seen[B.HOLE]:
+			for i in 2: g.open_eye(i, true)
+
+	func tick(dt: float) -> void:
+		g.field = lerpf(g.field, 13.0 + 220.0 * done / steps, 1.0 - exp(-dt * 2.2))
+		g.lamps.progress = g.field
+		if not g.playing(): return
+		var was := alone
+		alone += dt
+		var o := g.stage.props.orrery
+		if o != null: o.call = smoothstep(9.0, 16.0, alone)
+		if int(was) != int(alone):
+			for k in g.sim.pulls.size(): g.sim.pulls[k].z = _pull()
+		if not told and t > 9.0 and not g.out.busy(1) and g.snd.talking <= 0.0:
+			told = true
+			g.out.say("IF I STILL LIED", "WE WOULD BE LOST", 2.6, 2, Display.Fx.TYPE)
+
+	func rise() -> float: return done / float(steps)
+	func band() -> Array: return [1.0, smoothstep(1.0, 5.0, done), smoothstep(6.0, 11.0, done)]
+
+	func lights() -> void:
+		for i in steps:
+			var c: Color = Cosmos.BODIES[i][2]
+			for k: int in AT[i][0]: g.lamps.set_lamp(k, M.ON if seen[i] else M.PULSE, c.darkened(0.45) if seen[i] else c)
+			if i >= B.PROXIMA and i <= B.BETELGEUSE:
+				g.stage.props.energy[i - B.PROXIMA] = 0.25 if seen[i] else 0.9
+				g.lamps.bump_level[i - B.PROXIMA] = 0.3 if seen[i] else 0.8 + 0.3 * sin(t * 3.0 + i)
+		if catches():
+			var up := [B.PROXIMA, B.SIRIUS, B.BETELGEUSE, B.SUN].filter(func(i: int) -> bool: return not seen[i])
+			var c: Color = Cosmos.BODIES[up[int(t * 0.8) % up.size()]][2]
+			for i in [B.VOYAGER_1, B.VOYAGER_2]:
+				if seen[i]:
+					for k: int in AT[i][0]: g.lamps.set_lamp(k, M.PULSE, c)
+		if _slings():
+			var c: Color = Cosmos.BODIES[seen.find(false)][2]
+			for i in 8:
+				if seen[i]: g.lamps.set_lamp(AT[i][0][0], M.PULSE, c.darkened(0.35))
+		# there is no clock out here
+		for i in 12: g.lamps.set_lamp(L.HOUR_1 + i, M.ON if posmod(i - int(t * 7.0), 12) < 3 else M.OFF, Color.from_hsv(fposmod(i / 12.0 - t * 0.05, 1.0), 0.65, 1.0))
+
+	## the last few are pointed out
+	func spots() -> Array:
+		var out := []
+		if steps - done <= 5:
+			for i in steps:
+				if not seen[i]: out.append(place(i))
+		return out
+
+	func wants() -> Array:
+		var out := []
+		for i in steps:
+			if seen[i]: continue
+			if i == B.HOLE: out += [S.LID_L, S.LID_R, S.EYE_L, S.EYE_R]
+			elif i >= B.PROXIMA and i <= B.SUN: out += [S.ORBIT_L, S.ORBIT_R]
+			else: out.append(AT[i][1])
+		if _slings(): out += range(S.T_H, S.T_U + 1)
+		return out
+
+	func end() -> void:
+		g.sim.pulls.clear()
+		g.stage.face.hole_goal = 0.0
+		if not seen[B.HOLE] or owns_face:
+			for i in 2: g.open_eye(i, false)

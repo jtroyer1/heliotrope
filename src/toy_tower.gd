@@ -1,6 +1,6 @@
 class_name ToyTower
 extends Node3D
-## The tower that stands in front of its face in the third hour. Seven floors, one ramp
+## The tower that stands in front of its face in BABEL. Seven floors, one ramp
 ## all the way round them, and a sign on the roof in case anybody was wondering.
 ##
 ## It is built from underneath: a new floor pushes the others up. It comes down the same

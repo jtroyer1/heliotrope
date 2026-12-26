@@ -15,7 +15,7 @@ var lay: Layout
 # what the rules tell it
 var kicked := PackedFloat32Array([0, 0])     # the outlane pistons, as they fire
 var balls_left := 0                          # waiting in the tray
-var hour := 0                                # this many of the twelve small wheels are lit
+var hour := 0                                # this many of the twelve small wheels are lit. There is none for the thirteenth
 var strain := 0.0                            # the plunger is as far back as it goes
 var ajar := PackedFloat32Array([0, 0, 0])    # doors that would like a visitor: side, right ear, left ear
 var night := 0.0                             # 0 awake .. 1 the machine is asleep: everything idles

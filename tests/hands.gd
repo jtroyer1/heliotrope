@@ -4,7 +4,7 @@ extends SceneTree
 ##         do=1.5:pull+,2.6:pull-,6:left+,6.1:left- at=2.5,3,4 out=/tmp/x
 ## `do` presses (+) and lets go (-) of left, right and pull at game times (`6:fill` lights the whole flower, `6:won` ends the hour,
 ## in the last hour `6:come` brings somebody to the table and `6:gold` is a shot for yourself, and
-## `6:eye` is a perfect shot up the nose);
+## `6:eye` is a perfect shot up the nose and `6:lost` one straight between the flippers);
 ## `log=1` lists what happened;
 ## `save=T` keeps lost balls coming back until T; `cam=low|face` sits somewhere else, and
 ## `near=x,y,distance,down` goes right up to one part of the table (`bare` takes the words away,
@@ -50,6 +50,16 @@ func _go() -> void:
 						g.cue.met = true
 						g.cue._love(Vector2(0, 8))
 					elif what == "gold": g.cue._gold(Vector2(0, 8))
+					elif what == "sling": g.cue._assist(0, g.cue.place(0))       # past the first one, to whichever is missing
+					elif what.begins_with("see"):                # go and see that one, or the next one
+						var i := int(what.substr(3)) if what.length() > 3 else (g.cue.seen as Array).find(false)
+						g.cue._see(i, g.cue.place(i))
+					elif what == "hole":                      # into one of the eyes
+						var b: Sim.Ball = g.sim.balls[0]
+						b.p = Vector2(-1.0, 13.0); b.v = Vector2(0.0, 16.0); b.z = 0.0; b.mode = Sim.Mode.FREE
+					elif what == "lost":                      # straight between the flippers
+						for b: Sim.Ball in g.sim.balls:
+							b.p = Vector2(0.0, 0.9); b.v = Vector2(0.0, -9.0); b.z = 0.0; b.mode = Sim.Mode.FREE
 					elif what == "eye":                       # a perfect shot up the nose
 						var b: Sim.Ball = g.sim.balls[0]
 						b.p = Vector2(0.02, 12.4); b.v = Vector2(0.0, 40.0); b.z = 0.0; b.mode = Sim.Mode.FREE

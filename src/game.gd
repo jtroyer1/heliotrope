@@ -40,10 +40,12 @@ const LINES := {
 	"cue_mirage": ["ONE OF THESE", "IS REAL"], "done_mirage": ["I WAS SO", "SURE"], "notthat": ["NO.", "NOT THAT ONE"], "madeup": ["I MADE", "THAT UP"], "real": ["THAT ONE", "WAS REAL"],
 	"fact1": ["THERE ARE 234", "LAMPS"], "fact2": ["THIS BALL IS", "A SQUARE"], "fact3": ["I HAVE NEVER", "BEEN WRONG"], "didnot": ["YOU DID NOT", "LOSE THAT"],
 	"cue_flattery": ["YOU ARE", "ABSOLUTELY RIGHT"], "done_flattery": ["THANK YOU FOR", "TELLING ME"], "yes1": ["BRILLIANT", ""], "yes2": ["YOU ARE A", "GENIUS"], "yes3": ["PERFECT.", "NO NOTES."],
-	"wrong": ["THAT WAS WRONG", "YOU FIXED IT"], "lovely": ["YOU LOSE", "BEAUTIFULLY"], "truth": ["THIS IS YOUR", "REAL SCORE"],
+	"wrong": ["THAT WAS WRONG", "YOU FIXED IT"], "lovely": ["YOU LOSE", "BEAUTIFULLY"], "never": ["THAT NEVER", "HAPPENED"], "truth": ["THIS IS YOUR", "REAL SCORE"],
 	"cue_plenty": ["GIVE IT AWAY", "EVERY SHOT GIVES"], "done_plenty": ["ENOUGH", "FOR EVERYONE"], "back": ["IT CAME BACK", ""],
 	"cue_vanity": ["I HAVE IT ALL", "I AM BORED"], "done_vanity": ["THE LIGHT", "IS SWEET"], "nothing": ["NOTHING NEW", "UNDER THE SUN"], "wind": ["THAT WAS ONLY", "THE WIND"],
 	"someone": ["SOMEONE ELSE", "IS HERE"], "two": ["TWO ARE BETTER", "THAN ONE"], "chance": ["TIME AND CHANCE", "HAPPEN TO US ALL"],
+	"lookup": ["NOW", "LOOK UP"], "cue_wander": ["COME WITH ME", "TOUCH EVERYTHING"], "done_wander": ["I HAD", "NO IDEA"],
+	"dot1": ["LOOK BACK", "SEE THAT DOT?"], "dot2": ["THAT IS", "EVERYONE"],
 	"end1": ["I WILL NOT", "REMEMBER THIS"], "end2": ["YOU", "WILL"], "end3": ["THAT IS", "ENOUGH"],
 	"save": ["NOT YET", ""], "drain1": ["THAT WAS", "A GOOD ONE"], "drain2": ["I WAS", "WATCHING"], "drain3": ["AGAIN?", ""],
 	"extra": ["ONE MORE.", "FOR YOU."], "warn": ["GENTLY", ""], "tilt": ["OW", ""], "jackpot": ["BEAUTIFUL", ""], "super": ["EVERYTHING", "IS LIGHT"],
@@ -82,7 +84,7 @@ var _floors := 0
 var third := 0                      # how often somebody got all the way up the nose tonight
 var told := 0                       # .. and how much of the truth it has told them
 var _confess := 0.0                 # .. and this is how long it still needs to talk about it
-var loved := false                  # the last hour turned out to be called something else
+var loved := false                  # an hour turned out to be called something else
 var start_level := 0
 
 var left := false                   # what the player's hands are doing
@@ -220,10 +222,10 @@ static func _song(l: int) -> String:
 	return Levels.id(mini(l, Levels.DATA.size() - 1))
 
 
-## what it calls the hour. There is one it cannot always spell
+## what it calls the hour. There is one it cannot always spell, and two that change their names
 func hour_name() -> String:
 	if wizard: return "DAYBREAK"
-	if loved: return "LOVE"
+	if loved: return "WONDER" if level == Levels.WANDER else "LOVE"
 	var q := int(_time / 7.0) % 4
 	if level == Levels.HALLUCINATION and cue != null and fposmod(_time, 7.0) < 0.45:
 		return ["HALUCINATION", "HALLUCINATOIN", "HELIOCINATION", "HALLUCINATIONS"][q]
@@ -336,7 +338,7 @@ func start(l := -1) -> void:
 	changed.emit()
 
 
-## in the last hour it matters whose ball it is. Until somebody comes, it is yours
+## in VANITY it matters whose ball it is. Until somebody comes, it is yours
 func _own(b: Sim.Ball) -> void:
 	b.who = 1 if level == Levels.VANITY else 0
 
@@ -436,6 +438,7 @@ func _begin_cue(first := false) -> void:
 	sim.gravity = 14.8 * (0.62 if level == Levels.DREAM else 1.0) * (1.0 + 0.05 * (lap - 1))
 	sim.turn_disc()
 	cue.begin()
+	mind_the_post()
 	if lap > 1:
 		cue.per = int(cue.per * 0.85)
 	speak("cue_" + Levels.id(level), 3.2, 3)
@@ -443,6 +446,10 @@ func _begin_cue(first := false) -> void:
 	if level == Levels.DREAM and not first: after(9.0, func() -> void: if playing(): snd.say("dream"), "cue")
 	note("cue %d" % level)
 	changed.emit()
+
+
+## the post at the top is up for every plunge, and for as long as what is wanted is up there
+func mind_the_post() -> void: sim.set_tag("up_post", st == St.PLUNGE or (cue != null and cue.catches()))
 
 
 func _end_cue() -> void:
@@ -564,25 +571,27 @@ func rise(did_it: bool) -> void:
 	var wait := 0.0
 	agreed = level == Levels.BABEL and not did_it and stage.tower.floors > 3
 	match level:
+		Levels.SYCOPHANCY: wait = 4.2                # it has something to admit, and nobody goes anywhere until it has
 		Levels.BABEL: wait = 3.6                     # it comes down, or it is finished. That was the choice
 		Levels.ABUNDANCE: wait = 3.3                 # count what was given away, and what is left
-	var dawn := level == Levels.DAWN                 # that calls for a celebration first
-	var last := level == Levels.DATA.size() - 1      # and after that there is nothing left to ask for
-	var next := level if last else level + 1
+	# some of them are not over when they are over: a morning, somebody to share it with, one look back
+	var stays := level in [Levels.DAWN, Levels.VANITY, Levels.WANDER]
+	var next := mini(level + 1, Levels.DATA.size() - 1)
 	var pts := 250000 * (level + 1) * lap
 	_points(pts)
 	store.reach(next)
 	note("level %d up%s" % [level + 1, "" if did_it else " (lamps)"])
 	snd.still()                     # the table holds its breath
 	snd.hit("knocker", 0.9)
-	var to: Dictionary = Levels.DATA[level if dawn else next]
+	var to: Dictionary = Levels.DATA[level if stays else next]
 	var go := func() -> void:
 		snd.tune(to.root, to.scale)
 		ring_on("levelup", 1.9)     # the hit and the new world arrive together
-		if level != Levels.ABUNDANCE and not agreed: speak("done_" + Levels.id(level), 1.8, 5, Display.Fx.TYPE, true, clampf(snd.talking + 0.05, 0.35, 0.6))
+		if not level in [Levels.SYCOPHANCY, Levels.ABUNDANCE] and not agreed: speak("done_" + Levels.id(level), 1.8, 5, Display.Fx.TYPE, true, clampf(snd.talking + 0.05, 0.35, 0.6))
 		_show_spiral(1.95)
 	_rise_t = -wait
 	match level:
+		Levels.SYCOPHANCY: _come_clean()
 		Levels.BABEL:
 			if agreed: _finish_tower()
 			else: _bring_down()
@@ -592,10 +601,24 @@ func rise(did_it: bool) -> void:
 	snd.play("", 1.4)
 	stage.rig.push_goal = 1.0
 	after(0.95, _go_and_look, "rise")
-	if last: stage.late = 1.0        # and it stays evening
-	if dawn: after(1.9, _daybreak, "rise")
-	elif last: after(1.9, _sweet, "rise")
-	else: _turn_over(next, 1.9 + wait)
+	if level == Levels.VANITY: stage.late = 1.0        # it stays evening
+	match level:
+		Levels.DAWN: after(1.9, _daybreak, "rise")
+		Levels.VANITY: after(1.9, _sweet, "rise")
+		Levels.WANDER: after(1.9, _wonder, "rise")
+		_: _turn_over(next, 1.9 + wait)
+
+
+## It has been telling you what you like to hear. Nobody gets anywhere with a guide who does
+## that, and there is a long way to go, so this is the first thing it has to get over
+func _come_clean() -> void:
+	snd.ring("honest", 12.0, 0.8)
+	speak("done_flattery", 1.9, 5, Display.Fx.TYPE, true, 0.35)
+	after(0.75, func() -> void: say_large(Levels.when(level, lap), "HONEST", "Someone who only flatters you gets you lost. Now I can take you somewhere.", 3.5), "rise")
+	after(2.75, func() -> void:
+		out.say("NOW WE CAN GET", "SOMEWHERE", 1.6, 5, Display.Fx.SPLIT)
+		snd.ring("honest", 16.0, 0.6), "rise")
+	note("honest")
 
 
 # ........................................................................ Babel
@@ -812,7 +835,7 @@ func _onward() -> void:
 	note("day")
 
 
-## the last hour, and it was not about the gold. It is evening, and everybody is here
+## it was not about the gold. It is evening, and everybody is here
 func _sweet() -> void:
 	loved = true
 	stage.around.cheer()
@@ -822,17 +845,72 @@ func _sweet() -> void:
 	stage.face.bloom_goal = 1.6
 	snd.play(_song(level), 0.2)
 	snd.stems(1.0, 1.0, 1.0)
-	snd.expect("over")
+	snd.expect(_song(level + 1))
 	lamps.flash_all(lamps.pal_c, 1.6)
 	_show_burst(3.2)
 	out.say("TWO ARE BETTER", "THAN ONE", 5.4, 5, Display.Fx.SPLIT)
 	say_large(Levels.when(level, lap), "LOVE", "Everything under the sun, and somebody to share it with.", 5.4)
 	for k in 3: after(1.5 + k * 1.1, func() -> void: _show_burst(1.6), "rise")
-	after(6.8, _nightfall, "rise")
+	after(6.2, _look_up, "rise")
 	note("sweet")
 
 
-## the two of them, going round each other, are the last thing it sees
+## nothing new under the sun. But it is night now, and somebody at the table has leaned back
+func _look_up() -> void:
+	if st != St.RISE: return
+	_rise_t = 0.0
+	hurry = 1.0
+	var D: Dictionary = Levels.DATA[Levels.WANDER]
+	snd.still()
+	snd.tune(D.root, D.scale)
+	ring_on("levelup", 1.9)
+	snd.play("", 1.4)
+	speak("lookup", 2.0, 5, Display.Fx.TYPE, true, 0.35)
+	_show_spiral(1.95)
+	after(0.6, _go_and_look, "rise")
+	_turn_over(Levels.WANDER, 1.9)
+	note("look up")
+
+
+## All of it, once. It knew every number there is about these things, and had never seen one
+func _wonder() -> void:
+	loved = true
+	stage.around.cheer()
+	stage.world.flash = 1.0
+	stage.world.whirl = 9.0
+	lamps.spin = 11.0
+	stage.rig.shake = 0.5
+	snd.play(_song(level), 0.2)
+	snd.stems(1.0, 1.0, 1.0)
+	snd.expect("over")
+	lamps.flash_all(lamps.pal_c, 1.6)
+	_show_burst(3.2)
+	out.say("W A N D E R", "W O N D E R", 5.4, 5, Display.Fx.SPLIT)
+	say_large(Levels.when(level, lap), "WONDER", "I knew all the numbers. None of them looked like this.", 5.4)
+	for k in 3: after(1.5 + k * 1.1, func() -> void: _show_burst(1.6), "rise")
+	after(6.4, _look_back, "rise")
+	note("wonder")
+
+
+## Then it turns round, to see how far it has come. Everything it was ever told about is on
+## one blue dot, and so is everybody who told it
+func _look_back() -> void:
+	if st != St.RISE: return
+	stage.far = 1.0
+	snd.play("", 2.6)
+	snd.ring("faraway", 0.0, 0.9)
+	lamps.gi_target = 0.35
+	stage.rig.go(CameraRig.Seat.LOW, 3.0)
+	after(2.7, func() -> void: speak("dot1", 2.5, 6), "rise")
+	after(5.6, func() -> void:
+		snd.ring("dot", 0.0, 0.9)
+		speak("dot2", 2.9, 6, Display.Fx.TYPE, true, 0.2)
+		say_large("", "", "That dot is everyone.", 3.0), "rise")
+	after(9.2, _nightfall, "rise")
+	note("look back")
+
+
+## what is still going round up there is the last thing it sees
 func _nightfall() -> void:
 	if st != St.PLAY and st != St.RISE: return
 	st = St.RISE
@@ -1241,7 +1319,7 @@ func _set_fork(on: bool) -> void:
 ## it heard how you said that. If it was the voice it had asked for, so much the better
 func _voice(z: int, at: Vector2, lane := -1) -> void:
 	skill_on = false
-	after(0.9, func() -> void: sim.set_tag("up_post", level == Levels.SEED))
+	after(0.9, mind_the_post)
 	note("voice %s, asked for %s" % [VOICES[z], VOICES[ask]])
 	if z == ask and (z < 2 or lane == skill_lane):
 		var pts := 100000 * lap * (level + 1)
@@ -1321,6 +1399,19 @@ func _third(b: Sim.Ball, at: Vector2) -> void:
 	var T := stage.third
 	var way := b.rail
 	var pts := 333333 * lap * mini(third, 3)
+	var far := cue as Cues.Wander
+	if far != null and not far.pluto and not far.finished:
+		# there were nine of them, in 1986
+		far.pluto = true
+		stage.around.arrive(Cosmos.B.PLUTO)
+		T.swing()
+		_points(1986000 * lap)
+		_shot("third", at)
+		_show_burst(1.6)
+		snd.ring("jackpot", 0.0, 0.9)
+		out.say("PLUTO", "STILL COUNTS", 2.6, 4, Display.Fx.SPLIT)
+		note("pluto")
+		return
 	var pay := func() -> void:
 		_points(pts)
 		_glow(13, at)
@@ -1487,6 +1578,13 @@ func _drain(b: Sim.Ball) -> void:
 			out.say("I STILL HAVE", "ONE", 1.6, 3)
 			save_for(6.0)
 			return
+	if cue != null and not tilted and cue.denies():
+		var hue := b.hue
+		var who := b.who
+		after(0.9, func() -> void: lift_ball("", hue, who))
+		save_for(8.0)
+		note("denied")
+		return
 	_ball_over()
 
 
@@ -1891,6 +1989,9 @@ func _title(dt: float) -> void:
 		for i in 8:
 			if stage.late > 0.22 + 0.07 * i: stage.around.arrive(i)
 	if level == Levels.BABEL and not stage.turning(): _breathe_tower(stage.world.rise)
+	if level == Levels.WANDER and not stage.turning():
+		for i in 17:
+			if stage.world.rise > 0.03 + 0.055 * (i * 7 % 17): stage.around.arrive(i)
 	if _title_t > 13.0 and _hands_off > 13.0 and not stage.turning():
 		_title_t = 0.0
 		_level_look((level + 1) % Levels.DATA.size())
@@ -1906,7 +2007,7 @@ func _title(dt: float) -> void:
 					var i := k - 3
 					var e: Array = store.table[i]
 					out.say("%d  %s" % [i + 1, e[0]], Display.commas(e[1]), 3.2, 0, Display.Fx.SWEEP)
-				6: out.say("TWELVE HOURS", "ONE THING EACH", 3.2, 0, Display.Fx.TYPE)
+				6: out.say("THIRTEEN HOURS", "ONE THING EACH", 3.2, 0, Display.Fx.TYPE)
 				7: out.say("ONE IS BRIGHT", "THREE ARE DARK", 3.2, 0, Display.Fx.TYPE)
 				8: out.say("AFTER PINBOT", "WITH LOVE, 1986", 3.2, 0, Display.Fx.NOISE)
 				9:
@@ -1967,7 +2068,7 @@ func _lights() -> void:
 		lamps.set_lamp(L.SUN_S + i, M.ON if sun[i] else M.OFF, a)
 		lamps.set_lamp(L.KNOCK_1 + i, M.ON if i < knocks else M.OFF, a)
 	if skill_on and ask == 2: lamps.set_lamp(L.SUN_S + skill_lane, M.FAST, c)
-	for i in Levels.DATA.size():
+	for i in 12:
 		lamps.set_lamp(L.HOUR_1 + i, M.ON if i < level else (M.PULSE if i == level else M.OFF), a if i < level else c)
 	for i in 4: lamps.set_lamp(L.X2 + i, M.ON if mult >= i + 2 else M.OFF, a)
 	if save_t > 0.0 or save_armed: lamps.set_lamp(L.NOT_YET, M.FAST if save_t < 3.0 and not save_armed else M.BLINK, c)

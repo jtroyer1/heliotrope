@@ -7,6 +7,7 @@ uniform float wake = 0.0;
 uniform float dilate = 0.4;
 uniform float held = 0.0;          // a ball is resting here
 uniform float love = 0.0;          // it only has eyes for you
+uniform float hole = 0.0;          // there is no bottom to it
 varying vec3 wp;
 void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 void fragment() {
@@ -45,9 +46,19 @@ void fragment() {
 	}
 	vec3 c = mix(white, iris * (0.10 + 1.7 * wake), m_iris);
 	c = mix(c, vec3(0.005) + a * held * 1.6 + vec3(0.55, 0.0, 0.06) * love, m_pup);
+	if (hole > 0.001) {
+		// two streams of light, going round and round and in
+		float turn = ang + 2.6 * log(r0 + 0.02) + TIME * (0.7 + 0.9 / (r0 + 0.35));
+		float arm = pow(0.5 + 0.5 * cos(turn * 2.0), 2.0);
+		float grit = vnoise(vec2(turn * 5.0, r0 * 13.0)) * 0.7 + vnoise(vec2(turn * 11.0, r0 * 27.0)) * 0.5;
+		vec3 d = mix(mix(vec3(1.0, 0.86, 0.62), a, smoothstep(0.42, 0.78, r0)), b, smoothstep(0.72, 1.0, r0));
+		vec3 k = d * (0.10 + 1.5 * arm * grit + 0.5 * grit) * smoothstep(0.40, 0.52, r0) * smoothstep(1.04, 0.70, r0);
+		k += vec3(1.0, 0.92, 0.78) * exp(-pow((r0 - 0.435) / 0.028, 2.0)) * (1.7 + 0.5 * pulse.x);
+		c = mix(c, k * (0.35 + 1.1 * wake), hole);
+	}
 	// catch-lights
-	c += vec3(1.0) * smoothstep(0.10, 0.05, length(q - vec2(-0.17, 0.20))) * (0.25 + 0.9 * wake);
-	c += vec3(1.0) * smoothstep(0.05, 0.02, length(q - vec2(0.16, -0.14))) * 0.5 * wake;
+	c += vec3(1.0) * smoothstep(0.10, 0.05, length(q - vec2(-0.17, 0.20))) * (0.25 + 0.9 * wake) * (1.0 - hole);
+	c += vec3(1.0) * smoothstep(0.05, 0.02, length(q - vec2(0.16, -0.14))) * 0.5 * wake * (1.0 - hole);
 	c += a * smoothstep(0.90, 1.0, r0) * (0.25 + wake);
 	ALBEDO = expose(c);
 }

@@ -49,6 +49,7 @@ class Flipper:
 # --- tuning
 var gravity := 14.8
 var wind := Vector2.ZERO
+var pulls: Array[Vector3] = []          # places that bend the way of a ball towards them: where, and how much
 var up_speed := 23.5        # flipper, rad/s
 var up_accel := 2200.0
 const DOWN_SPEED := 15.0
@@ -129,6 +130,7 @@ func copy_dynamic(from: Sim, only: Ball) -> void:
 	_on = from._on
 	gravity = from.gravity
 	wind = from.wind
+	pulls = from.pulls
 	time = from.time
 	disc_v = from.disc_v
 	sinks_on = from.sinks_on.duplicate()
@@ -354,6 +356,7 @@ func _free(b: Ball, dt: float) -> void:
 	var v := b.v
 	v.y -= gravity * dt
 	v += wind * dt
+	if not pulls.is_empty(): v = _bend(b.p, v, dt)
 	v *= 1.0 - 0.045 * dt
 	var sp := v.length()
 	if sp > MAX_SPEED:
@@ -539,6 +542,28 @@ func _free(b: Ball, dt: float) -> void:
 			continue
 		if _crosses(prev, p, s.a, s.b):
 			events.append([s.sw, b, v.length(), p])
+
+
+## It turns the ball and never speeds it up or holds it, so nothing can be caught in it for
+## good. Of everything that pulls, only the thing it was nearly heading for anyway counts.
+## And only on the way up: a ball that is falling past would be steered out at the side
+func _bend(p: Vector2, v: Vector2, dt: float) -> Vector2:
+	var sp := v.length()
+	if v.y < 2.5: return v
+	var best := 0.0
+	var turn := 0.0
+	for q in pulls:
+		if q.y > 16.6 and p.y < 15.9: continue            # there is a floor in between
+		var to := Vector2(q.x, q.y) - p
+		var d := to.length()
+		if d > 7.0 or d < 0.35: continue
+		var c := v.dot(to) / (sp * d)
+		if c < 0.80: continue
+		var w := (c - 0.80) * 5.0 * (1.0 - d / 7.0)
+		if w > best:
+			best = w
+			turn = v.angle_to(to) * q.z
+	return v.rotated(turn * minf(best * 2.0, 1.0) * dt) if best > 0.0 else v
 
 
 static func _crosses(p: Vector2, q: Vector2, a: Vector2, b: Vector2) -> bool:

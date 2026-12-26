@@ -29,12 +29,12 @@ vec3 table_seen(vec2 p0, float h, vec3 r, float w, vec4 env, float soft) {
 	if (uv.x <= 0.0 || uv.x >= 1.0 || uv.y <= 0.0 || uv.y >= 1.0) { return box; }
 	float lod = clamp(log2(1.0 + t * 1.6) + soft, 0.0, 5.0);
 	vec4 b = textureLod(base_tex, uv, lod);
-	// (twelve engravings lie in four pictures. Only one of them is out)
+	// (thirteen engravings lie in four pictures. Only one of them is out)
 	float m = 0.0;
 	if (mot_a1 != vec4(0.0)) { m = dot(textureLod(motif_a, uv, lod), mot_a1); }
 	else if (mot_b1 != vec4(0.0)) { m = dot(textureLod(motif_b, uv, lod), mot_b1); }
 	else if (mot_c1 != vec4(0.0)) { m = dot(textureLod(motif_c, uv, lod), mot_c1); }
-	else { m = textureLod(motif_d, uv, lod).r * mot_d1.x; }
+	else { m = dot(textureLod(motif_d, uv, lod).rg, mot_d1.xy); }
 	vec3 cl = mix(p_line0.rgb, p_line1.rgb, w);
 	vec3 paint = mix(mix(p_base0.rgb, p_base1.rgb, w), mix(p_deep0.rgb, p_deep1.rgb, w), b.b);
 	paint = mix(paint, cl, m * 0.6);

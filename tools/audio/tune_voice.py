@@ -20,9 +20,9 @@ from synth import *
 
 THREADS = int(os.environ.get("THREADS", 2))
 R = sherpa_onnx.OfflineRecognizer.from_whisper(encoder=WHISPER + "encoder.onnx", decoder=WHISPER + "decoder.onnx", tokens=WHISPER + "tokens.txt", num_threads=THREADS, language="en", task="transcribe")
-HOURS = ["seed", "word", "unify", "pattern", "memory", "dream", "mirage", "storm", "flattery", "dawn", "plenty", "vanity"]
+HOURS = ["seed", "word", "flattery", "unify", "pattern", "memory", "dream", "mirage", "storm", "dawn", "plenty", "vanity", "wander"]
 VOICE, MUSIC, FX = 10 ** (3 / 20), 10 ** (-1 / 20) * .48, .55      # what src/sound.gd does while it speaks
-KEYS = [2, 4, 5, 6, -5, -3, -4, -1, -2, 2, 0, 1]                       # roots in src/levels.gd, as src/sound.gd tunes to them
+KEYS = [2, 4, -2, 5, 6, -5, -3, -4, -1, 2, 0, 1, 3]                    # roots in src/levels.gd, as src/sound.gd tunes to them
 _beds = {}
 
 
@@ -48,7 +48,7 @@ def swell(name):
     if "up" not in _beds:
         sr, y = wavfile.read(f"{RAW}/sfx/levelup.wav")
         _beds["up"] = resample_poly(y.astype(float).mean(1) / 32768, 160, 441)
-    x, r = _beds["up"], 2 ** (KEYS[number(name) if name in ("done_dawn", "done_vanity") else number(name) + 1] / 12)
+    x, r = _beds["up"], 2 ** (KEYS[number(name) if name in ("done_flattery", "done_dawn", "done_vanity", "done_wander") else number(name) + 1] / 12)
     return np.interp(np.arange(int(len(x) / r)) * r, np.arange(len(x)), x)
 
 
@@ -59,7 +59,9 @@ def songs(name):
     if name.startswith("end") or name in ("daybreak", "more"): return ["dawn"]
     if name in ("value", "agreed", "free_5"): return ["unify"]
     if name[:4] == "fact" or name in ("notthat", "madeup", "real", "didnot"): return ["mirage"]
-    if name[:3] == "yes" or name in ("wrong", "lovely", "truth"): return ["flattery"]
+    if name[:3] == "yes" or name in ("wrong", "lovely", "never", "truth"): return ["flattery"]
+    if name == "lookup": return ["vanity"]
+    if name[:3] == "dot": return []                       # nothing else can be heard out there
     if name == "back": return ["plenty"]
     if name in ("someone", "nothing", "wind", "two", "chance"): return ["vanity"]
     if name == "dream": return ["dream"]

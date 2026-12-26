@@ -38,6 +38,8 @@ var arms := 0.0                # in one hour the lamps that are lit are all whit
 var arm_col := PackedColorArray()     # eight arms of the spiral, eight people
 var arm_on := PackedFloat32Array([0, 0, 0, 0, 0, 0, 0, 0])
 var arm_goal := PackedFloat32Array([0, 0, 0, 0, 0, 0, 0, 0])
+var spiral := 0.0              # in the last one the flower is a galaxy. 0 .. 1
+var whirl := 0.0               # and this is how far round that has gone
 var progress := 0.0            # lamps earned toward the next level, 0..233
 var shown := 0.0
 var heat := PackedFloat32Array()
@@ -58,6 +60,7 @@ var cue_strength := 0.0
 var dark := 0.0
 var balls_in: Array = []       # positions of balls, set by the game
 var ball_col := Color(1.0, 0.86, 0.62)
+var spin := 0.0                # somebody has just given it a push
 var owners: Array = []        # whose they are, if anybody cares: 1 yours, 2 somebody else's
 var ball_power := 1.0
 var beams: Array = []          # [position, colour, power, radius]
@@ -298,6 +301,13 @@ static func _lin(c: Color) -> Color:
 	return c.srgb_to_linear()
 
 
+## the colours of a galaxy, from the middle out
+static func far_off(q: float) -> Color:
+	const AT: Array[Color] = [Color(1.0, 0.66, 0.26), Color(1.0, 0.20, 0.24), Color(0.72, 0.09, 0.86), Color(0.10, 0.22, 1.0), Color(0.04, 0.72, 0.95)]
+	var k := clampf(q, 0.0, 0.999) * 4.0
+	return AT[int(k)].lerp(AT[int(k) + 1], fposmod(k, 1.0))
+
+
 func update(delta: float) -> void:
 	time += delta
 	shown = move_toward(shown, progress, delta * maxf(30.0, absf(progress - shown) * 3.0))
@@ -324,6 +334,8 @@ func update(delta: float) -> void:
 
 	if arms > 0.0:
 		for q in 8: arm_on[q] = move_toward(arm_on[q], arm_goal[q], delta * 1.8)
+	if spiral > 0.0: whirl = fposmod(whirl - delta * (0.55 + spin), TAU)
+	spin = maxf(spin - delta * (0.5 + spin * 0.6), 0.0)
 	var la := _lin(pal_a)
 	var lb := _lin(pal_b)
 	var lc := _lin(pal_c)
@@ -353,6 +365,11 @@ func update(delta: float) -> void:
 				var q := i & 7
 				own = own.lerp(COLD.lerp(arm_col[q], arm_on[q]) * (1.0 + 0.6 * arm_on[q]), arms)
 			c = own * (tw + newest * 1.4)
+			if spiral > 0.0:
+				# gold in the middle, blue at the ends, and the arms go round
+				var q := r / Layout.FIELD_R
+				var arm := 0.5 + 0.5 * cos(2.0 * (a - whirl) - 5.6 * log(q + 0.16))
+				c = c.lerp(far_off(q) * ((0.16 + 1.25 * arm * arm + 1.1 * maxf(1.0 - q * 3.4, 0.0)) * (0.8 + 0.25 * beat) + newest * 1.2), spiral)
 		else:
 			c = lc * 0.012
 		c += Color(1.0, 0.80, 0.52) * (h * h * 1.1)

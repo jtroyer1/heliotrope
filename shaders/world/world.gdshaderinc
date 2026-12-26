@@ -1,5 +1,6 @@
-// The twelve places. All of them are the same place: one horizon, one sun,
-// and the sun is a little higher every time you get here.
+// The thirteen places. All of them but one are the same place: one horizon, one sun,
+// and the sun is a little higher every time you get here. In the last one there is no
+// horizon, and there are a few hundred billion suns.
 
 uniform float aspect = 1.778;
 uniform float rise = 0.0;       // how much of this level's sunflower is lit

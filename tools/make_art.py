@@ -3,7 +3,7 @@
 
 Everything on the table is drawn by code: signed-distance ink and inserts, an
 id map that tells the shader which lamp sits behind which pixel, baked
-occlusion under the walls, and twelve full-table engravings, one per level.
+occlusion under the walls, and thirteen full-table engravings, one per level.
 
     godot --headless --path . --script tools/dump_layout.gd
     python3 tools/make_art.py                      (--quick: not the engravings)
@@ -318,8 +318,8 @@ for name, ch in dict(SUN_S="S", SUN_U="U", SUN_N="N").items():
 for name, ch in dict(X2="2", X3="3", X4="4", X5="5").items():
     text(cv, ch, lamps[name]["p"], mid, paint(1.0))
 text(cv, "NOT YET", lamps["NOT_YET"]["p"], nyt, paint(1.0))
-# the hours go round like a clock. Six of them are a moon that fills; in between, two
-# suns that are only visiting and two that something is in front of. Then the sun comes up
+# the hours go round like a clock. Six of them are a moon that fills; in between, a tower,
+# and two suns with something in front of them. Then the sun comes up
 
 
 def moon(c, ph, r=0.15):
@@ -352,12 +352,15 @@ def eclipse(c, side):
 
 
 hour = lambda n: lamps["HOUR_%d" % n]["p"]
-for k, n in enumerate((1, 2, 4, 5, 6, 8)):
+for k, n in enumerate((1, 2, 5, 6, 7, 9)):
     moon(hour(n), (k + 0.4) / 5.6)
-for n in (3, 11):
-    sun(hour(n))
-for n, side in ((7, 1), (9, -1)):
+for n, side in ((3, -1), (8, 1)):
     eclipse(hour(n), side)
+sun(hour(11))
+c = hour(4)
+for k, w in enumerate((0.150, 0.112, 0.076, 0.042)):
+    y = c[1] - 0.135 + 0.070 * k
+    cv.drawPath(path([(c[0] - w, y), (c[0] + w, y), (c[0] + w * 0.88, y + 0.050), (c[0] - w * 0.88, y + 0.050)], True), paint(1.0))
 c = hour(10)                                    # half of it is still under the table
 sun((c[0], c[1] - 0.05), 0.10, 10, half=True)
 cv.drawPath(path([(c[0] - 0.17, c[1] - 0.085), (c[0] + 0.17, c[1] - 0.085)]), paint(1.0, 0.030))
@@ -1311,8 +1314,116 @@ def raked():
     return grab(s)
 
 
+def chart():
+    """what you would see if you lay down on it and looked up. The flower has the place of the
+    star that everything goes round (tools/sky/stars.json: it is all where it really is)"""
+    sky = json.load(open(os.path.join(HERE, "sky", "stars.json")))
+    K = 11.6 / 90.0
+
+    def at(ra, dec):
+        a = math.radians(90.0 - (ra - 84.0))             # Orion goes at the top
+        q = (90.0 - dec) * K
+        return FC[0] + math.cos(a) * q, FC[1] + math.sin(a) * q
+
+    r = np.hypot(UX - FC[0], UY - FC[1])
+    dec = 90.0 - r / K
+    ra = np.radians(84.0 + 90.0) - np.arctan2(UY - FC[1], UX - FC[0])
+    # the Milky Way: how far this is from the plane of it, and from the middle of it
+    d = np.radians(dec)
+    pole, prr = math.radians(27.13), math.radians(192.86)
+    b = np.arcsin(np.clip(np.sin(d) * math.sin(pole) + np.cos(d) * math.cos(pole) * np.cos(ra - prr), -1, 1))
+    mid = np.arccos(np.clip(np.sin(d) * math.sin(math.radians(-28.9)) + np.cos(d) * math.cos(math.radians(-28.9)) * np.cos(ra - math.radians(266.4)), -1, 1))
+    n1, n2 = noise2(UX.shape, 1.7 * S, 81, 5), noise2(UX.shape, 0.7 * S, 82, 4)
+    wide = np.radians(7.5 + 6.0 * np.exp(-(mid / 0.8) ** 2))
+    milk = np.exp(-(b / wide) ** 2) * (0.55 + 0.45 * np.exp(-(mid / 1.6) ** 2))
+    rift = np.exp(-((b - np.radians(1.5 + 3 * (n1 - 0.5))) / np.radians(2.2)) ** 2) * np.exp(-((mid - 0.7) / 0.75) ** 2)
+    milk = milk * (0.35 + 1.1 * n1) * (1 - 0.8 * rift)
+    # cut the way an engraver would: with dots, more of them where there is more of it
+    cell = 0.115
+    gx, gy = (UX + 0.5 * cell * (np.floor(UY / cell) % 2)) / cell, UY / cell
+    dot = np.hypot(gx - np.floor(gx) - 0.5, gy - np.floor(gy) - 0.5)
+    size = 0.44 * np.clip(milk * (0.55 + 0.9 * n2), 0, 1) ** 0.6
+    m = 0.34 * np.clip((size - dot) * cell * S / 1.6, 0, 1) * (size > 0.10)
+    s = surface()
+    cv = s.getCanvas()
+    cv.drawImage(skia.Image.fromarray(np.dstack([to8(m)] * 3 + [np.full(m.shape, 255, np.uint8)])), 0, 0)
+    # degrees
+    for q in range(-30, 60, 15):
+        p = paint(0.22 if q else 0.42, 0.016 if q else 0.024)
+        if q % 30:
+            p.setPathEffect(skia.DashPathEffect.Make([0.02 * S, 0.12 * S], 0))
+        cv.drawCircle(*px(FC), (90 - q) * K * S, p)
+    for h in range(24):
+        a, z = at(h * 15, 61.5), at(h * 15, -44)
+        p = paint(0.20, 0.014)
+        if h % 2:
+            p.setPathEffect(skia.DashPathEffect.Make([0.02 * S, 0.12 * S], 0))
+        cv.drawPath(path([a, z]), p)
+        for k in range(4):
+            u, v = at(h * 15 + k * 3.75, 63.0), at(h * 15 + k * 3.75, 61.2 if k else 60.0)
+            cv.drawPath(path([u, v]), paint(0.55, 0.022))
+    cv.drawCircle(*px(FC), 27.0 * K * S, paint(0.55, 0.020))
+    # the road all the planets keep to
+    pts = []
+    for k in range(361):
+        l, e = math.radians(k), math.radians(23.44)
+        pts.append(at(math.degrees(math.atan2(math.sin(l) * math.cos(e), math.cos(l))) % 360, math.degrees(math.asin(math.sin(l) * math.sin(e)))))
+    p = paint(0.60, 0.026)
+    p.setPathEffect(skia.DashPathEffect.Make([0.20 * S, 0.11 * S], 0))
+    cv.drawPath(path(pts), p)
+    # what people have made of it
+    for fig in sky["lines"].values():
+        for l in fig:
+            if min(q[1] for q in l) < -46:
+                continue
+            q = [at(*w) for w in l]
+            for u, v in zip(q, q[1:]):
+                n = math.dist(u, v)
+                if n < 0.36:
+                    continue
+                k = 0.13 / n                                  # a little air round every star
+                cv.drawPath(path([(u[0] + (v[0] - u[0]) * k, u[1] + (v[1] - u[1]) * k), (v[0] + (u[0] - v[0]) * k, v[1] + (u[1] - v[1]) * k)]), paint(0.52, 0.026))
+    for x, y, mag in reversed(sky["stars"]):
+        if y < -46:
+            continue
+        c = at(x, y)
+        q = 0.016 + 0.017 * max(4.9 - mag, 0.0) ** 1.10
+        cv.drawPath(circ(c, q + 0.035), paint(0.0))
+        cv.drawPath(circ(c, q), paint(1.0))
+        if mag < 1.6:
+            for k in range(8):
+                a = math.tau * k / 8
+                far = q + (0.24 if k % 2 == 0 else 0.13)
+                w = 0.020
+                cv.drawPath(path([(c[0] + math.cos(a + 1.571) * w, c[1] + math.sin(a + 1.571) * w), (c[0] + math.cos(a) * far, c[1] + math.sin(a) * far), (c[0] - math.cos(a + 1.571) * w, c[1] - math.sin(a + 1.571) * w)], True), paint(1.0))
+    # the nearest one like ours: two and a half million years away, and you can see it without glasses
+    c = at(10.68, 41.27)
+    x, y = px(c)
+    cv.save()
+    cv.translate(x, y)
+    cv.rotate(35)
+    for w, h, v in ((0.30, 0.115, 0.30), (0.20, 0.070, 0.65), (0.075, 0.045, 1.0)):
+        cv.drawOval(skia.Rect.MakeLTRB(-w * S, -h * S, w * S, h * S), paint(v))
+    cv.restore()
+    fo = FONT("Jost.ttf", 0.235)
+    fo.setEmbolden(True)
+    for name, x, y, dx, dy in (("VEGA", 279.2, 38.8, 0, -0.42), ("DENEB", 310.4, 45.3, 0, -0.40), ("CAPELLA", 79.2, 46.0, 0, 0.34), ("ARCTURUS", 213.9, 19.2, 0, -0.44), ("BETELGEUSE", 88.8, 7.4, 0.95, 0.10), ("RIGEL", 78.6, -8.2, 0.62, 0.0),
+                               ("ALDEBARAN", 69.0, 16.5, 0, 0.36), ("PROCYON", 114.8, 5.2, 0, -0.42), ("REGULUS", 152.1, 12.0, 0, -0.44), ("ALTAIR", 297.7, 8.9, 0, -0.44), ("DUBHE", 165.9, 61.8, 0.0, 0.30), ("MIZAR", 201.0, 54.9, 0.50, 0.10),
+                               ("ALGOL", 47.0, 41.0, 0, 0.30), ("M 31", 10.7, 41.3, 0.62, -0.10), ("ALKAID", 206.9, 49.3, 0.10, -0.32), ("SCHEDAR", 10.1, 56.5, 0.0, 0.30), ("ETAMIN", 269.2, 51.5, 0, -0.32), ("CASTOR", 113.6, 31.9, 0, 0.32), ("ALPHERATZ", 2.1, 29.1, 0, 0.34)):
+        c = at(x, y)
+        c = (c[0] + dx, c[1] + dy)
+        w = fo.measureText(name) / S / 2
+        if not all(within((c[0] + e, c[1]), 0.12) for e in (-w, 0, w)) or math.hypot(c[0] - FC[0], c[1] - FC[1]) < 27 * K + 0.3:
+            continue
+        x, y = px((c[0] - w, c[1] - 0.075))
+        cv.drawString(name, x, y, fo, paint(0.0, 0.09))
+        cv.drawString(name, x, y, fo, paint(0.80))
+    out = grab(s)
+    return np.where(r < FR + 0.30, 0.0, out)
+
+
 JOBS = [("seed", roots), ("word", words), ("pattern", penrose), ("memory", rings), ("dream", flow), ("storm", storm), ("dawn", dawn), ("stars", stars),
-        ("tower", tower), ("mirage", mirage), ("damask", damask), ("fields", fields), ("raked", raked)]
+        ("tower", tower), ("mirage", mirage), ("damask", damask), ("fields", fields), ("raked", raked), ("chart", chart)]
 FLOOR = half(INSIDE.astype(np.float32))
 
 
@@ -1326,12 +1437,12 @@ def job(i):
 
 
 def save(M):
-    """four engravings to a picture, and the last one by itself"""
+    """four engravings to a picture, and the last two in one of their own"""
     for k, name in enumerate("abc"):
         if not SOME or any(j // 4 == k for j in SOME):
             Image.fromarray(np.dstack([to8(m) for m in M[k * 4:k * 4 + 4]]), "RGBA").save(os.path.join(OUT, "pf_motif_%s.png" % name), optimize=True)
-    if not SOME or 12 in SOME:
-        Image.fromarray(to8(M[12]), "L").save(os.path.join(OUT, "pf_motif_d.png"), optimize=True)
+    if not SOME or 12 in SOME or 13 in SOME:
+        Image.fromarray(np.dstack([to8(M[12]), to8(M[13]), np.zeros((H, W), np.uint8)]), "RGB").save(os.path.join(OUT, "pf_motif_d.png"), optimize=True)
 
 
 if __name__ == "__main__":
@@ -1339,7 +1450,8 @@ if __name__ == "__main__":
         M = pool.map(job, SOME or range(len(JOBS)), chunksize=1)
     if SOME:
         old = [np.asarray(Image.open(os.path.join(OUT, "pf_motif_%s.png" % k)).convert("RGBA").resize((W, H)), np.float32) / 255 for k in "abc"]
-        keep = [o[:, :, c] for o in old for c in range(4)] + [np.asarray(Image.open(os.path.join(OUT, "pf_motif_d.png")).convert("L").resize((W, H)), np.float32) / 255]
+        last = np.asarray(Image.open(os.path.join(OUT, "pf_motif_d.png")).convert("RGB").resize((W, H)), np.float32) / 255
+        keep = [o[:, :, c] for o in old for c in range(4)] + [last[:, :, 0], last[:, :, 1]]
         for k, m in zip(SOME, M):
             keep[k] = m
         M = keep

@@ -84,12 +84,12 @@ void fragment() {
 		slip = step(1.0 - fault * 0.75, hash12(vec2(row, when)));
 		mu.x += slip * (hash12(vec2(when, row)) - 0.5) * 0.055;
 	}
-	// (all twelve engravings lie in four pictures. Look only into those that are out: the old one and the new)
+	// (all thirteen engravings lie in four pictures. Look only into those that are out: the old one and the new)
 	vec4 mb = texture(motif_b, mu);
 	vec2 mm = vec2(dot(mb, mot_b0), dot(mb, mot_b1));
 	if (mot_a0 != vec4(0.0) || mot_a1 != vec4(0.0)) { vec4 q = texture(motif_a, mu); mm += vec2(dot(q, mot_a0), dot(q, mot_a1)); }
 	if (mot_c0 != vec4(0.0) || mot_c1 != vec4(0.0)) { vec4 q = texture(motif_c, mu); mm += vec2(dot(q, mot_c0), dot(q, mot_c1)); }
-	if (mot_d0.x + mot_d1.x > 0.0) { mm += texture(motif_d, mu).r * vec2(mot_d0.x, mot_d1.x); }
+	if (mot_d0.x + mot_d0.y + mot_d1.x + mot_d1.y > 0.0) { vec2 q = texture(motif_d, mu).rg; mm += vec2(dot(q, mot_d0.xy), dot(q, mot_d1.xy)); }
 	float w = wiped(p);
 	vec3 cb = mix(p_base0.rgb, p_base1.rgb, w);
 	vec3 cd = mix(p_deep0.rgb, p_deep1.rgb, w);

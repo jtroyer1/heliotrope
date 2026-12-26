@@ -28,6 +28,8 @@ var wake_goal := 0.1
 var flinch := 0.0
 var stray := 0.0                          # the two of them no longer look at the same thing
 var love := 0.0                           # hearts, where it used to have pupils
+var hole := 0.0                           # .. and in one hour there is no bottom to them
+var hole_goal := 0.0
 var brow := PackedFloat32Array([0.0, 0.0])         # raised, 0..1: each answers to its own flipper
 var brow_goal := PackedFloat32Array([0.0, 0.0])
 var _brow_v := PackedFloat32Array([0.0, 0.0])
@@ -237,6 +239,7 @@ func update(delta: float, beat: float) -> void:
 	flinch = maxf(flinch - delta * 3.0, 0.0)
 	talk = maxf(talk - delta * 5.0, 0.0)
 	wake = lerpf(wake, wake_goal, 1.0 - exp(-delta * 2.0))
+	hole = move_toward(hole, hole_goal, delta * 1.2)
 	bloom = lerpf(bloom, bloom_goal, 1.0 - exp(-delta * 1.6))
 	var to := look_at - Vector2(0, 14.3)
 	var g := Vector2(clampf(to.x / 5.0, -1.0, 1.0), clampf(to.y / 8.0, -1.0, 1.0))
@@ -258,6 +261,7 @@ func update(delta: float, beat: float) -> void:
 		var wander := Vector2(sin(_t * (0.7 + 0.24 * i) + i * 2.6), cos(_t * (0.9 - 0.3 * i) + i * 1.1)) * 0.95
 		mat_iris[i].set_shader_parameter("gaze", gaze.lerp(wander, stray * (0.9 if i == 0 else 0.55)))
 		mat_iris[i].set_shader_parameter("love", love)
+		mat_iris[i].set_shader_parameter("hole", hole)
 		mat_iris[i].set_shader_parameter("wake", clampf(wake * 0.6 + open[i] * 0.7, 0.0, 1.3))
 		mat_iris[i].set_shader_parameter("held", held[i])
 		mat_iris[i].set_shader_parameter("dilate", 0.45 + 0.35 * sin(_t * 0.7) * 0.5 + flinch * 0.5)

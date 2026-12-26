@@ -12,6 +12,7 @@ var look_at := Vector2.ZERO
 var gust := 0.0
 var late := 0.0                # how much of the day has gone, in the one place that has a day
 var bored := 0.0
+var far := 0.0                 # how far behind all this has been left
 var thin := 0.0                # 1 on a phone held upright: there is no room beside the table, only behind it
 var away := 0.0                # 1 while nobody is playing, and you are looking at the view
 var wide := 1.778              # and otherwise, how much room there is
@@ -41,6 +42,7 @@ func setup(l: int) -> void:
 ## some hours have more to build than these do
 static func of(l: int) -> WorldProps:
 	if l == Levels.VANITY: return Desert.new()
+	if l == Levels.WANDER: return Cosmos.new()
 	return Visions.new() if l in Levels.BRIGHT or l in Levels.DARK else WorldProps.new()
 
 
