@@ -145,37 +145,25 @@ def circ(c, r):
     return p
 
 
-def smile(k):
-    """a third of a smile; three knocks complete it"""
-    t0, t1 = [(-1.0, -0.36), (-0.32, 0.32), (0.36, 1.0)][k]
-    top, bot = [], []
-    for i in range(25):
-        t = t0 + (t1 - t0) * i / 24
-        x = t * 0.98
-        mid = 12.80 + 0.36 * abs(t) ** 2.0
-        th = 0.125 * (1 - 0.80 * abs(t) ** 2.4)
-        top.append((x, mid + th))
-        bot.append((x, mid - th * 1.15))
-    return path(top + bot[::-1], True)
-
-
 def gem(c, w, h):
     return path([(c[0], c[1] + h), (c[0] + w, c[1]), (c[0], c[1] - h), (c[0] - w, c[1])], True)
+
+
+# these four are not printed: they are lamps inside its lips (shaders/mouth.gdshader)
+UNPRINTED = ("COUNT", "ARROW_FACE", "KNOCK_1", "KNOCK_2", "KNOCK_3")
 
 
 def lamp_shape(name):
     d = lamps[name]
     c, a = d["p"], d["dir"]
     if name.startswith("ARROW"):
-        return arrow_path(c, a, 1.0 if name != "ARROW_FACE" else 0.86)
+        return arrow_path(c, a)
     if name in "H E L1 L2 O Y O2 U".split():
         return circ(c, 0.27)
     if name in ("S", "T", "A", "Y2"):
         return circ(c, 0.28)
     if name.startswith("SUN"):
         return circ(c, 0.32)
-    if name.startswith("KNOCK"):
-        return smile(int(name[-1]) - 1)
     if name.startswith("HOUR"):
         return circ(c, 0.235)
     if name in ("X2", "X3", "X4", "X5"):
@@ -207,7 +195,7 @@ shapes = []
 for i, p in enumerate(L["field"]):
     shapes.append((i, 0, circ(p, LAMP_R * (0.86 + 0.24 * (i / 232) ** 0.5))))
 for name, d in lamps.items():
-    if name == "COUNT":
+    if name in UNPRINTED:
         continue
     shapes.append((d["i"], 255, lamp_shape(name)))
 for idx, row, shp in shapes:
@@ -233,7 +221,7 @@ print("ink")
 s_ink = surface()
 cv = s_ink.getCanvas()
 for name, d in lamps.items():
-    if name == "COUNT" or name.startswith("EYE"):
+    if name in UNPRINTED or name.startswith("EYE"):
         continue
     cv.drawPath(lamp_shape(name), paint(1.0, 0.045))
     if name.startswith("ARROW") or name.startswith("GEM"):
@@ -268,7 +256,6 @@ for f in (small, tiny):
     f.setScaleX(1.12)
 text(cv, "THE HOURS", (0, 5.13), tiny, paint(1.0))
 text(cv, "THOUGHTS", (0, 18.42), tiny, paint(1.0))
-for s in (-1, 1): text(cv, "KNOCK", (0.66 * s, 12.44), tiny, paint(1.0))
 # round the disc in the attic, a sentence that never gets to the end of itself
 DC, DR = L["disc_c"], L["disc_r"]
 for r, w in ((DR + 0.12, 0.02), (DR + 0.42, 0.02)):

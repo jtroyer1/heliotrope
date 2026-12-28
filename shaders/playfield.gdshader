@@ -21,6 +21,9 @@ uniform float grid = 0.0;     // the old level has a company in it: one brick, a
 uniform float many0 = 0.0;    // these are everybody's words, and everybody has a colour
 uniform float many = 0.0;
 uniform vec4 tower = vec4(0.0);   // something stands here: x, y, radius, height
+uniform vec4 mouth = vec4(0.0);   // there is a hole in the wood when it opens: how far, how much of a smile, how wide
+uniform vec4 slide = vec4(0.0);   // there is a slot round the flower: who stands in it, how wide the plate under him is, how much of the slot
+uniform vec4 belts = vec4(0.0);   // or the floor itself runs: how much of it, how far it has got, how fast it is
 uniform float dark = 0.0;     // the storm: how far the dark has crept in
 uniform float swim = 0.0;     // the engraving will not keep still
 uniform float fault = 0.0;    // and here somebody has not been telling the truth about it
@@ -58,6 +61,12 @@ vec3 own(vec2 p, vec3 c) {
 	return mix(c, 0.62 + 0.52 * cos(6.2832 * (h + vec3(0.0, 0.34, 0.67))), 0.72);
 }
 
+vec3 brass(vec2 p, vec3 light, vec3 sky) {
+	vec2 d = normalize(p - vec2(0.0, 8.55));
+	float g = pow(abs(dot(d, normalize(vec2(0.55, 0.83)))), 14.0) + 0.7 * pow(abs(dot(d, normalize(vec2(-0.86, 0.5)))), 30.0);
+	return vec3(0.95, 0.60, 0.22) * (light * 0.75 + sky * 0.30 + 0.03) + vec3(1.0, 0.86, 0.60) * g * (0.10 + 0.5 * dot(light, vec3(0.33)));
+}
+
 void fragment() {
 	vec2 p = tbl(wp);
 	// the table ends where the shell does
@@ -69,6 +78,10 @@ void fragment() {
 		vec2 h = p - vec2(-5.86, 14.42);
 		h -= vec2(-0.316, 0.949) * clamp(dot(h, vec2(-0.316, 0.949)), 0.0, 0.8);
 		if (dot(h, h) < 0.36 * 0.36) { discard; }
+	}
+	if (mouth.x > 0.0) {
+		vec2 m = (p - MOUTH) / vec2(MOUTH_HALF.x * mouth.z, MOUTH_HALF.y);
+		if (abs(m.x) < 1.0 && abs(m.y - lip_mid(m.x, mouth.y)) < mouth.x * (1.0 - m.x * m.x)) { discard; }
 	}
 	vec2 uv = tuv(p);
 	vec4 b = texture(base_tex, uv);
@@ -121,6 +134,47 @@ void fragment() {
 	// the engraving holds a little light of its own and drinks from nearby lamps
 	c += cl * m * (env.y * 0.10 * (0.7 + 0.6 * pulse.x) + dot(lamp, vec3(0.30))) * 0.55 * b.a;
 	c += cl * line * (env.y * 0.16 + dot(lamp, vec3(0.2))) * b.a;
+
+	// --- a floor that runs: ribbed rubber in a steel frame, with arrows on it in case anybody was wondering
+	if (belts.x > 0.0) {
+		vec2 d = vec2(-abs(p.x), p.y - 8.55);
+		float far = length(d);
+		float ang = atan(d.y, d.x);
+		ang += ang < 0.0 ? 6.28319 : 0.0;
+		float along = (3.57792 - ang) * 4.0;
+		float off = far - 4.0;
+		float e = max(fwidth(far), 0.001);
+		float in_ = min(min(along, 6.842 * belts.x - along), 0.43 - abs(off));
+		if (in_ > -e) {
+			float s = along - belts.y;
+			float fine = smoothstep(0.05, 0.02, e);
+			float rib = mix(0.5, smoothstep(0.10, 0.30, abs(fract(s / 0.115) - 0.5)), fine);
+			vec3 rub = vec3(0.075, 0.078, 0.086) * (0.55 + 0.75 * rib) * (light + 0.02);
+			rub += (sky * 0.10 + 0.05) * rib * smoothstep(0.35, 0.0, abs(off + 0.12)) * (env.x + 0.05);
+			float ch = fract((s - abs(off) * 0.95) / 0.98) * 0.98;
+			float sign_ = smoothstep(-e, e, 0.10 - abs(ch - 0.30)) * smoothstep(0.31 + e, 0.31 - e, abs(off));
+			rub = mix(rub, cl * (light * 0.9 + 0.05 + 0.34 * belts.z * (0.7 + 0.5 * pulse.x)), sign_ * (0.35 + 0.65 * belts.z) * (0.8 + 0.2 * rib));
+			rub *= smoothstep(0.0, 0.22, in_ + 0.06 - max(abs(off) - 0.20, 0.0)) * 0.55 + 0.45;
+			// the frame it runs in
+			float rim = smoothstep(0.045 + e, 0.045 - e, abs(in_ - 0.03));
+			vec3 steel = vec3(0.66, 0.70, 0.76) * (light * 0.6 + sky * 0.28 + 0.03) * (0.75 + 0.5 * smoothstep(0.0, 0.06, in_));
+			c = mix(c, mix(rub, steel, rim) * b.a, smoothstep(-e, e, in_));
+		}
+	}
+	// --- a slot with brass lips, and a plate in it for somebody to stand on
+	if (slide.w > 0.0) {
+		vec2 d = p - vec2(0.0, 8.55);
+		float far = length(d);
+		float turn = abs(mod(atan(d.y, d.x) + 1.5708, 6.28319) - 3.14159);
+		float g = length(vec2(far - 3.72, max(turn - 2.0 * slide.w, 0.0) * far));
+		float e = max(fwidth(far), 0.001);
+		vec3 gold = brass(p, light, sky);
+		c = mix(c, gold * (0.65 + 0.5 * smoothstep(0.11, 0.06, g)) * b.a, smoothstep(0.105 + e, 0.105 - e, g) * (1.0 - ins));
+		c = mix(c, vec3(0.004), smoothstep(0.050 + e, 0.050 - e, g) * (1.0 - ins));
+		float q = length(p - slide.xy);
+		c = mix(c, gold * 0.8, smoothstep(0.50 + e, 0.50 - e, q) * step(0.01, slide.z));
+		c = mix(c, vec3(0.003), smoothstep(slide.z + e, slide.z - e, q) * step(0.01, slide.z));
+	}
 
 	// --- inserts: a lamp behind coloured glass, words printed on top
 	vec2 idk = texture(id_tex, uv).rg;

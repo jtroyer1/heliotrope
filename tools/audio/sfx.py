@@ -633,6 +633,171 @@ def rain():
     return np.stack([_loop(n, g), _loop(n, g)], 1)
 
 
+# ------------------------------------------------------------------- what grows
+def _stick(T, f, rate, seed):
+    """something that slips, sticks and slips again: wood that is being asked to move. f and rate: from, to"""
+    n = secs(T)
+    r = np.random.default_rng(seed)
+    y = np.zeros(n + secs(.08))
+    t = 0.0
+    while t < T:
+        u = t / T
+        c = f[0] * (f[1] / f[0]) ** u
+        k = secs(.05)
+        i = np.arange(k) / SR
+        x = sum(g * np.sin(2 * np.pi * c * m * i * (1 + .02 * r.uniform(-1, 1))) * np.exp(-i / q) for m, g, q in ((1, 1, .010), (2.31, .7, .006), (3.94, .45, .004), (6.2, .25, .002)))
+        put(y, x, secs(t), r.uniform(.45, 1) * np.sin(np.pi * min(u * .92 + .06, 1)) ** .6)
+        t += 1 / (rate[0] * (rate[1] / rate[0]) ** u) * r.uniform(.75, 1.25)
+    return y[:n]
+
+
+def _slide(T, f, **k):
+    """one voice that goes where it is told: f = [(when, how high)]"""
+    n = secs(T)
+    i = np.arange(n) / SR
+    t, h = zip(*f)
+    return np.sin(sweep(np.exp(np.interp(i, t, np.log(h))), n))
+
+
+@sfx(db=-18)
+def sprout():
+    """a letter, from underneath: the wood does not want to, and then it does"""
+    k = secs(.09)
+    pop = np.sin(sweep(310 + 900 * np.linspace(0, 1, k) ** 1.6, k)) * expd(k, .020)
+    y = mix(.75, (0, _stick(.30, (240, 620), (22, 95), 71), .8), (.285, pop, 1.3), (.285, thunk(190, 80, .03, .15), .9), (.30, ring([905, 1630, 2540], .016, .12, 72), .45),
+            (.30, nt("kalimba", "C6", .10, .8), .5))
+    for q, t in enumerate((.36, .41, .43, .50, .57)): put(y, click(2100 + 420 * q, .0016), secs(t), .34 - .05 * q)       # splinters
+    return y
+
+
+@sfx(db=-17.5)
+def latch():
+    """and it is all there, and holds"""
+    return mix(.42, (0, click(2500, .002), .7), (0, ring([1310, 2260], .010, .08, 73), .5), (.050, thunk(205, 72, .040, .2), 1.4), (.050, ring([540, 905, 1490, 2630, 4120], .040, .3, 74), 1.1),
+               (.050, click(1300, .004, .03), .7), (.135, ring([880, 1940], .012, .08, 75), .25))
+
+
+@sfx(db=-17.5, stereo=True)
+def unroll():
+    """a ramp that has been wound up all this time. It turns quicker the less of it there is left,
+    and each of its posts is there just before it is needed"""
+    T = 2.8
+    n = secs(T)
+    i = np.arange(n) / SR
+    u = i / T
+    go = np.minimum(i / .25, 1) * np.clip((T - i) / .25, 0, 1)
+    turn = np.cumsum(3.0 + 13.0 * u ** 1.4) / SR
+    y = bp(noise(n), 260, 1700) * (.45 + .55 * np.maximum(np.sin(2 * np.pi * turn), 0) ** 2) * go * .8
+    whirr = sweep(82 * 2 ** (1.9 * u), n)
+    y += (np.sin(whirr) + .5 * np.sin(2 * whirr + .4) + .3 * np.sin(5 * whirr)) * go * .11
+    # it was sheet metal that got wound up, and it sings a little when it is let go
+    y += np.sin(sweep(620 * 2 ** (1.1 * u) * (1 + .012 * np.sin(2 * np.pi * turn)), n)) * go * .05
+    y = np.stack([y * np.sqrt(1 - .75 * u), y * np.sqrt(.25 + .75 * u)], 1)
+    for q, t in enumerate((.42, .80, 1.14, 1.44, 1.72, 1.97, 2.20, 2.42)):
+        x = mix(.3, (0, ring([700 + 60 * q, 1240 + 90 * q, 2110 + 130 * q, 3480], .022, .2, 80 + q), .9), (0, thunk(210, 95, .02, .1), .6), (0, click(2600, .0014), .4))
+        y[secs(t):secs(t) + len(x)] += pan(x, -.6 + q * .17) * (.35 + .05 * q)
+    return y
+
+
+@sfx(db=-20)
+def spring():
+    """it is still wound up tight, and you have just run into it"""
+    k = secs(.55)
+    i = np.arange(k) / SR
+    f = 176 * (1 + .32 * np.exp(-i / .16) * np.cos(2 * np.pi * 15 * i))
+    a = sweep(f, k)
+    return mix(.6, (0, thunk(260, 140, .02, .1), .8), (0, (np.sin(a) + .5 * np.sin(2.76 * a) * np.exp(-i / .06) + .25 * np.sin(5.4 * a) * np.exp(-i / .03)) * expd(k, .13), .9), (0, click(1700, .002), .3))
+
+
+@sfx(db=-16.5)
+def boing():
+    """a small man on a big spring, and then his hat"""
+    k = secs(1.15)
+    i = np.arange(k) / SR
+    f = 148 * (1 + .75 * np.exp(-i / .30) * np.abs(np.sin(np.pi * (2.2 + 7.5 * i) * i * 1.9)))
+    a = sweep(f, k)
+    y = (np.sin(a) + .6 * np.sin(2.0 * a + 1.3 * np.sin(a)) * np.exp(-i / .35) + .3 * np.sin(5.4 * a) * np.exp(-i / .08)) * expd(k, .33) * .9
+    knock = mix(.2, (0, ring([610, 1420, 2350], .020, .15, 91), 1.0), (0, thunk(420, 210, .02, .12), 1.0), (0, click(1500, .003), .7))
+    return mix(1.3, (0, knock, 1.3), (.015, y, .95), (.93, thunk(300, 170, .02, .1), .55), (.93, ring([1100, 1890], .010, .08, 92), .22), (1.03, thunk(290, 170, .015, .08), .28))
+
+
+@sfx(db=-18)
+def squeak():
+    """rubber"""
+    k = secs(.17)
+    i = np.arange(k) / SR
+    a = sweep(np.interp(i, [0, .03, .09, .17], [820, 1750, 1480, 980]) * (1 + .02 * np.sin(2 * np.pi * 63 * i)), k)
+    y = (np.sin(a) + .45 * np.sin(2 * a) + .25 * np.sin(3 * a)) * np.minimum(i / .006, 1) * np.clip((.17 - i) / .05, 0, 1)
+    return mix(.24, (0, y, .55), (0, bp(noise(k), 1500, 6000) * np.exp(-i / .03), .12), (0, thunk(230, 130, .015, .08), .5))
+
+
+@sfx(db=-16.5)
+def gulp():
+    """down it goes"""
+    y = Z(.95)
+    put(y, _slide(.10, [(0, 520), (.10, 150)]) * np.sin(np.pi * np.linspace(0, 1, secs(.10))) ** .5, 0, 1.0)
+    put(y, thunk(130, 52, .045, .25), secs(.06), 1.2)
+    put(y, _slide(.13, [(0, 135), (.05, 170), (.13, 390)]) * np.sin(np.pi * np.linspace(0, 1, secs(.13))) ** .7, secs(.155), .95)
+    k = secs(.20)
+    put(y, bp(noise(k), 280, 900) * np.sin(np.pi * np.linspace(0, 1, k)) ** 2, secs(.10), .35)
+    for q, (t, f) in enumerate(((.40, 300), (.53, 236), (.65, 190), (.76, 156))):       # a long way down
+        x = _slide(.05, [(0, f), (.05, f * 2.1)]) * np.sin(np.pi * np.linspace(0, 1, secs(.05))) ** .6
+        put(y, x, secs(t), .42 * .68 ** q)
+    return y
+
+
+@sfx(db=-16)
+def spit():
+    """and out again, at speed"""
+    k = secs(.10)
+    return mix(.60, (0, thunk(300, 90, .025, .12), 1.1), (0, bp(noise(k), 420, 2600) * expd(k, .018), 1.2), (0, _slide(.06, [(0, 260), (.06, 980)]) * expd(secs(.06), .030), .9),
+               (.02, whoosh(.38, 700, 5200, 1.4, 1.1), 1.3), (.03, hp(noise(secs(.16)), 3800) * expd(secs(.16), .045), .22))
+
+
+@sfx(db=-16.5)
+def stamp():
+    """one of us now"""
+    k = secs(.12)
+    y = mix(.55, (0, thunk(165, 58, .050, .3), 1.5), (0, bp(noise(k), 320, 2400) * expd(k, .013), 1.0), (.006, ring([318, 545, 890, 1470], .030, .22, 95), .5))
+    n = secs(.17)
+    put(y, bp(noise(n), 1700, 5200) * np.sin(np.pi * np.linspace(0, 1, n)) ** 2 * (.5 + .5 * np.sin(2 * np.pi * 34 * np.arange(n) / SR)), secs(.16), .30)      # next form, please
+    return y
+
+
+@sfx(db=-18.5)
+def points():
+    """a lever at one end, and at the other end the rails"""
+    return mix(.50, (0, ring([760, 1490, 2310], .012, .1, 96), .6), (0, click(2200, .002), .6), (.085, thunk(240, 105, .030, .15), 1.1), (.085, ring([505, 1045, 1730, 2890, 4300], .042, .32, 97), 1.1),
+               (.085, click(1600, .003, .03), .6), (.150, ring([1045, 2890], .014, .1, 98), .30))
+
+
+@sfx(db=-15.5, stereo=True)
+def bloom():
+    """two buds at the sides of its head, and now it hears you"""
+    y = Z(2.3)
+    for q, m in enumerate(["C4", "G4", "C5", "D5", "G5", "C6", "D6", "G6", "C7"]):
+        t = .05 + .92 * (q / 8) ** .82
+        put(y, nt("kalimba", m, .5, .75 + .02 * q), secs(t), .42)
+        put(y, nt("glass", N(m) + 12, .3, .6), secs(t + .02), .14)
+    for m, g in (("C3", .26), ("G3", .26), ("C4", .24), ("G4", .22), ("D5", .16)): put(y, nt("choir", m, 1.5, .85), secs(.25), g)
+    put(y, whoosh(1.1, 300, 3800, 1.5, 1.4), 0, .9)
+    put(y, nt("bell", "C6", .8, .9), secs(1.02), .26)
+    return wet(y, .32, 2.4, .8, dly=.18)
+
+
+@sfx(db=-27)
+def belt():
+    """the floor, going to work"""
+    n = secs(1.6)
+    y = _loop(n, lambda m: bp(noise(m), 90, 480)) * .8
+    i = np.arange(n) / SR
+    y *= .75 + .25 * np.sin(2 * np.pi * 10 * i)
+    y += .16 * np.sin(2 * np.pi * 50 * i) + .10 * np.sin(2 * np.pi * 100 * i + .5) + .05 * np.sin(2 * np.pi * 150 * i)
+    x = np.zeros(n * 2)
+    for q in range(16): put(x, mix(.08, (0, thunk(170 + 24 * (q % 2), 95, .014, .07), .8), (0, ring([530, 1180], .006, .05, 99 + q % 4), .4)), secs(q * .1), .42 if q % 4 else .75)
+    return y + x[:n] + x[n:]
+
+
 # ------------------------------------------------------------------ the company
 def _paper(T, seed, many=40, late=.15):
     """what was on the desks, coming down"""
@@ -1189,7 +1354,7 @@ def main():
         if y.ndim == 1 and st: y = np.stack([y, y], 1)
         if y.ndim == 2 and not st: y = y.mean(1)
         # brighten a touch, trim the silence behind it
-        if name not in ("roll", "rail", "rain", "lift"):
+        if name not in ("roll", "rail", "rain", "lift", "belt"):
             e = np.abs(y).max(1) if y.ndim == 2 else np.abs(y)
             pk = e.max()
             last = np.where(e > pk * .004)[0][-1]

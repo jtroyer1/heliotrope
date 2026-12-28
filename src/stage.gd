@@ -15,10 +15,13 @@ const RING: Array[float] = [40.0, 21.5, 16.5, 12.5, 9.0, 6.0, 3.3, -0.4]
 
 var lay: Layout
 var sim: Sim
+var growth: Growth                           # how much of the machine there is yet
 var lamps: Lamps
 var view: TableView
 var face: Face
+var mouth: Mouth
 var third: ThirdEye                          # on the forehead. Do not believe everything it shows you
+var yes: YesMan                              # somebody who gets in the way
 var tower: ToyTower                          # and in one hour this stands in front of all of it
 var rig: CameraRig
 var world: World
@@ -43,6 +46,8 @@ var far := 0.0                          # it has turned round, and home is a lon
 var _far := 0.0
 var _ails := PackedFloat32Array([0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
 var _seen := Vector2.ZERO               # how late and how bored the colours were mixed for
+var _belt := 0.0                        # how much of the floor runs
+var _ran := 0.0                         # and how far it has
 var held := 0.0                         # how much of BABEL the tower has got hold of
 var _ring := FAR
 var _warm := 0.0                        # the edge of that is hot while it moves
@@ -62,6 +67,7 @@ var _t := 0.0
 func setup() -> void:
 	lay = Layout.new()
 	sim = Sim.new(lay)
+	growth = Growth.new(sim)
 	var we := WorldEnvironment.new()
 	var e := Environment.new()
 	e.background_mode = Environment.BG_COLOR
@@ -73,9 +79,12 @@ func setup() -> void:
 	lamps.setup(lay)
 	view = TableView.new()
 	add_child(view)
-	view.setup(lay, sim, lamps)
+	view.setup(lay, sim, lamps, growth)
 	face = Face.new()
 	add_child(face)
+	mouth = Mouth.new()
+	add_child(mouth)
+	mouth.setup(view.mat_field)
 	third = ThirdEye.new()
 	add_child(third)
 	third.setup(lay, face.mat_line, view.mat_metal, view.mat_shell)
@@ -83,6 +92,9 @@ func setup() -> void:
 	add_child(tower)
 	tower.changed.connect(func(n: int) -> void:
 		for k in range(1, ToyTower.FLOORS + 1): sim.set_tag("tower%d" % k, k == n))
+	yes = YesMan.new()
+	add_child(yes)
+	yes.setup(sim)
 	rig = CameraRig.new()
 	add_child(rig)
 	world = World.new()
@@ -148,6 +160,10 @@ func rehearse(l: int) -> void:
 		for i in 9: tower.update(0.05)
 		tower.knock(Vector2.ZERO)
 	elif tower.busy(): tower.clear()
+	if l == Levels.SYCOPHANCY:
+		yes.arrive()
+		for i in 40: yes.update(0.05)
+	elif yes.visible: yes.clear()
 	flights.seeds(lay.field_pos, 1, Vector3(0, 2, 0), Color.WHITE, Color.WHITE)
 
 
@@ -199,6 +215,7 @@ func show_level(l: int) -> void:
 	else:
 		around.finished()
 		tower.clear()
+	if l != Levels.SYCOPHANCY: yes.clear()
 	_ring = FAR
 	held = 0.0
 	_rest(l)
@@ -239,6 +256,7 @@ func turn_to(l: int) -> void:
 	view.set_motif(TableView.COMPANY if taken else int(Levels.DATA[level].motif), Levels.DATA[l].motif)
 	world.held = 1.0 if taken else 0.0
 	if level == Levels.BABEL: tower.leave()
+	yes.leave()
 	world.set_level(1, l)
 	_wipe = Vector4(C.x, C.y, -0.3, 1.0)
 
@@ -302,6 +320,17 @@ func _hold(delta: float) -> void:
 	if absf(h - held) > 0.0001:
 		held = h
 		_lamp_colours(level)
+
+
+## In BABEL the floor runs, and everything on it ends up at the tower. It slows down with
+## every floor that goes, and stands still when there is nothing left to feed
+func _belts(delta: float) -> void:
+	var there := level == Levels.BABEL and not _turning and tower.standing > 0.0
+	_belt = move_toward(_belt, 1.0 if there else 0.0, delta * (0.8 if there else 1.4))
+	var pull := smoothstep(0.0, 0.75, tower.floors / float(ToyTower.FLOORS)) if there and _belt >= 1.0 else 0.0
+	sim.belt = move_toward(sim.belt, pull, delta * 0.9)
+	_ran += sim.belt * Sim.BELT_SPEED * delta
+	view.mat_field.set_shader_parameter("belts", Vector4(smoothstep(0.0, 1.0, _belt), fposmod(_ran, 98.0 * 0.115), sim.belt, 0.0))
 
 
 func turning() -> bool:
@@ -388,7 +417,7 @@ func update(delta: float, look: Vector2, has_ball: bool) -> void:
 	lamps.spiral = move_toward(lamps.spiral, 1.0 if level == Levels.WANDER and not _turning else 0.0, delta * 1.2)
 	RenderingServer.global_shader_parameter_set("wipe", _wipe)
 	storm_flash = maxf(storm_flash - delta * 3.2, 0.0)
-	RenderingServer.global_shader_parameter_set("pulse", Vector4(beat, 0.0, 0.0, storm_flash * storm_flash))
+	RenderingServer.global_shader_parameter_set("pulse", Vector4(beat, 0.0, mouth.voice, storm_flash * storm_flash))
 	view.mat_field.set_shader_parameter("dark", dark)
 	var want := [swim, stray, ghost, fault, love, bored, late]
 	# whoever has asked for things to keep still gets the lies without the seasickness
@@ -415,12 +444,27 @@ func update(delta: float, look: Vector2, has_ball: bool) -> void:
 		_ghost.position = Geo.w3(Vector2(clampf(-b.p.x, -4.9, 4.9), b.p.y), b.z + Layout.BALL_R)
 		_ghost_mat.set_shader_parameter("power", _ails[2] * (0.8 + 0.2 * sin(_t * 19.0)))
 	lamps.beat = beat
+	growth.update(delta)
+	view.works.opened = smoothstep(0.0, 1.0, growth.at[Growth.EARS])
+	view.works.crossed = growth.at[Growth.POINTS]
 	view.update(delta)
 	face.look_at = look
 	for i in 2: face.brow_goal[i] = 1.0 if sim.flippers[i].pressed else 0.0
 	face.update(delta, beat)
 	third.gone = clampf(tower.standing, 0.0, 1.0)
+	third.grown = growth.at[Growth.NOSE]
+	mouth.grown = growth.at[Growth.MOUTH]
+	mouth.gone = third.gone
+	mouth.near = 0.0
+	if mouth.goal > 0.0:
+		for b in sim.balls:
+			if b.mode == Sim.Mode.FREE: mouth.near = maxf(mouth.near, 1.0 - clampf((b.p.distance_to(Layout.MOUTH) - 0.7) / 1.9, 0.0, 1.0))
+	mouth.update(delta)
 	third.update(delta, beat, look, face.wake)
+	yes.look = Vector2(look.x, look.y)
+	yes.update(delta)
+	view.mat_field.set_shader_parameter("slide", Vector4(sim.mover.p.x, sim.mover.p.y, 0.44 * smoothstep(0.0, 0.3, yes.standing) if yes.standing < 1.0 else 0.44, yes.slot))
+	_belts(delta)
 	var thud := tower.update(delta)
 	if thud > 0.0:
 		rig.shake = maxf(rig.shake, 0.42 * thud)
@@ -454,4 +498,6 @@ func update(delta: float, look: Vector2, has_ball: bool) -> void:
 	rig.update(delta, look, has_ball)
 	flights.update(delta, rig.cam)
 	world.floors = tower.standing
+	world.guests = around as Photograph
+	world.lean = rig.lean
 	world.update(delta, rig.cam, _wipe if _turning else Vector4(C.x, C.y, -1.0, 0.0), _wipe if level == Levels.BABEL and not _turning else Vector4.ZERO)

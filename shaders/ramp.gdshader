@@ -6,6 +6,7 @@ render_mode unshaded, blend_mix, cull_disabled, depth_draw_never, shadows_disabl
 uniform float use_b = 0.0;
 uniform float lit = 0.0;         // somebody is on it
 uniform float call = 0.0;        // or it is being asked for
+uniform float front = 1000.0;    // it has grown as far as this
 varying vec3 wp;
 varying vec3 wn;
 void vertex() {
@@ -50,6 +51,8 @@ void fragment() {
 	c += vec3(1.0, 0.9, 0.7) * on.y * 0.20;
 	c *= 1.0 - on.x * 0.65 * (1.0 - wall);
 	c += mix(p_a1.rgb, vec3(1.0), 0.4) * wipe_edge(p) * 0.8;
+	float tip = exp(-max(front - UV.y, 0.0) * 3.5);
+	c += (mix(a, cl, 0.4) + 0.3) * tip * 1.8;
 	ALBEDO = expose(c);
-	ALPHA = clamp(mix(0.42, 0.20, wall) + f * 0.35 + arrow * (0.34 + 0.2 * call) + lit * 0.25 + on.x * 0.3 + wipe_edge(p) * 0.4, 0.0, 0.95);
+	ALPHA = clamp(mix(0.42, 0.20, wall) + f * 0.35 + arrow * (0.34 + 0.2 * call) + lit * 0.25 + on.x * 0.3 + wipe_edge(p) * 0.4 + tip * 0.6, 0.0, 0.95) * step(UV.y, front);
 }

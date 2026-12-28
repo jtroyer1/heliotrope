@@ -21,6 +21,7 @@ var push := 0.0             # 0 play seat .. 1 leaning in
 var push_goal := 0.0
 var bump := Vector2.ZERO    # somebody shoved the cabinet
 var sway := Vector2.ZERO
+var lean := Vector2.ZERO            # how far the eye has moved from its seat, for whatever is a long way off
 var still := false          # this person has asked for things not to swoop about
 var seat := Seat.PLAY
 var away := 0.0             # 0 in the play seat .. 1 in another
@@ -181,6 +182,9 @@ func update(delta: float, ball: Vector2, has_ball: bool) -> void:
 		var s := shake * shake * 0.35
 		tr.origin += Vector3(sin(_t * 71.0), sin(_t * 83.0 + 1.0), 0) * s
 		tr.basis = tr.basis.rotated(fwd, sin(_t * 61.0) * s * 0.02)
+	# what is far away moves less than the table does, and the other way
+	var off := tr.origin - _at.origin
+	lean = lean.lerp(Vector2(off.dot(tr.basis.x), -off.dot(tr.basis.y)) * 0.011, 1.0 - exp(-delta * 8.0)).clampf(-0.016, 0.016)
 	if override_w > 0.0:
 		tr = tr.interpolate_with(override, smoothstep(0.0, 1.0, override_w))
 	cam.transform = tr

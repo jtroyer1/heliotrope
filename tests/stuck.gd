@@ -1,7 +1,8 @@
 extends SceneTree
 ## A beginner plays for an hour or two; says where a ball ever sat still, and how it got there.
+## level=0..12: with as much of the machine as there is in that hour (and whoever stands in it)
 func _initialize() -> void:
-	var a := {"seed": "1", "novice": "0.055", "minutes": "60"}
+	var a := {"seed": "1", "novice": "0.055", "minutes": "60", "level": "12"}
 	for s in OS.get_cmdline_user_args():
 		var kv := s.split("=")
 		if kv.size() == 2: a[kv[0]] = kv[1]
@@ -11,6 +12,13 @@ func _initialize() -> void:
 	p.slip = float(a.novice)
 	p._rng.seed = int(a.seed)
 	seed(int(a.seed))
+	var l := int(a.level)
+	var gr := Growth.new(sim)
+	gr.be(l, 1, true)
+	sim.mover.on = l == Levels.SYCOPHANCY
+	sim.belt = 1.0 if l == Levels.BABEL else 0.0
+	for k in range(1, 8): sim.set_tag("tower%d" % k, l == Levels.BABEL and k == 7)
+	var throws := 0.0
 	var t := 0.0
 	var ref := Vector2.ZERO
 	var still := 0.0
@@ -27,6 +35,13 @@ func _initialize() -> void:
 			sim.strike(Game.launch_speed(randf()))
 			born = t; still = 0.0; hist.clear(); balls += 1
 		p.think(1.0 / 60.0)
+		sim.flippers[2].pressed = sim.flippers[1].pressed
+		throws += 1.0 / 60.0
+		if throws > 7.0:
+			throws = 0.0
+			sim.fork_on = randf() < 0.5
+			sim.cross_on = randf() < 0.5 and gr.has(Growth.POINTS)
+			sim.mover.goal = randf_range(-0.6, PI + 0.6)
 		sim.step(1.0 / 60.0)
 		t += 1.0 / 60.0
 		for e: Array in sim.events.duplicate():
@@ -46,6 +61,10 @@ func _initialize() -> void:
 		if b.p.distance_to(ref) > 0.6:
 			ref = b.p; still = 0.0
 		still += 1.0 / 60.0
+		if still > 1.0 and b.p.x > 5.4 and b.p.y < Layout.PLUNGER_Y + 0.6:
+			# too weak for the only way there is. Again
+			sim.strike(Game.launch_speed(randf()))
+			still = 0.0
 		if still > 6.0:
 			var k := "(%.1f, %.1f)" % [b.p.x, b.p.y]
 			found[k] = found.get(k, 0) + 1

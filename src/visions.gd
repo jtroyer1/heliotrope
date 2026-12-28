@@ -1,27 +1,18 @@
 class_name Visions
 extends WorldProps
-## What there is around the table in the hours that are bigger than the table: eight people
-## who all have the same desk, a dark in which nothing can be trusted, a dark in which
-## nothing is allowed to be wrong, and seven houses with the lights on.
+## Seven houses with the lights on, for the hour in which there is enough (ABUNDANCE), and
+## what the desert and the galaxy need to build theirs.
 
-const SITE := Vector3(11.3, -9.6, -25.5)       # what grew out of the tower stands here in the end. In the dark it hangs here
+const SITE := Vector3(11.3, -9.6, -25.5)       # what grew out of the tower stands here in the end
 
 var tower: Tower
 var homes: Array = []
-var crowd: MultiMesh
-var gloves: MultiMesh
-var seats: Array = []
-var _clap := 0.0
 
 
 func setup(l: int) -> void:
 	level = l
 	seed(Levels.DATA[l].dice)
-	match l:
-		Levels.BABEL: _babel()
-		Levels.HALLUCINATION: _mirage()
-		Levels.SYCOPHANCY: _theatre()
-		Levels.ABUNDANCE: _plenty()
+	if l == Levels.ABUNDANCE: _plenty()
 	randomize()
 	finished()
 	_place(0.0)
@@ -155,225 +146,6 @@ static func impossible(r: float, t: float) -> Mesh:
 		for p: Vector2 in poly: v.append(g.vert(Vector3(p.x, p.y, 0), Vector3.BACK))
 		for q in range(0, tr.size(), 3): g.tri(v[tr[q]], v[tr[q + 1]], v[tr[q + 2]])
 	return g.commit()
-
-
-# -------------------------------------------------------------------- 3  BABEL
-## where the eight of them stand. Held upright there is only room behind the table
-const ROOFS := [Vector3(-21.0, 0.9, -24.0), Vector3(-9.8, 0.5, -28.2), Vector3(-11.9, -1.5, -15.9), Vector3(-10.7, -1.3, -22.6),
-	Vector3(10.9, -1.3, -23.2), Vector3(12.5, -1.5, -16.2), Vector3(11.8, -1.7, -9.8), Vector3(11.3, -1.9, -3.8)]
-const BEHIND := [Vector3(-9.1, -2.9, -21.6), Vector3(-6.7, -3.7, -25.0), Vector3(-5.9, 1.9, -30.6), Vector3(-2.7, 2.9, -32.4),
-	Vector3(2.9, 2.9, -32.4), Vector3(8.9, -2.3, -23.6), Vector3(6.6, -1.7, -27.0), Vector3(9.7, -3.9, -20.6)]
-## and where they stand when you have time to look at them
-const SKYLINE := [Vector3(-8.6, -2.2, -23.6), Vector3(-8.9, 0.6, -28.6), Vector3(-6.0, 1.9, -30.6), Vector3(-2.7, 2.9, -32.4),
-	Vector3(2.9, 2.9, -32.4), Vector3(6.2, 1.9, -30.6), Vector3(9.1, 0.6, -28.6), Vector3(9.0, -2.2, -23.6)]
-var desks: MultiMesh
-var clerks: MultiMesh
-
-
-func _babel() -> void:
-	var mesh := Babylon.block()
-	var mat := Mats.make("paint", {"gloss": 0.30, "lit": 0.10})
-	desks = _many(Babylon.desk(), 8, mat)
-	clerks = _many(Babylon.clerk(), 8, mat)
-	for i in 8:
-		var n := Node3D.new()
-		add_child(n)
-		var h := {"n": n, "goal": [0.0], "has": [0.0], "pop": 0.0, "ph": randf() * TAU}
-		h.block = Mats.make("office", {"coat": Babylon.PEOPLE[i][3], "roof": Color(Babylon.LAWN[i]), "dice": float(i) + 1.0})
-		_mi(mesh, h.block, n)
-		h.own = Node3D.new()
-		n.add_child(h.own)
-		_mi(Babylon.thing(i), mat, h.own)
-		h.who = _mi(Babylon.person(i), mat, n)
-		match i:
-			0: h.many = _many(Babylon.bee(), 9, mat)
-			1: h.many = _many(Babylon.drop(), 16, Mats.make("paint", {"lit": 0.7, "gloss": 0.0}))
-			2: h.many = _many(Babylon.note(), 5, Mats.make("paint", {"lit": 0.6, "gloss": 0.2}))
-			3: h.kite = _kite(0)
-			4: h.part = _mi(Babylon.whale(), mat, h.own)
-			5:
-				h.part = _mi(Babylon.door(), mat, h.own)
-				h.part.position = Vector3(-0.52, 0, 0)
-			6:
-				h.part = _mi(Babylon.fish(), mat, h.own)
-				var g := Geo.new()
-				var bowl := PackedVector2Array()
-				for k in 15:
-					var a := lerpf(-1.18, 0.98, k / 14.0)
-					bowl.append(Vector2(cos(a) * 0.78, 1.18 + sin(a) * 0.72))
-				g.lathe(Vector3.ZERO, bowl, 30)
-				_mi(g.commit(), Mats.make("glass", {"body": 0.16, "rim": 1.0, "tint": Color(0.45, 0.88, 1.0, 0.5)}), h.own).sorting_offset = 1.0
-		homes.append(h)
-
-
-func _roof(i: int) -> Vector3:
-	var p: Vector3 = ROOFS[i]
-	if i == 0: p.x = 4.0 - 14.06 * wide               # over the words on the left, and those stay at the edge of the window
-	return p.lerp((BEHIND[i] as Vector3).lerp(SKYLINE[i], away), thin)
-
-
-## where everybody is, and whether they are themselves today
-func _go_home(h: Dictionary, i: int, delta: float, beat: float, gg: float) -> void:
-	h.has[0] = move_toward(h.has[0], h.goal[0], delta * (1.25 if h.goal[0] > 0.5 else 2.4))
-	h.pop = maxf(h.pop - delta * 1.6, 0.0)
-	var me: float = h.has[0]
-	var n: Node3D = h.n
-	var sq: float = 0.09 * sin(h.pop * PI * 3.0) * h.pop
-	n.position = _roof(i) + Vector3(0, -(1.0 - gg) * 8.0, 0)
-	n.rotation.y = -signf(n.position.x) * lerpf([0.30, 0.20, 0.28, 0.22][i] if i < 4 else [0.22, 0.28, 0.36, 0.42][i - 4], 0.12, thin)
-	n.scale = Vector3(1.0 + sq, 1.0 - sq, 1.0 + sq) * maxf(gg, 0.001) * lerpf(1.12, 0.86, thin)
-	h.block.set_shader_parameter("mine", me)
-	# the walls go first
-	var work := 1.0 - smoothstep(0.02, 0.22, me)
-	desks.set_instance_transform(i, n.transform * Transform3D(Basis.from_scale(Vector3(1.0, maxf(work, 0.001), 1.0)), Vector3.ZERO))
-	var nod := Basis(Vector3.RIGHT, -0.10 - 0.30 * smoothstep(0.1, 0.8, beat))
-	clerks.set_instance_transform(i, n.transform * Transform3D(nod * Basis.from_scale(Vector3.ONE * maxf(work * 1.12, 0.001)), Vector3(0, 0, 0.46)))
-	var up := clampf((me - 0.18) / 0.82, 0.0, 1.0)
-	var spring := maxf(1.0 - pow(1.0 - up, 3.0) * cos(up * 9.0), 0.001) if up > 0.0 else 0.001
-	h.own.scale = Vector3(lerpf(0.6, 1.0, minf(up * 2.0, 1.0)), spring, lerpf(0.6, 1.0, minf(up * 2.0, 1.0))) if up > 0.0 else Vector3.ONE * 0.001
-	var ph: float = h.ph
-	var hop: float = absf(sin(t * [2.6, 1.7, 3.4, 2.2, 2.0, 1.4, 1.9, 2.8][i] + ph)) * [0.10, 0.03, 0.16, 0.05, 0.12, 0.04, 0.05, 0.09][i]
-	var out := smoothstep(0.0, 0.7, up)
-	var side := 1.0 if i in [0, 2, 5, 7] else -1.0
-	var at := Vector3(0, 0, 0.46).lerp(Vector3(0.98 * side, 0, 0.62) if i != 1 else Vector3(-0.10, 0, 0.06), out)
-	h.who.position = at + Vector3(0, hop * out + 0.9 * sin(PI * clampf(up * 1.6, 0.0, 1.0)), 0)
-	h.who.rotation.y = -side * 0.35 + 0.35 * sin(t * 0.8 + ph) + TAU * (1.0 - out)
-	h.who.scale = Vector3.ONE * maxf(smoothstep(0.0, 0.25, up) * 1.12, 0.001)
-	match i:
-		0:
-			for k in 9:
-				var a := t * (1.3 + 0.21 * k) * (1.0 if k % 2 == 0 else -1.0) + k * 2.4
-				var r := (0.95 + 0.10 * k) * up
-				var p := Vector3(cos(a) * r, 0.95 + 0.55 * sin(a * 1.7 + k) + 0.05 * sin(t * 31.0 + k), sin(a) * r * 0.8)
-				h.many.set_instance_transform(k, n.transform * Transform3D(Basis(Vector3.UP, -a - PI * 0.5 * (1.0 if k % 2 == 0 else -1.0)) * Basis.from_scale(Vector3.ONE * maxf(up * 1.25, 0.001)), p))
-		1:
-			for k in 16:
-				var u := fposmod(t * 1.5 + k * 0.618, 1.0)
-				var p := Vector3(0.80 * sin(k * 2.4), lerpf(2.45, 0.0, u), 0.42 * cos(k * 3.7))
-				if Vector2(p.x, p.z).length() < 0.84: p.y = maxf(p.y, 1.80 - 0.45 * Vector2(p.x, p.z).length())
-				h.many.set_instance_transform(k, n.transform * Transform3D(Basis.from_scale(Vector3.ONE * maxf(up, 0.001)), p))
-		2:
-			for k in 5:
-				var u := fposmod(t * 0.42 + k * 0.2, 1.0)
-				var p := Vector3(0.10 + 0.55 * u + 0.16 * sin(u * 9.0 + k), 1.55 + 1.25 * u, 0.55 + 0.35 * u)
-				h.many.set_instance_transform(k, n.transform * Transform3D(Basis(Vector3.RIGHT, -0.6) * Basis(Vector3.BACK, 0.4 * sin(t * 3.0 + k * 2.0)) * Basis.from_scale(Vector3.ONE * maxf(sin(PI * u) * up * 1.15, 0.001)), p))
-		3: _fly(h, n.to_global(h.who.position + Vector3(0.36, 1.02, 0.08) * 1.1), signf(n.position.x), out if gg > 0.3 else 0.0)
-		4:
-			var a := t * 0.55 + ph
-			h.part.position = Vector3(cos(a) * 0.62, 1.78 + 0.16 * sin(t * 0.9), -sin(a) * 0.42)
-			h.part.rotation = Vector3(0.18 * sin(a * 2.0), a + PI * 0.5, 0.12 * sin(t * 1.3))
-			h.part.scale = Vector3.ONE * 0.92
-		5: h.part.rotation.y = -0.30 - 0.55 * (0.5 + 0.5 * sin(t * 0.55 + ph)) - h.pop * 1.4
-		6:
-			var a := t * 0.9 + ph
-			h.part.position = Vector3(cos(a) * 0.38, 1.12 + 0.12 * sin(t * 1.3), sin(a) * 0.38)
-			h.part.rotation = Vector3(0, -a - PI * 0.5, 0.12 * sin(t * 2.6))
-		7: h.own.rotation.z = 0.03 * sin(t * 1.1 + ph)
-
-
-# ------------------------------------------------------------- 7  HALLUCINATION
-func _mirage() -> void:
-	# the same tower. It was standing on something, I am sure of it
-	tower = Tower.new(20)
-	tower.position = Vector3(SITE.x + 0.4, 2.4, SITE.z)
-	tower.rotation = Vector3(0, 0, PI)
-	tower.mat.set_shader_parameter("dream", 1.0)
-	add_child(tower)
-	var skin := ink("eef4d8")
-	var hands := []
-	for k: int in [5, 6, 7, 8, 9, 4]: hands.append(hand(k, skin))
-	var mat := Mats.make("paint", {"duo": 1.0, "gloss": 0.8})
-	for i in 11:
-		var p := _side(i, 11, 4.4)
-		p.x += signf(p.x) * 0.5
-		p.y = randf_range(-1.6, 0.2)
-		if absf(-p.z - 16.8) < 3.4: p.x += signf(p.x) * 1.5
-		var d := _item(p, randf_range(1.35, 2.0), {"next": randf_range(0.5, 5.0), "m": hands, "which": i % 6, "left": -1.0 if i % 3 == 0 else 1.0})
-		d.hand = _mi(hands[i % 6], mat, d.n)
-	var tri := impossible(0.42, 0.34)
-	var flat := Mats.make("paint", {"lit": 0.75, "gloss": 0.0})
-	for p: Array in [[-9.6, 1.0, 27.0, 1.25], [10.2, 0.6, 12.6, 0.9], [-12.6, 0.0, 13.5, 1.05], [13.0, 0.0, 20.0, 0.8]]:
-		var d := _item(Vector3(p[0], p[1], -p[2]), p[3], {"spin": randf_range(0.12, 0.25) * (1.0 if randf() < 0.5 else -1.0)})
-		_mi(tri, flat, d.n)
-	# whenever anybody asked for a clock, it was this one. It has thirteen hours
-	var c := Geo.new()
-	c.tint = ink("f4ffe0")
-	c.lathe(Vector3.ZERO, PackedVector2Array([Vector2(0.96, 0.0), Vector2(0.94, 0.06), Vector2(0.001, 0.07)]), 40)
-	c.tint = ink("ff2fae")
-	c.torus(Vector3(0, 0.05, 0), 1.0, 0.085, 40, 8)
-	c.tint = ink("171a08")
-	for k in 13:
-		var a := TAU * k / 13.0
-		c.tube(PackedVector3Array([Vector3(sin(a) * 0.72, 0.09, -cos(a) * 0.72), Vector3(sin(a) * 0.85, 0.09, -cos(a) * 0.85)]), 0.032, 5)
-	for h: Array in [[10.0 / 12.0 + 10.0 / 720.0, 0.46, 0.05], [10.0 / 60.0, 0.70, 0.038]]:
-		var a: float = TAU * h[0]
-		c.tube(PackedVector3Array([Vector3(-sin(a) * 0.12, 0.12, cos(a) * 0.12), Vector3(sin(a) * h[1], 0.12, -cos(a) * h[1])]), h[2], 6)
-	c.sphere(Vector3(0, 0.12, 0), 0.075, 10, 6)
-	var clock := c.commit()
-	for p: Array in [[-10.4, 0.4, 7.4, 0.95], [-13.2, 1.0, 21.4, 0.7], [11.8, 0.3, 4.4, 0.85], [8.8, 0.6, 29.5, 0.6]]:
-		var d := _item(Vector3(p[0], p[1], -p[2]), p[3], {"clock": true})
-		_mi(clock, Mats.make("paint", {"lit": 0.35, "gloss": 0.3}), d.n)
-
-
-# --------------------------------------------------------------- 9  SYCOPHANCY
-func _theatre() -> void:
-	# one face, thirty-six times, and it loves this
-	var g := Geo.new()
-	var z := func(x: float, y: float) -> float: return 0.40 * sqrt(maxf(1.0 - x * x / 0.4356 - y * y / 0.7225, 0.0))
-	g.tint = ink("fff1e2")
-	g.sphere(Vector3.ZERO, 1.0, 22, 14, Vector3(0.66, 0.85, 0.40))
-	g.tint = ink("ff9a90")
-	for s: float in [-1.0, 1.0]: g.sphere(Vector3(0.36 * s, -0.08, z.call(0.36, -0.08) - 0.015), 0.13, 10, 6, Vector3(1.0, 0.75, 0.30))
-	g.tint = ink("3a0410")
-	for s: float in [-1.0, 1.0]:
-		var eye := PackedVector3Array()
-		for k in 9:
-			var a := lerpf(0.25, PI - 0.25, k / 8.0)
-			var x := 0.255 * s + cos(a) * 0.145
-			var y := 0.17 + sin(a) * 0.115
-			eye.append(Vector3(x, y, z.call(x, y) + 0.015))
-		g.tube(eye, 0.034, 4)
-	# a smile with too much in it
-	var up := []
-	var lo := []
-	for k in 13:
-		var u := k / 12.0 * 2.0 - 1.0
-		var x := u * 0.40
-		var y0 := -0.22 + 0.05 * u * u
-		var y1 := -0.52 + 0.33 * u * u
-		up.append(g.vert(Vector3(x, y0, z.call(x, y0) + 0.02), Vector3.BACK))
-		lo.append(g.vert(Vector3(x, y1, z.call(x, y1) + 0.02), Vector3.BACK))
-	for k in 12: g.quad(up[k], up[k + 1], lo[k + 1], lo[k])
-	g.tint = ink("ffffff")
-	up = []; lo = []
-	for k in 13:
-		var u := k / 12.0 * 2.0 - 1.0
-		var x := u * 0.345
-		var y0 := -0.235 + 0.05 * u * u
-		var y1 := -0.345 + 0.12 * u * u
-		up.append(g.vert(Vector3(x, y0, z.call(x, y0) + 0.032), Vector3.BACK))
-		lo.append(g.vert(Vector3(x, y1, z.call(x, y1) + 0.032), Vector3.BACK))
-	for k in 12: g.quad(up[k], up[k + 1], lo[k + 1], lo[k])
-	g.tint = ink("e8a72a")
-	var from := g.v.size()
-	g.torus(Vector3(0, 0.0, -0.02), 0.755, 0.045, 28, 4, Vector3.BACK)
-	for q in range(from, g.v.size()): g.v[q].x *= 0.89; g.v[q].y *= 1.14
-	var mask := g.commit()
-	for s: float in [-1.0, 1.0]:
-		for col in 2:
-			for row in 9:
-				seats.append([Vector3(s * (8.9 + col * 2.05 + (0.75 if row in [5, 6] and col == 0 else 0.0)), -1.7 + col * 1.25, -(1.8 + row * 2.75 + col * 1.3)), randf()])
-	crowd = _many(mask, seats.size(), Mats.make("paint", {"gloss": 0.9, "lit": 0.55}))
-	gloves = _many(hand(5, ink("ffffff"), 0.5, ink("e8a72a"), true), seats.size() * 2, Mats.make("paint", {"gloss": 0.5, "lit": 0.50}))
-	# and roses, from people who are paid to throw them
-	var r := Geo.new()
-	for k in 15:
-		var a := k * Layout.GOLDEN
-		var u := k / 14.0
-		r.tint = ink("8f0a20").lerp(ink("ff5a6e"), u)
-		r.petal(Vector3(cos(a), 0, -sin(a)) * (0.05 + 0.06 * u), Vector2(cos(a), sin(a)), 0.16 + 0.26 * u, 0.30 + 0.16 * u, 1.35 - 1.0 * u, 0.10 - 0.05 * u, 0.6, 3, 3)
-	mm = _many(r.commit(), 46, Mats.make("paint", {"gloss": 0.5, "lit": 0.40}))
-	for i in 46 * 4: mm_seed.append(randf())
 
 
 func _many(mesh: Mesh, n: int, mat: Material) -> MultiMesh:
@@ -616,26 +388,13 @@ func _kite(i: int) -> Array:
 
 # -------------------------------------------------------------------- the frame
 func _place(delta: float, beat := 0.0) -> void:
+	if level != Levels.ABUNDANCE: return
 	var gg := smoothstep(0.0, 1.0, grow)
-	match level:
-		Levels.BABEL:
-			for i in homes.size(): _go_home(homes[i], i, delta, beat, gg)
-		Levels.HALLUCINATION:
-			have = Tower.STOREYS
-			tower.built = have
-			tower.position = Vector3(_site().x + 0.4, 2.9 + 0.35 * sin(t * 0.31) + (1.0 - gg) * 12.0, SITE.z)
-			tower.rotation.y = 0.10 * sin(t * 0.17)
-			# it comes and goes, and it is always more certain than you are
-			tower.mat.set_shader_parameter("seen", clampf(0.88 + 0.42 * sin(t * 0.7) * sin(t * 0.43 + 1.0), 0.45, 1.0) * gg)
-			tower.update(delta)
-			for d: Dictionary in items: _dream(d, delta, gg)
-		Levels.SYCOPHANCY: _applaud(delta, beat, gg)
-		Levels.ABUNDANCE:
-			have = Tower.STOREYS
-			tower.built = have
-			tower.position = _site() + Vector3(0.2, 0.2 - (1.0 - gg) * 10.0, -1.5)
-			tower.update(delta)
-			for i in homes.size(): _live_in(homes[i], i, delta, beat, gg)
+	have = Tower.STOREYS
+	tower.built = have
+	tower.position = _site() + Vector3(0.2, 0.2 - (1.0 - gg) * 10.0, -1.5)
+	tower.update(delta)
+	for i in homes.size(): _live_in(homes[i], i, delta, beat, gg)
 
 
 func _site() -> Vector3:
@@ -647,66 +406,6 @@ func _plot(i: int) -> Vector3:
 	var p: Vector3 = PLOTS[i]
 	if i == 3: return p.lerp(Vector3(-7.9, -2.4, -25.4), thin)
 	return Vector3(p.x * lerpf(1.0, 0.82, thin), p.y, p.z)
-
-
-func _dream(d: Dictionary, delta: float, gg: float) -> void:
-	var p: Vector3 = d.p
-	var s: float = d.s
-	p.y += 0.18 * sin(t * 0.6 + d.ph) - (1.0 - gg) * 5.0
-	var b := Basis(Vector3.RIGHT, -0.76)
-	if d.has("hand"):
-		d.next -= delta
-		if d.next <= 0.0:
-			# nobody saw that
-			d.next = randf_range(1.6, 6.0)
-			d.which = (d.which + 1 + randi() % 5) % 6
-			d.hand.mesh = d.m[d.which]
-			d.k = 1.0
-		d.k = maxf(d.k - delta * 5.0, 0.0)
-		b = Basis(Vector3.RIGHT, -0.50) * Basis(Vector3.BACK, 0.20 * sin(t * 0.9 + d.ph)) * Basis(Vector3.UP, 0.35 * sin(t * 0.5 + d.ph * 2.0))
-		b = b * Basis.from_scale(Vector3(d.left * (1.0 + 0.12 * d.k), 1.0 - 0.08 * d.k, 1.0))
-	elif d.has("clock"):
-		b = Basis(Vector3.RIGHT, 0.80) * Basis(Vector3.BACK, 0.12 * sin(t * 0.4 + d.ph))
-		s *= 1.0 + 0.03 * sin(t * 6.2832 * 1.0 + d.ph)
-	else:
-		b = b * Basis(Vector3.BACK, t * d.spin + d.ph)
-	d.n.transform = Transform3D(b * Basis.from_scale(Vector3.ONE * maxf(s * gg, 0.001)), p)
-
-
-func _applaud(delta: float, beat: float, gg: float) -> void:
-	if gust > 0.0: _clap = 1.6
-	gust = 0.0
-	_clap = maxf(_clap - delta, 0.0)
-	have = move_toward(have, rise, delta * 0.4)
-	var on := smoothstep(0.0, 0.25, _clap)
-	var n := seats.size()
-	for i in n:
-		var c: Array = seats[i]
-		var p: Vector3 = c[0]
-		# they leave one at a time, as the mistakes do. Nobody says goodbye
-		var here := 1.0 - smoothstep(0.0, 0.10, have * 1.08 - 0.02 - fposmod(i * 0.618, 1.0) * 0.98)
-		here = clampf(here, 0.0, 1.0) * gg
-		var nod := 0.10 * sin(t * 1.4) + 0.24 * beat + 0.10 * on * sin(t * 26.0)
-		p.y += 0.16 * absf(sin(t * 2.0)) * on - (1.0 - here) * 6.0
-		var turn := -signf(p.x) * 0.30
-		var b := Basis(Vector3.UP, turn) * Basis(Vector3.RIGHT, -0.62 + nod)
-		var s := maxf(here, 0.001) * 1.12
-		crowd.set_instance_transform(i, Transform3D(b * Basis.from_scale(Vector3.ONE * s), p))
-		var wide := 0.62 - 0.40 * on * (0.5 + 0.5 * cos(t * 30.0 + c[1] * 0.8))
-		for q in 2:
-			var e := -1.0 if q == 0 else 1.0
-			var hb := b * Basis(Vector3.UP, -e * (0.5 + 0.8 * on)) * Basis(Vector3.BACK, -e * 0.30 * (1.0 - on))
-			var hp := p + b * Vector3(e * wide * 1.15, -1.02 + 0.22 * on, 0.55)
-			gloves.set_instance_transform(i * 2 + q, Transform3D(hb * Basis.from_scale(Vector3(e, 1, 1) * s * 0.46), hp))
-	for i in mm.instance_count:
-		var a := mm_seed[i * 4]
-		var k := mm_seed[i * 4 + 1]
-		var e := mm_seed[i * 4 + 2]
-		var side := -1.0 if i % 2 == 0 else 1.0
-		var u := fposmod(a + t * (0.05 + 0.05 * k), 1.0)
-		var p := Vector3(side * (7.9 + 4.6 * e) + 0.6 * sin(t * 0.7 + k * 9.0), lerpf(9.0, -7.0, u), -lerpf(0.0, 26.0, k))
-		var here := clampf(1.0 - have * 1.3 + 0.2 * e, 0.0, 1.0) * gg
-		mm.set_instance_transform(i, Transform3D(Basis(Vector3(a - 0.5, 0.7, e - 0.5).normalized(), t * (0.6 + k) + a * 9.0) * Basis.from_scale(Vector3.ONE * maxf(here * (0.75 + 0.5 * e), 0.001)), p))
 
 
 func _live_in(h: Dictionary, i: int, delta: float, beat: float, gg: float) -> void:

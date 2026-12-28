@@ -75,6 +75,9 @@ class Cue:
 	func wants() -> Array: return []        # switches worth aiming for
 	func ball_lost() -> void: pass          # one ball of several went down
 	func denies() -> bool: return false     # the only one went down, and it will not hear of it
+	func fed(_at: Vector2) -> bool: return false   # somebody has told it something. True if it knows what to do with that
+	func throws() -> bool: return false            # and so are the points in the ramps
+	func keeps_letters() -> bool: return false     # what happens to HELLO and YOU is its business
 	func new_ball() -> void: pass
 	func catches() -> bool: return false    # does whatever comes round the side stop at the top, and fall in there
 	func end() -> void: pass
@@ -123,38 +126,60 @@ class Cue:
 
 
 # --------------------------------------------------------------------- 1  SEED
-## Three dark bulbs in the head of the machine. Every touch warms one.
+## Three dark bulbs in the head of the machine. Every touch warms one, and something it did
+## not know it had comes up through the wood. The last one opens its ears.
 class Bulbs extends Cue:
 	var heat := [0, 0, 0]
 	const FULL := 3
+	var rest := 0.0                # one thing at a time: whatever comes up wants to be looked at
+	var bare := true               # it has none of its letters yet: this is the first night
 
 	func begin() -> void:
+		bare = g.stage.growth.letters < Growth.LETTERS
 		title = "WAKE BULBS"
 		ask = "WAKE THE BULBS"
-		how = "Three bulbs at the top. Hit each one until it lights."
+		how = "Three bulbs at the top. Each hit wakes one a little, and pushes a letter up through the wood." if bare else "Three bulbs at the top. Hit each one until it lights."
 		steps = 9
 		per = 16
+
+	func keeps_letters() -> bool: return bare
 
 	func sw(s: int, _b: Sim.Ball, _hit: float, at: Vector2) -> void:
 		if s >= S.BUMPER_0 and s <= S.BUMPER_2:
 			var i := s - S.BUMPER_0
-			if heat[i] < FULL:
+			# one that is on already hands it on to the coldest
+			if bare and heat[i] >= FULL: i = heat.find(heat.min())
+			if heat[i] < FULL and rest <= 0.0:
+				rest = 0.30 if bare else 0.0
 				heat[i] += 1
 				var lit: bool = heat[i] == FULL
 				if lit:
 					g.lamps.ripple(Layout.BUMPERS[i], Color(1.6, 1.1, 0.6), 1.6, 11.0, 0.9, 1.6)
 					g.snd.hit("lid", 0.5, 1.4, at.x)
-				step(at, "A BULB IS ON" if lit else "WARMER")
+				if bare:
+					if done < Growth.LETTERS: g.push_letter()
+					else: g.grow(Growth.EARS)
+				step(at, "-" if bare else ("A BULB IS ON" if lit else "WARMER"))
+				if bare and not finished: g.out.say("A BULB IS ON" if lit else "WARMER", _so_far(), 1.7, 2)
 
-	func tick(_dt: float) -> void:
+	func tick(dt: float) -> void:
+		rest = maxf(rest - dt, 0.0)
 		for i in 3:
 			g.stage.props.energy[i] = lerpf(g.stage.props.energy[i], heat[i] / float(FULL), 0.12)
 			g.lamps.bump_level[i] = 0.10 + 0.95 * heat[i] / FULL
 		# the room is as bright as the machine is awake
 		g.lamps.gi_target = 0.62 + 0.75 * done / steps
 
+	## what has come up by now, whatever it may be
+	func _so_far() -> String:
+		var a := ""
+		for i in 8: a += (Hello.WORD[i] if i < g.stage.growth.letters else "-") + ("" if i == 7 else ("  " if i == 4 else " "))
+		return a
+
 	func lights() -> void:
 		for k: String in ["orbit_l", "orbit_r"]: point(k)
+		if bare:
+			for i in g.stage.growth.letters: g.lamps.set_lamp(L.H + i, M.ON, g.lamps.pal_b)
 
 	func spots() -> Array:
 		var out := []
@@ -171,17 +196,24 @@ class Bulbs extends Cue:
 
 # --------------------------------------------------------------------- 2  WORD
 ## H E L L O, then Y O U.
+##
+## It finds out what words are for: the first one unrolls one of its arms, and the second one
+## the other. After a word its mouth is open, and what you put in there gets an answer.
 class Hello extends Cue:
 	var got := [false, false, false, false, false, false, false, false]
 	const WORD := "HELLOYOU"
+	var again := 7.0
 
 	func begin() -> void:
 		title = "SAY HELLO"
 		ask = "SAY HELLO"
-		how = "Knock down HELLO on the left, then YOU on the right. Ramps and orbits spell one for you."
+		how = "Knock down HELLO on the left. Orbits and the two curled shoots spell a letter for you." if curled() else "Knock down HELLO on the left, then YOU on the right. Ramps and orbits spell one for you."
 		steps = 8
 		per = 18
 		g.reset_bank()
+
+	func curled() -> bool: return not g.stage.growth.has(Growth.ARM_L)
+	func keeps_letters() -> bool: return true
 
 	func first() -> int:
 		for i in 8:
@@ -193,7 +225,20 @@ class Hello extends Cue:
 		g.lamps.pop(L.H + i, 4.0)
 		g.snd.say("ltr_" + WORD[i], true)
 		if i < 5: g.drop(i)
+		g.stage.view.ripe[0 if i < 5 else 1] = (got.slice(0, 5).count(true) / 5.0) if i < 5 else got.slice(5).count(true) / 3.0
 		step(at)
+		if i < 5 and not false in got.slice(0, 5):
+			g.grow(Growth.ARM_L)
+			how = "Now YOU, on the right. The mouth is open: whatever you put in it gets an answer."
+			g.after(0.6, func() -> void: if not finished: g.listen(), "cue")
+		if finished: g.grow(Growth.ARM_R)
+
+	## what it has been told so far, once more, and one letter from itself
+	func fed(at: Vector2) -> bool:
+		var i := first()
+		if i < 0: return false
+		give(i, at)
+		return true
 
 	func sw(s: int, _b: Sim.Ball, _hit: float, at: Vector2) -> void:
 		var i := -1
@@ -204,9 +249,17 @@ class Hello extends Cue:
 				if i < 5: return
 				i = first()
 			give(i, at)
-		elif s in [S.RAMP_L_DONE, S.RAMP_R_DONE, S.ORBIT_L, S.ORBIT_R]:
+		elif s in [S.RAMP_L_DONE, S.RAMP_R_DONE, S.ORBIT_L, S.ORBIT_R, S.BUD_L, S.BUD_R]:
 			i = first()
 			if i >= 0: give(i, at)
+
+	## it does not keep its mouth shut for long in this hour
+	func tick(dt: float) -> void:
+		if first() < 5 or not g.playing(): return
+		if g.stage.mouth.goal > 0.0 or g.stage.mouth.chew > 0.0: again = 7.0
+		else:
+			again -= dt
+			if again <= 0.0: g.listen()
 
 	func lights() -> void:
 		var f := first()
@@ -214,6 +267,7 @@ class Hello extends Cue:
 			g.lamps.set_lamp(L.H + i, M.ON if got[i] else (M.CUE if (i < 5) == (f < 5) else M.OFF), g.lamps.pal_b if got[i] else g.lamps.pal_c)
 		point("hello" if f < 5 else "you")
 		for k: String in ["orbit_l", "ramp_l", "ramp_r", "orbit_r"]: point(k, M.PULSE)
+		if g.stage.mouth.goal > 0.0: point("face", M.FAST)
 
 	func spots() -> Array:
 		return [SHOTS["hello" if first() < 5 else "you"][3]]
@@ -222,7 +276,7 @@ class Hello extends Cue:
 		var out := []
 		for i in 8:
 			if not got[i] and (i < 5) == (first() < 5): out.append(S.T_H + i)
-		return out + [S.RAMP_L, S.RAMP_R]
+		return out + [S.RAMP_L, S.RAMP_R, S.BUD_L, S.BUD_R]
 
 	func status() -> String:
 		var a := ""
@@ -254,6 +308,13 @@ class Praise extends Cue:
 	var tune := 0
 	var clap := 5.0
 	var denied := 0
+	# somebody who gets in the way of it
+	const NEAR_BANK := 4.72         # where the letters stand, less half a ball
+	const HOLDS := 7.0              # how long he stays on one side when nothing happens
+	var side := -1.0
+	var bored := 0.0
+	var seen := 0.0                 # how long he has had to think about it
+	var hits := 0
 
 	func begin() -> void:
 		title = "NO ERRORS"
@@ -263,6 +324,12 @@ class Praise extends Cue:
 		fills = false                    # it can flatter you until the flower is full. That gets nobody anywhere
 		watch()
 		for i in 3: err(false)
+		g.sim.mover.a = PI * 0.5
+		g.sim.mover.goal = PI * 0.5
+		g.sim.mover.om = 0.0
+		side = -1.0 if g.rng.randf() < 0.5 else 1.0
+		g.stage.yes.arrive()
+		g.stage.mouth.grin = 1.0
 		_count()
 
 	func place(i: int) -> Vector2:
@@ -286,7 +353,10 @@ class Praise extends Cue:
 		how = "The gold shots only flatter you, and each one hides a mistake. Hit the small cold lamps: there %s." % ("is 1" if bad.size() == 1 else "are %d" % bad.size())
 		g.changed.emit()
 
-	func sw(s: int, _b: Sim.Ball, _hit: float, at: Vector2) -> void:
+	func sw(s: int, b: Sim.Ball, hit: float, at: Vector2) -> void:
+		if s == S.YES:
+			met(b, hit, at)
+			return
 		for i: int in bad:
 			if PLAIN[i][1] == s:
 				fix(i, at)
@@ -308,6 +378,74 @@ class Praise extends Cue:
 		elif was > flattery: g.out.say("CORRECTION", "-" + Display.commas(was - flattery), 1.7, 3)
 		else: g.out.say("FIXED", "THANK YOU", 1.5, 3)
 
+	## you have hit him, and he could not be happier about it
+	func met(b: Sim.Ball, hit: float, at: Vector2) -> void:
+		var y := g.stage.yes
+		if hit < 7.0 or not y.up():
+			g.snd.hit("squeak", 0.5, 1.2, at.x)
+			y.alarm = 1.0
+			return
+		hits += 1
+		y.knock(minf(4.5 + hits, 9.0))
+		b.v *= 0.8
+		g.snd.hit("applause", 0.6)
+		g.snd.hit("boing", 0.9, 1.0, at.x)
+		g.stage.around.gust = 1.0
+		g.stage.rig.shake = maxf(g.stage.rig.shake, 0.22)
+		g.lamps.ripple(at, g.lamps.pal_a, 1.8, 10.0, 0.6, 1.2)
+		flattery += 1000000
+		g.speak("great%d" % ((hits - 1) % 4 + 1), 1.6, 3, Display.Fx.FLASH)
+		g.note("him")
+
+	## where would it cross his path, and is there anything behind him that he would rather you did not hit?
+	func threat(b: Sim.Ball) -> float:
+		if b.mode != Sim.Mode.FREE or b.v.y < 4.0: return INF
+		var u := b.v.normalized()
+		if absf(u.x) < 0.2: return INF
+		var d := b.p - Layout.FIELD_C
+		var k := d.dot(u)
+		var q := k * k - d.length_squared() + Layout.SLIDE_R * Layout.SLIDE_R
+		if q <= 0.0: return INF
+		var there := -k + sqrt(q)
+		if there < 0.0: return INF
+		var bank := signf(u.x)
+		var y := b.p.y + u.y * (NEAR_BANK * bank - b.p.x) / u.x
+		for i: int in bad:
+			if i < 8 and signf(place(i).x) == bank and absf(place(i).y - y) < 0.62: return fposmod((d + u * there).angle() + PI * 0.5, TAU) - PI * 0.5
+		return INF
+
+	## he stands on the side where the most is wrong, and is not as quick as he was
+	func guard(dt: float) -> void:
+		var m := g.sim.mover
+		m.top = lerpf(7.0, 4.5, done / float(steps))
+		bored += dt
+		var here := [0, 0]
+		for i: int in bad:
+			if i < 8: here[0 if place(i).x < 0.0 else 1] += 1
+		if bored > HOLDS or here[0 if side < 0.0 else 1] == 0 and bored > 1.5:
+			bored = 0.0
+			if here[1 if side < 0.0 else 0] > 0: side = -side
+		var goal := INF
+		for b in g.sim.balls:
+			var a := threat(b)
+			if a < INF and signf(cos(a)) == side: goal = a
+		if goal < INF:
+			seen += dt
+			g.stage.yes.alarm = 1.0
+			if seen > 0.05: m.goal = goal
+			return
+		seen = 0.0
+		# otherwise he hangs about in front of one of them
+		var at := 0.0
+		var n := 0.0
+		for i: int in bad:
+			if i < 8 and signf(place(i).x) == side:
+				at += place(i).y
+				n += 1.0
+		var y := (at / n if n > 0.0 else 9.6) - 1.0 + 0.35 * sin(t * 1.3)
+		var a := asin(clampf((y - Layout.FIELD_C.y) / Layout.SLIDE_R, -0.6, 0.75))
+		m.goal = a if side > 0.0 else PI - a
+
 	## tell you that you have lost one? You? It would sooner lie about that as well
 	func denies() -> bool:
 		denied += 1
@@ -315,6 +453,8 @@ class Praise extends Cue:
 		g.speak("never", 1.9, 4)
 		g.snd.hit("applause", 0.7)
 		g.stage.around.gust = 1.0
+		g.stage.yes.glad = 1.0
+		lie(0.2)
 		g.after(1.2, func() -> void: if not finished: err(), "cue")
 		return true
 
@@ -332,7 +472,16 @@ class Praise extends Cue:
 		if p[0] != "": g.speak(p[0], 1.7, 2, Display.Fx.FLASH)
 		else: g.out.say(slip(p[1]), slip(p[2]), 1.7, 2, Display.Fx.FLASH)
 		g.lose_lamp(3.0)
+		g.stage.yes.glad = 1.0
+		lie(0.13)
 		g.after(0.7, func() -> void: if not finished: err(), "cue")
+
+	## and every time, its nose gets a little longer
+	func lie(much: float) -> void:
+		var gr := g.stage.growth
+		if gr.goal[Growth.NOSE] >= 1.0: return
+		gr.grow(Growth.NOSE, minf(gr.goal[Growth.NOSE] + much, 0.80))
+		g.snd.hit("sprout", 0.6, 0.8 + gr.goal[Growth.NOSE] * 0.6)
 
 	## the more is wrong, the worse it spells
 	func slip(s: String) -> String:
@@ -361,6 +510,7 @@ class Praise extends Cue:
 			var glare := clampf((bad[i] - 10.0) / 12.0, 0.0, 1.0)
 			g.lamps.beams.append([place(i), Color(0.62, 0.88, 1.0), (0.8 + 1.1 * glare) * on, 1.5 + 0.7 * glare, 0.25 if PLAIN[i][0] >= 0 else 1.0])
 		# and after a while it wants to be found
+		guard(dt)
 		g.sim.pulls.clear()
 		for i: int in bad:
 			if (i < 8 or i > 12) and bad[i] > 7.0: g.sim.pulls.append(Vector3(place(i).x, place(i).y, lerpf(1.5, 6.0, clampf((bad[i] - 7.0) / 18.0, 0.0, 1.0))))
@@ -396,6 +546,8 @@ class Praise extends Cue:
 
 	func end() -> void:
 		flattery = 0
+		g.stage.yes.leave()
+		g.stage.mouth.grin = 0.0
 		g.sim.pulls.clear()
 		g.lamps.beams.clear()
 		unwatch()
@@ -529,48 +681,74 @@ class Babel extends Cue:
 # ------------------------------------------------------------------ 5  PATTERN
 ## One shot is lit. Hit it, and the light goes somewhere else.
 class Follow extends Cue:
-	const ORDER := ["ramp_l", "you", "face", "orbit_r", "hello", "ramp_r", "face", "orbit_l"]
+	const ORDER := ["ramp_l", "hello", "orbit_r", "face", "ramp_r", "you", "orbit_l", "face"]
+	const MORE := 6.0              # when nobody follows, it shows you the next one as well
 	var k := 0
-	var wait := 16.0
+	var waited := 0.0
 	var gap := 0.0
 
 	func begin() -> void:
 		title = "FOLLOW LIGHT"
 		ask = "FOLLOW THE LIGHT"
-		how = "One shot is lit at a time. Hit it, and the light moves on."
-		steps = 5
+		how = "Hit the lit shot, and the light moves on. Every hit also changes where the ramps lead. The third flipper, on the right, shoots across."
+		steps = 4
 		per = 24
+		points()
+		# two are what everybody has got
+		if not g._told.has("three"):
+			g.after(7.0, func() -> void:
+				if finished or not g.playing(): return
+				g._told["three"] = true
+				g.speak("hand1", 2.6, 2), "cue")
 
-	func now() -> String: return ORDER[k % ORDER.size()]
+	func now(i := 0) -> String: return ORDER[(k + i) % ORDER.size()]
+	func many() -> int: return 1 + mini(int(waited / MORE), 2)
+
+	## left: over the head, or home. Right: home, or in one ear
+	func points() -> void:
+		g._set_cross(k % 2 == 0)
+		g._set_fork(k % 2 == 1)
+
+	func throws() -> bool: return true
 
 	func move() -> void:
 		k += 1
-		wait = 16.0
+		waited = 0.0
 		gap = 0.35
 		g.snd.ring("petal", g.snd.degree(k % 7), 0.9)
 		g.lamps.ripple(SHOTS[now()][3], g.lamps.pal_c, 1.4, 12.0, 0.7, 1.4)
+		g.after(0.4, points, "cue")
 
 	func sw(s: int, _b: Sim.Ball, _hit: float, at: Vector2) -> void:
-		if gap <= 0.0 and s in SHOTS[now()][2]:
+		if gap > 0.0: return
+		for i in many():
+			if not s in SHOTS[now(i)][2]: continue
+			k += i
 			step(at)
 			if not finished: move()
+			return
 
 	func tick(dt: float) -> void:
 		gap = maxf(gap - dt, 0.0)
-		if g.playing():
-			wait -= dt
-			if wait <= 0.0: move()
+		if not g.playing(): return
+		var was := many()
+		waited += dt
+		if many() > was:
+			g.snd.ring("petal", g.snd.degree((k + was) % 7), 0.7)
+			g.lamps.ripple(SHOTS[now(was)][3], g.lamps.pal_c, 1.2, 12.0, 0.7, 1.2)
 
 	func lights() -> void:
-		point(now(), M.FAST if wait < 4.0 else M.CUE)
-		if now() == "hello":
-			for i in 5: g.lamps.set_lamp(L.H + i, M.CUE, g.lamps.pal_c)
-		if now() == "you":
-			for i in 3: g.lamps.set_lamp(L.Y + i, M.CUE, g.lamps.pal_c)
-		if now() == "face":
-			for i in 3: g.lamps.set_lamp(L.KNOCK_1 + i, M.CUE, g.lamps.pal_c)
+		for q in many():
+			var n := now(q)
+			point(n, M.CUE)
+			if n == "hello":
+				for i in 5: g.lamps.set_lamp(L.H + i, M.CUE, g.lamps.pal_c)
+			if n == "you":
+				for i in 3: g.lamps.set_lamp(L.Y + i, M.CUE, g.lamps.pal_c)
+			if n == "face":
+				for i in 3: g.lamps.set_lamp(L.KNOCK_1 + i, M.CUE, g.lamps.pal_c)
 
-	func spots() -> Array: return [SHOTS[now()][3]]
+	func spots() -> Array: return range(many()).map(func(i: int) -> Vector2: return SHOTS[now(i)][3])
 	func wants() -> Array: return aim(now())
 
 

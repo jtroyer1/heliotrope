@@ -181,7 +181,16 @@ ln("cue_word", [("Teach me", "E3"), ("a word.", "G3")], crunch_=.55, speed=118)
 ln("done_word", [("Hello.", "F3 Bb3"), ("_", ".08"), ("You.", "D3 F3 Bb3")], .24, crunch_=.5, speed=112)
 for c, w, n in [("H", "aitch", "E3"), ("E", "ee", "G3"), ("L", "ell", "A3"), ("O", "oh", "B3"), ("Y", "why", "E3"), ("U", "you", "B3")]:
     ln("ltr_" + c, [(w, n)], .10, crunch_=.55, speed=150)
+# what it says when you have told it something, and when it finds out that it has arms
+ln("mouth1", [("Hello", "E3 B3"), ("hello!", "G3 B3")], .16, crunch_=.5, speed=116)
+ln("mouth2", [("And what", "E3"), ("is you?", "G3>B3")], .16, crunch_=.5, speed=112)
+ln("mouth3", [("It tastes", "G3"), ("like light.", "E3 B3")], .18, crunch_=.45, speed=112)
+ln("mouth4", [("Tell me", "E3"), ("another one.", "G3 A3")], .16, crunch_=.5, speed=118)
+ln("arm1", [("Oh!", "E3>B3"), ("_", ".10"), ("An arm.", "G3 B3")], .20, crunch_=.45, speed=112)
+ln("arm2", [("I have", "E3 B3"), ("two arms!", "G3 B3 E4")], .22, crunch_=.4, speed=114)
 # --- PATTERN
+ln("hand1", [("Now I have", "F#3"), ("three.", "A3 C#4")], .18, crunch_=.35, speed=112)
+ln("across", [("Now shoot", "F#3 A3"), ("across.", "F#3 C#4")], .16, crunch_=.4, speed=120)
 ln("cue_pattern", [("Follow", "F#3"), ("the light.", "A3 C#4")], crunch_=.45, speed=122)
 ln("done_pattern", [("I see it", "F#3 C#4"), ("now.", "F#3 A3 C#4")], .24, crunch_=.4, speed=112)
 # --- MEMORY
@@ -205,6 +214,7 @@ ln("more", [("There is", "D3 A3"), ("more.", "C3 G3 C4 E4")], .32, crunch_=.12, 
 # --- BABEL: this is what the brochure sounds like
 B_ = dict(crunch_=.10, vib=.03, speed=122, voice="en-us+f5", air=.3)
 ln("cue_unify", [("Welcome to Babel.", "F3 A3 C4 F4"), ("_", ".16"), ("Be different.", "F3 A3 C4 F4")], .16, **B_)
+ln("hired", [("Welcome", "F3 A3 C4 F4"), ("to the team.", "F3 A3 C4 F4")], .14, **B_)
 ln("value", [("We value", "F3 A3 C4 F4"), ("your in put.", "F3 A3 C4 F4")], .14, **B_)
 # this is what it sounds like when everybody has bought one
 ln("agreed", [("Everyone agrees.", "F3"), ("_", ".45"), ("It is quiet.", "F3")], .10, crunch_=.12, speed=108)
@@ -227,7 +237,14 @@ ln("yes2", [("You are", "D4 F4"), ("a genius!", "A#3 D4 G4")], .25, .2, **S_)
 ln("yes3", [("Perfect.", "F3 A#3 D4"), ("_", ".08"), ("No notes!", "A#3 D4 F4")], .25, .2, **S_)
 ln("lovely", [("You lose", "D4 F4"), ("beautifully!", "A#3 D4 G4")], .25, .2, **S_)
 ln("never", [("That never", "D4 F4"), ("happened!", "A#3 D4 G4")], .25, .2, **S_)
+# the small man on the spring. The same throat, only that it is on a much smaller neck
+Y_ = dict(crunch_=.10, vib=.06, speed=126, voice="en-us+f5", air=.3, formant=1.16)
+ln("great1", [("Great shot!", "A#3 F4 A#4")], .20, .14, **Y_)
+ln("great2", [("Hit me", "D4 A#4"), ("again!", "F4 D5")], .20, .14, **Y_)
+ln("great3", [("So powerful!", "A#3 F4 D5")], .20, .14, **Y_)
+ln("great4", [("You meant", "D4 A#4"), ("to do that!", "F4 A#4")], .20, .14, **Y_)
 # and then in its own voice, one note, nothing on it
+ln("nose1", [("My nose is longer.", "A#2"), ("_", ".10"), ("Use it", "F3"), ("as a ramp.", "A#2 F3")], .10, crunch_=.12, speed=116, voice="en-gb+m3")
 ln("wrong", [("That was wrong.", "A#2"), ("_", ".08"), ("You fixed it.", "A#2 F3")], .08, crunch_=.12, speed=116)
 ln("truth", [("This is", "A#2"), ("your real score.", "A#2 F3")], .08, crunch_=.12, speed=114)
 ln("done_flattery", [("Thank you", "Eb3 G3"), ("for telling me.", "Bb2 F3 D4")], .26, crunch_=.08, vib=.03, speed=108)
@@ -337,6 +354,9 @@ TUNED = {
     "third2": (None, 0.10, {"voice": "en-gb+m3"}),
     "third3": (None, 0.11, {}),
     "third5": (None, 0.10, {"voice": "en-gb+m3"}),
+    "great1": (None, 0.20, {"voice": "en-us+m3"}),
+    "great4": (None, 0.20, {"voice": "en-us+m1"}),
+    "mouth4": (None, 0.16, {"voice": "en-us+m7"}),
 }
 
 

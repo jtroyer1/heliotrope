@@ -5,6 +5,8 @@ extends SceneTree
 ## `do` presses (+) and lets go (-) of left, right and pull at game times (`6:fill` lights the whole flower, `6:won` ends the hour,
 ## in the last hour `6:come` brings somebody to the table and `6:gold` is a shot for yourself, and
 ## `6:eye` is a perfect shot up the nose and `6:lost` one straight between the flippers);
+## `6:grow2` starts a part of the machine growing, `6:hear` opens its mouth, `6:tell` puts a ball in there,
+## and in the second hour `6:give0` .. `6:give7` spell HELLO YOU;
 ## `log=1` lists what happened;
 ## `save=T` keeps lost balls coming back until T; `cam=low|face` sits somewhere else, and
 ## `near=x,y,distance,down` goes right up to one part of the table (`bare` takes the words away,
@@ -54,6 +56,19 @@ func _go() -> void:
 					elif what.begins_with("see"):                # go and see that one, or the next one
 						var i := int(what.substr(3)) if what.length() > 3 else (g.cue.seen as Array).find(false)
 						g.cue._see(i, g.cue.place(i))
+					elif what.begins_with("grow"): g.grow(int(what.substr(4)))       # a part of the machine (Growth)
+					elif what == "hear": g.listen(60.0)                              # its mouth opens
+					elif what == "tell":                                             # and something goes in
+						var b: Sim.Ball = g.sim.balls[0]
+						b.p = Vector2(0.1, 10.6); b.v = Vector2(0.0, 14.0); b.z = 0.0; b.mode = Sim.Mode.FREE
+					elif what.begins_with("give"): g.cue.give(int(what.substr(4)), Vector2(-5, 10))     # a letter
+					elif what == "right":                     # one mistake is put right
+						var i: int = g.cue.bad.keys()[0]
+						g.cue.fix(i, g.cue.place(i))
+					elif what == "man":                       # straight at the small man on the spring
+						var b: Sim.Ball = g.sim.balls[0]
+						b.p = g.sim.mover.p - Vector2(0.0, 1.4); b.v = Vector2(0.0, 22.0); b.z = 0.0; b.mode = Sim.Mode.FREE
+					elif what == "floor": g.cue.out(Vector2(0, 11))                  # and one of them goes to do what they like
 					elif what == "hole":                      # into one of the eyes
 						var b: Sim.Ball = g.sim.balls[0]
 						b.p = Vector2(-1.0, 13.0); b.v = Vector2(0.0, 16.0); b.z = 0.0; b.mode = Sim.Mode.FREE

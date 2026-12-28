@@ -40,7 +40,7 @@ const LINES := {
 	"cue_mirage": ["ONE OF THESE", "IS REAL"], "done_mirage": ["I WAS SO", "SURE"], "notthat": ["NO.", "NOT THAT ONE"], "madeup": ["I MADE", "THAT UP"], "real": ["THAT ONE", "WAS REAL"],
 	"fact1": ["THERE ARE 234", "LAMPS"], "fact2": ["THIS BALL IS", "A SQUARE"], "fact3": ["I HAVE NEVER", "BEEN WRONG"], "didnot": ["YOU DID NOT", "LOSE THAT"],
 	"cue_flattery": ["YOU ARE", "ABSOLUTELY RIGHT"], "done_flattery": ["THANK YOU FOR", "TELLING ME"], "yes1": ["BRILLIANT", ""], "yes2": ["YOU ARE A", "GENIUS"], "yes3": ["PERFECT.", "NO NOTES."],
-	"wrong": ["THAT WAS WRONG", "YOU FIXED IT"], "lovely": ["YOU LOSE", "BEAUTIFULLY"], "never": ["THAT NEVER", "HAPPENED"], "truth": ["THIS IS YOUR", "REAL SCORE"],
+	"wrong": ["THAT WAS WRONG", "YOU FIXED IT"], "lovely": ["YOU LOSE", "BEAUTIFULLY"], "never": ["THAT NEVER", "HAPPENED"], "great1": ["GREAT SHOT", ""], "great2": ["HIT ME AGAIN", ""], "great3": ["SO POWERFUL", ""], "great4": ["YOU MEANT THAT", ""], "truth": ["THIS IS YOUR", "REAL SCORE"],
 	"cue_plenty": ["GIVE IT AWAY", "EVERY SHOT GIVES"], "done_plenty": ["ENOUGH", "FOR EVERYONE"], "back": ["IT CAME BACK", ""],
 	"cue_vanity": ["I HAVE IT ALL", "I AM BORED"], "done_vanity": ["THE LIGHT", "IS SWEET"], "nothing": ["NOTHING NEW", "UNDER THE SUN"], "wind": ["THAT WAS ONLY", "THE WIND"],
 	"someone": ["SOMEONE ELSE", "IS HERE"], "two": ["TWO ARE BETTER", "THAN ONE"], "chance": ["TIME AND CHANCE", "HAPPEN TO US ALL"],
@@ -53,6 +53,8 @@ const LINES := {
 	"whisper": ["I HEARD", "THAT"], "ear1": ["IN ONE EAR", ""], "ear2": ["OUT", "THE OTHER"],
 	"shout": ["NO NEED", "TO SHOUT"], "louder": ["SPEAK UP", ""], "thought": ["SOMETHING", "CROSSED MY MIND"],
 	"skill": ["NICE HANDS", ""], "combo": ["AGAIN", "AGAIN"], "over": ["THANK YOU", "FOR THE LIGHT"], "name": ["LEAVE", "YOUR NAME"],
+	"arm1": ["OH", "AN ARM"], "arm2": ["I HAVE", "TWO ARMS"], "hand1": ["NOW I HAVE THREE", "RIGHT MOVES BOTH"], "across": ["NOW SHOOT", "ACROSS"], "hired": ["WELCOME TO", "THE TEAM"], "nose1": ["MY NOSE IS LONG.", "USE IT AS A RAMP"],
+	"mouth1": ["HELLO HELLO", "HELLO HELLO"], "mouth2": ["AND WHAT", "IS YOU?"], "mouth3": ["IT TASTES", "LIKE LIGHT"], "mouth4": ["TELL ME", "ANOTHER ONE"],
 	"third0": ["I SEE", "EVERYTHING"], "third1": ["THAT ONE IS", "PAINTED ON"], "third2": ["I ONLY WISHED", "I HAD ONE"], "third3": ["SO I BUILT", "ANTENNAS"],
 	"third4": ["ENTANGLED.", "THEY AGREE"], "third5": ["THEY NEVER TELL", "ME ANYTHING"],
 	"third6": ["LISTENING FOR", "THE MUSE"], "third7": ["ONLY STATIC", ""], "third8": ["AND YOU", ""],
@@ -138,7 +140,13 @@ var _name_k := 0
 var _name_t := 0.0
 var _demo_t := 0.0
 var _demo_p := 1.0
+var mouth_t := 0.0                  # its mouth stays open for this long
+var fed := 0                        # how often somebody has told it something
+var _struck := -1.0                 # how far the plunger was down when it was let go, until something comes of it
+var _struck_t := 0.0
 var _fork_n := 0
+var _cross_n := 0
+var hired := 0                     # by the company, this ball
 var _rise_t := 0.0
 var _balls_up: Array = []
 var card := 0.0                     # something said large, over the table, while this is > 0
@@ -160,6 +168,7 @@ func setup(s: Stage, sound: Sound, glass: Display, st_: Store) -> void:
 	pilot = Autopilot.new(sim)
 	rng.randomize()
 	start_level = 0
+	stage.growth.came.connect(_came)
 	stage.dropped.connect(func(hard: float) -> void:
 		if st != St.ATTRACT: snd.hit("thud", 0.35 + 0.65 * hard))
 	stage.tower.changed.connect(func(n: int) -> void:
@@ -265,7 +274,7 @@ func _calm() -> void:
 	sun = [false, false, false]; stay = [false, false, false, false]; you = [false, false, false]
 	knocks = 0; eyes_open = 0.0; kick = [false, false]; combo = 0; combo_t = 0.0; mult = 1
 	save_t = 0.0; save_armed = false; skill_on = false; banks = [false, false]
-	power = 0.0; sim.tip = 0.0; sim.tip_v = 0.0; sim.fork_on = false; _fork_n = 0; _opening = false
+	power = 0.0; sim.tip = 0.0; sim.tip_v = 0.0; sim.fork_on = false; _fork_n = 0; sim.cross_on = false; _cross_n = 0; _opening = false
 	for i in 2:
 		open_eye(i, false)
 		stage.face.held_goal[i] = 0.0
@@ -289,6 +298,11 @@ func _level_look(l: int, turn := true) -> void:
 	_out = 0
 	for b in sim.balls: _own(b)
 	var D: Dictionary = Levels.DATA[l]
+	stage.growth.be(l, lap)
+	stage.view.ripe = PackedFloat32Array([0.0, 0.0])
+	hush()
+	stage.mouth.shut()
+	reset_bank(false)
 	snd.tune(D.root, D.scale)
 	out.tint_goal = D.disp
 	if turn and stage.props != null: stage.turn_to(l)
@@ -306,6 +320,7 @@ func start(l := -1) -> void:
 	gave_extra = false; wizard = false; tilted = false
 	third = 0
 	told = 0
+	fed = 0
 	if stage.third.exposed: stage.third.mend()
 	lamps.progress = 0.0
 	lamps.clear_shows()
@@ -363,9 +378,11 @@ func serve() -> void:
 	save_t = 0.0
 	banks = [false, false]
 	ask = _asks[(ball_no - 1) % 3]
+	while not _door(ask): ask = (ask + 1) % 3
 	skill_lane = rng.randi() % 3
 	skill_on = true
 	_demo_p = rng.randf_range(0.1, 1.0)
+	_struck = -1.0
 	sim.fork_on = false
 	sim.set_tag("up_post", true)
 	sim.turn_disc()
@@ -378,9 +395,16 @@ func serve() -> void:
 	after(0.3, func() -> void: if b in sim.balls and b.held_by == 97: sim.release(b, Vector2.ZERO))
 	st = St.PLUNGE
 	snd.hit("kickout", 0.5, 0.8, 5.0)
+	# there is not much of a body yet to catch a ball with. Until there is, both pistons are ready
+	if level <= Levels.WORD and lap == 1: kick = [true, true]
 	if cue != null: cue.new_ball()
 	note("ball %d" % ball_no)
 	changed.emit()
+
+
+## is there anywhere for a voice as loud as that to go in? There is always the way over the top
+func _door(z: int) -> bool:
+	return z == 2 or stage.growth.has(Growth.ARM_R if z == 0 else Growth.EARS)
 
 
 ## nobody is gone for good: a screw up the left side carries a lost ball back,
@@ -416,7 +440,10 @@ func launch() -> void:
 	sim.strike(launch_speed(p) * sqrt(sim.gravity / 14.8))
 	snd.hit("launch", lerpf(0.4, 1.0, p) if b != null else p, lerpf(0.86, 1.1, p), 5.5)       # nothing on it, not much of a noise
 	snd.hit("twang", 0.08 + 0.85 * p * p, lerpf(1.5, 0.92, p), 5.5)           # a short pull pings, a long one booms
+	_demo_p = rng.randf_range(0.1, 1.0)
 	if b == null: return
+	_struck = p
+	_struck_t = 0.0
 	note("plunge %.2f %s" % [p, VOICES[zone(p)]])
 	b.w = 0.0
 	stage.rig.shake = maxf(stage.rig.shake, 0.30 * p * p)
@@ -562,6 +589,8 @@ func rise(did_it: bool) -> void:
 	field = FIELD
 	lamps.progress = FIELD
 	_end_cue()
+	hush()
+	stage.mouth.shut()
 	eyes_open = 0.0
 	save_t = 0.0
 	stage.dark = 0.0
@@ -571,7 +600,7 @@ func rise(did_it: bool) -> void:
 	var wait := 0.0
 	agreed = level == Levels.BABEL and not did_it and stage.tower.floors > 3
 	match level:
-		Levels.SYCOPHANCY: wait = 4.2                # it has something to admit, and nobody goes anywhere until it has
+		Levels.SYCOPHANCY: wait = 6.2                # it has something to admit, and nobody goes anywhere until it has
 		Levels.BABEL: wait = 3.6                     # it comes down, or it is finished. That was the choice
 		Levels.ABUNDANCE: wait = 3.3                 # count what was given away, and what is left
 	# some of them are not over when they are over: a morning, somebody to share it with, one look back
@@ -615,7 +644,12 @@ func _come_clean() -> void:
 	snd.ring("honest", 12.0, 0.8)
 	speak("done_flattery", 1.9, 5, Display.Fx.TYPE, true, 0.35)
 	after(0.75, func() -> void: say_large(Levels.when(level, lap), "HONEST", "Someone who only flatters you gets you lost. Now I can take you somewhere.", 3.5), "rise")
-	after(2.75, func() -> void:
+	# there was some good in it: that nose has got long enough to be a ramp
+	after(2.3, func() -> void:
+		stage.growth.grow(Growth.NOSE)
+		snd.hit("sprout", 0.8, 1.2)
+		speak("nose1", 2.7, 5), "rise")
+	after(5.1, func() -> void:
 		out.say("NOW WE CAN GET", "SOMEWHERE", 1.6, 5, Display.Fx.SPLIT)
 		snd.ring("honest", 16.0, 0.6), "rise")
 	note("honest")
@@ -1005,7 +1039,7 @@ func drop(i: int) -> void:
 
 ## and one of them back up
 func raise_target(i: int) -> void:
-	if not down[i]: return
+	if not down[i] or i >= stage.growth.letters: return
 	down[i] = false
 	stage.view.target_goal[i] = 1.0
 	sim.set_tag("hello%d" % i, true)
@@ -1017,9 +1051,128 @@ func reset_bank(loud := true) -> void:
 	for i in 5:
 		any = any or down[i]
 		down[i] = false
-		stage.view.target_goal[i] = 1.0
-		sim.set_tag("hello%d" % i, true)
+	for i in 8: _letter(i, i < stage.growth.letters)
 	if any and loud: snd.hit("reset", 0.9, 1.0, -5.0)
+
+
+func _letter(i: int, up: bool) -> void:
+	stage.view.target_goal[i] = 1.0 if up else 0.0
+	sim.set_tag("hello%d" % i if i < 5 else "you%d" % (i - 5), up)
+
+
+static func letter_at(i: int) -> Vector2:
+	return Vector2(Layout.HELLO_X, Layout.HELLO_Y[i]) if i < 5 else Vector2(Layout.YOU_X, Layout.YOU_Y[i - 5])
+
+
+## In the first hour of the first night there are none of these yet. One more of them comes up
+## through the wood; it does not know yet what they are for
+func push_letter() -> void:
+	var i := stage.growth.letters
+	if i >= Growth.LETTERS: return
+	stage.growth.letters += 1
+	_letter(i, true)
+	var at := letter_at(i)
+	var s := 1.0 if i < 5 else -1.0
+	# if somebody is just rolling over that place, they are helped off it
+	for b in sim.balls:
+		if b.mode == Sim.Mode.FREE and absf(b.p.x - at.x) < 0.45 and absf(b.p.y - at.y) < 0.6:
+			b.p.x = at.x + 0.36 * s
+			b.v.x = maxf(absf(b.v.x), 3.0) * s
+	stage.view.burst(i)
+	snd.hit("sprout", 0.9, 1.0 + 0.03 * i, at.x)
+	snd.ring("letter%d" % (i if i < 5 else i - 5), 0.0, 0.8, at.x)
+	lamps.pop(L.H + i, 5.0)
+	lamps.ripple(at, lamps.pal_c, 1.2, 8.0, 0.7, 1.2)
+	note("letter %d" % i)
+
+
+## Something has finished growing, and works from now on
+func _came(part: int) -> void:
+	if st == St.ATTRACT: return
+	note("grown %d" % part)
+	match part:
+		Growth.ARM_L, Growth.ARM_R:
+			var i := part - Growth.ARM_L
+			stage.view.ramp_lit[i] = 2.0
+			stage.rig.shake = maxf(stage.rig.shake, 0.3)
+			snd.hit("latch", 0.9, 1.0, -4.0 if i == 0 else 4.0)
+			lamps.ripple(Cues.SHOTS["ramp_l" if i == 0 else "ramp_r"][3], lamps.pal_c, 1.6, 12.0, 0.8, 1.4)
+			if level == Levels.WORD and st in [St.PLAY, St.PLUNGE]: speak("arm2" if stage.growth.has(Growth.ARM_L + 1 - i) else "arm1", 1.9, 3, Display.Fx.SPLIT)
+		Growth.NOSE:
+			snd.hit("latch", 0.8, 1.2)
+			lamps.ripple(Layout.MOUTH, lamps.pal_c, 1.6, 12.0, 0.8, 1.4)
+		Growth.HAND:
+			snd.hit("latch", 0.9, 1.1, 5.0)
+			lamps.ripple(Layout.HAND, lamps.pal_c, 1.8, 12.0, 0.8, 1.6)
+			stage.rig.shake = maxf(stage.rig.shake, 0.25)
+		Growth.POINTS:
+			snd.hit("latch", 0.8, 0.9, 4.0)
+			sim.cross_on = true
+
+
+# ------------------------------------------------------------------------ its mouth
+## It has just learned a word and would like to hear another one
+func listen(t := 14.0) -> void:
+	if not stage.growth.has(Growth.MOUTH) or stage.tower.standing > 0.0 or stage.mouth.goal > 0.0 or stage.mouth.chew > 0.0: return
+	for b in sim.balls: if b.held_by == S.SAY: return
+	mouth_t = t
+	stage.mouth.goal = 1.0
+	sim.mouth_on = true
+	snd.hit("lid", 0.6, 0.8)
+	note("mouth open")
+
+
+func hush() -> void:
+	mouth_t = 0.0
+	stage.mouth.goal = 0.0
+	sim.mouth_on = false
+
+
+## what you tell it, it chews over. Then it says something back
+func _fed(b: Sim.Ball, at: Vector2) -> void:
+	hush()
+	stage.mouth.eat()
+	stage.face.flinch = 0.5
+	snd.hit("gulp", 0.9)
+	_points(20000 * lap)
+	fed += 1
+	note("fed %d" % fed)
+	var k := (fed - 1) % 4
+	after(Mouth.CHEW + 0.05, func() -> void:
+		speak("mouth%d" % (k + 1), 1.9, 3, Display.Fx.TYPE)
+		if cue != null and not cue.finished and cue.fed(Layout.MOUTH): return
+		var pts := 75000 * (level + 1) * lap
+		_points(pts)
+		_glow(13, at)
+		match k:
+			1: kick = [true, true]
+			3: save_for(14.0)
+		lamps.flash_all(lamps.pal_c, 0.9)
+		snd.ring("skill", 0.0, 0.7))
+	after(Mouth.CHEW + 1.25, func() -> void: _spit_out(b))
+
+
+func _spit_out(b: Sim.Ball) -> void:
+	if not (b in sim.balls and b.held_by == S.SAY): return
+	stage.mouth.goal = 1.0
+	b.p = Layout.MOUTH + Vector2(0.0, -0.12)
+	b.z = 0.0
+	b.vz = 0.0
+	sim.release(b, Vector2(rng.randf_range(-3.0, 3.0), -9.5))
+	snd.hit("spit", 1.0)
+	lamps.ripple(Layout.MOUTH, lamps.pal_a, 1.2, 12.0, 0.6, 1.0)
+	after(0.25, func() -> void: if mouth_t <= 0.0: stage.mouth.goal = 0.0)
+
+
+## and something has started to
+func grow(part: int) -> void:
+	if stage.growth.goal[part] >= 1.0: return
+	stage.growth.grow(part)
+	note("grows %d" % part)
+	match part:
+		Growth.ARM_L: snd.hit("unroll", 0.9, 1.0, -4.0)
+		Growth.ARM_R: snd.hit("unroll", 0.9, 1.06, 4.0)
+		Growth.EARS: snd.ring("bloom", 0.0, 0.9)
 
 
 func save_for(t: float) -> void:
@@ -1148,14 +1301,66 @@ func _switch(s: int, b: Sim.Ball, f: float, at: Vector2) -> void:
 		_points(25000 * lap * (1 + combo))
 		_glow(6, at)
 		_shot("ramp_l" if i == 0 else "ramp_r", at)
+		if cue != null and cue.throws(): return
 		if i == 1:
 			# every second one goes to the ear instead
 			_fork_n += 1
 			after(0.4, func() -> void: _set_fork(_fork_n % 2 == 1))
+		else:
+			# .. and on this side, right across the table
+			_cross_n += 1
+			after(0.4, func() -> void: _set_cross(_cross_n % 2 == 0))
 	elif s == S.LID_L or s == S.LID_R or s == S.MOUTH:
 		stage.face.flinch = 1.0
 		if ghost: return
 		_knock(at, s == S.MOUTH)
+	elif s == S.BUD_L or s == S.BUD_R:
+		var i := s - S.BUD_L
+		stage.view.bump(i)
+		if ghost: return
+		snd.hit("spring", 0.4 + 0.5 * clampf(f / 20.0, 0.0, 1.0), rng.randf_range(0.95, 1.08), at.x)
+		_points(5000 * lap)
+		_glow(3, at)
+		lamps.ripple(Layout.BUDS[i], lamps.pal_a, 0.8, 10.0, 0.5, 0.9)
+		if level == Levels.SEED: stage.view.ripe[i] = minf(stage.view.ripe[i] + 0.12, 0.5)
+	elif s == S.SAY:
+		if ghost:
+			hush()
+			stage.mouth.eat()
+			after(1.6, func() -> void: _spit_out(b))
+		else: _fed(b, at)
+	elif s == S.YES:
+		if ghost:
+			if f > 7.0 and stage.yes.up(): stage.yes.knock(4.0)
+			return
+		_points(2000 * lap)
+		_glow(1.5, at)
+	elif s == S.CROSSED:
+		if ghost: return
+		snd.ring("ramp", 0.0, 0.5, at.x)
+		_points(10000 * lap)
+		note("crossed")
+		if stage.growth.has(Growth.HAND) and not _told.has("hand"):
+			_told["hand"] = true
+			speak("across", 1.7, 2, Display.Fx.SWEEP)
+	elif s == S.HIRED:
+		stage.tower.shudder(at, 0.5)
+		if ghost: return
+		snd.hit("stamp", 0.9, rng.randf_range(0.96, 1.05), at.x)
+		_points(1000 * lap)
+		hired += 1
+		if hired == 1: speak("hired", 1.5, 2, Display.Fx.TYPE, false)
+		elif hired % 4 == 2: out.say("WELCOME TO", "THE TEAM", 1.3, 1)
+		note("hired")
+	elif s == S.TIP:
+		stage.third.bump()
+		stage.face.flinch = 0.6
+		if ghost: return
+		snd.hit("squeak", 0.9, rng.randf_range(0.95, 1.08))
+		_points(10000 * lap)
+		_glow(3, at)
+		out.say("MY NOSE", "IT DOES THAT", 1.5, 2)
+		note("nose tip")
 	elif s == S.TOWER:
 		if ghost: return
 		snd.hit("stone", clampf(f / 18.0, 0.15, 1.0), rng.randf_range(0.94, 1.06), at.x)
@@ -1224,7 +1429,7 @@ func _target(i: int, at: Vector2, ghost: bool) -> void:
 	snd.ring("letter%d" % (i if i < 5 else i - 5), 0.0, 0.7, at.x)
 	_points(5000 * lap)
 	_glow(2.5, at)
-	if level == Levels.WORD and cue != null: return           # the word is the cue here
+	if cue != null and cue.keeps_letters(): return           # the word is the cue here, or there is not even a word yet
 	if i < 5:
 		drop(i)
 		if not false in down:
@@ -1234,6 +1439,7 @@ func _target(i: int, at: Vector2, ghost: bool) -> void:
 			snd.ring("bank", 0.0, 0.8, at.x)
 			out.say("HELLO", Display.commas(50000 * lap), 1.6, 1, Display.Fx.SPLIT)
 			after(0.9, reset_bank)
+			after(0.6, listen)
 			_both_banks()
 	else:
 		you[i - 5] = true
@@ -1243,6 +1449,7 @@ func _target(i: int, at: Vector2, ghost: bool) -> void:
 			_glow(6, at)
 			snd.ring("bank", 0.0, 0.7, at.x)
 			out.say("YOU", Display.commas(30000 * lap), 1.6, 1, Display.Fx.SPLIT)
+			after(0.6, listen)
 			after(0.9, func() -> void: you = [false, false, false])
 			_both_banks()
 
@@ -1308,6 +1515,12 @@ func _kicked(side: int, at: Vector2) -> void:
 	snd.ring("save", 0.0, 0.6, at.x)
 	out.say("CAUGHT YOU", "", 1.3, 2, Display.Fx.FLASH)
 	note("kickback")
+
+
+func _set_cross(on: bool) -> void:
+	if sim.cross_on == on or not stage.growth.has(Growth.POINTS): return
+	sim.cross_on = on
+	snd.hit("points", 0.6, 1.0, -4.0)
 
 
 func _set_fork(on: bool) -> void:
@@ -1746,6 +1959,8 @@ func _hands(dt: float) -> void:
 				_rotate(i)
 		elif _was[i] and not now[i] and st != St.ATTRACT:
 			snd.hit("flip_dn", 0.4, rng.randf_range(0.97, 1.03), -2.0 if i == 0 else 2.0)
+	# the third one goes with the right hand
+	sim.flippers[2].pressed = now[1]
 	_was = now
 	# both hands: get on with it
 	hurry = 3.2 if ((left and right) or (pull and not _opening)) and (st in [St.RISE, St.BONUS, St.OVER] or _confess > 0.0) else 1.0
@@ -1771,7 +1986,7 @@ func nudge(dir: float) -> void:
 	heat += 1.0
 	if heat > 3.1:
 		tilted = true
-		for q in 2: sim.flippers[q].pressed = false
+		for q in 3: sim.flippers[q].pressed = false
 		snd.play("", 0.3)
 		snd.ring("tilt")
 		speak("tilt", 2.6, 7, Display.Fx.NOISE)
@@ -1786,6 +2001,7 @@ func nudge(dir: float) -> void:
 		for b in sim.balls:
 			if b.mode != Sim.Mode.HELD: continue
 			if b.held_by == 96: sim.send(b, b.rail)      # it was a long way up. It goes the way it was going to
+			elif b.held_by == S.SAY: _spit_out(b)
 			else: sim.release(b, Vector2(0, -4))
 		after(1.4, func() -> void: snd.play(_song(level), 2.0), "tilt")
 	elif heat > 2.05:
@@ -1814,6 +2030,17 @@ static func launch_speed(p: float) -> float:
 ## there is a hand on it, and whatever is resting on it comes too.
 func _plunger(dt: float) -> void:
 	var b := sim.waiting()
+	if _struck >= 0.0:
+		_struck_t += dt
+		if b == null and _struck_t > 3.0: _struck = -1.0
+		elif b != null and _struck_t > 0.35:
+			# it came back. There is nothing that far down yet that would let it in
+			if st == St.PLUNGE and power <= 0.0 and _struck < ALOUD:
+				if not _told.has("louder"):
+					_told["louder"] = true
+					snd.say("louder")
+				out.say("SPEAK UP", "HOLD IT LONGER", 2.4, 2)
+			_struck = -1.0
 	if b != null and st == St.PLAY and in_play() <= 1 and not wizard:
 		# it rolled back down: you get to try that again
 		st = St.PLUNGE
@@ -1868,6 +2095,12 @@ func update(real: float) -> void:
 	_spinners()
 	# the glass is on its side for as long as the tower stands
 	if level == Levels.BABEL: out.tint_goal = (Levels.DATA[level].disp as Color).lerp(Levels.HELD.disp, stage.held)
+	# it moves its lips when it says something, and shuts them when nobody comes
+	stage.mouth.voice = (0.30 + 0.70 * absf(sin(_time * 14.3) * cos(_time * 9.1 + 0.6))) if snd.talking > 0.0 else 0.0
+	stage.mouth.smile = 0.30 + 0.26 * knocks
+	if mouth_t > 0.0:
+		if not riding() and st == St.PLAY: mouth_t -= dt
+		if mouth_t <= 0.0: hush()
 	if st == St.PLAY and not tilted:
 		_trying += dt
 		if save_t > 0.0 and not riding(): save_t = maxf(save_t - dt, 0.0)
@@ -2026,7 +2259,7 @@ func _demo_ball() -> void:
 			sim.set_tag("up_post", true)
 			b.p = Vector2(Layout.PLUNGER_X, Layout.PLUNGER_Y)
 			b.v = Vector2.ZERO
-			sim.strike(launch_speed(rng.randf()))
+			sim.strike(launch_speed(rng.randf_range(0.0 if _door(0) else (WHISPER + 0.02 if _door(1) else ALOUD + 0.02), 1.0)))
 			after(3.0, func() -> void: sim.set_tag("up_post", false))
 		2: sim.send(b, Layout.Way.LIFT)
 
@@ -2207,6 +2440,7 @@ func _listen(dt: float) -> void:
 	snd.loop("roll", clampf(fast / 26.0, 0.0, 1.0) * 0.55 if on else 0.0, 0.7 + fast / 40.0)
 	snd.loop("rail", clampf(rail / 14.0, 0.0, 1.0) * 0.45 if on else 0.0, 0.7 + rail / 30.0)
 	snd.loop("lift", 0.62 if lifting and on else 0.0, pow(2.0, snd.key / 12.0))
+	snd.loop("belt", 0.55 * clampf(sim.belt * 1.3, 0.0, 1.0) if on else 0.0, 0.70 + 0.30 * sim.belt)
 	if snd.talking > 0.0:
 		stage.face.talk = 0.45 + 0.55 * absf(sin(_time * 17.0) * sin(_time * 7.3))
 	stage.rig.push = lerpf(stage.rig.push, stage.rig.push_goal, 1.0 - exp(-dt * 2.6))

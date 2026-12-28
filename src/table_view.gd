@@ -36,6 +36,17 @@ var up_post: MeshInstance3D
 var sling_kick := PackedFloat32Array([0, 0])
 var sling_nodes: Array[MeshInstance3D] = []
 var sling_mats: Array[ShaderMaterial] = []
+var growth: Growth                           # how much of all this is there yet
+var arms: Array[Arm] = []
+var _burst := PackedFloat32Array([0, 0, 0, 0, 0, 0, 0, 0])
+var ripe := PackedFloat32Array([0, 0])       # how near each of the two that are rolled up is to opening
+var _ready_ := PackedFloat32Array([0, 0])
+var _jolt := PackedFloat32Array([0, 0])
+var _hand_was := 0.0
+var _stretch := 0.0
+var mat_edge: ShaderMaterial
+var _soft: Array[ShaderMaterial] = []        # metal, while it grows
+var _soft_edge: Array[ShaderMaterial] = []
 var ramp_mats: Array[ShaderMaterial] = []
 var ramp_lit := PackedFloat32Array([0, 0])
 var _asked := PackedFloat32Array([0, 0])
@@ -43,8 +54,8 @@ var kick_plates: Array[MeshInstance3D] = []
 var apron_mats: Array[ShaderMaterial] = []
 
 
-func setup(l: Layout, s: Sim, lp: Lamps) -> void:
-	layout = l; sim = s; lamps = lp
+func setup(l: Layout, s: Sim, lp: Lamps, gr: Growth) -> void:
+	layout = l; sim = s; lamps = lp; growth = gr
 	mat_field = Mats.art(Mats.make("playfield", {"signs": Mats.t("res://assets/art/signs.png")}))
 	mat_ball = Mats.art(Mats.make("ball"))
 	mat_gold = Mats.art(Mats.make("ball", {"coat": Color("ffb52a"), "metal": 1.0, "glow": Color(1.0, 0.72, 0.25)}))
@@ -97,6 +108,7 @@ func _walls() -> void:
 	var shell := Geo.new()
 	var wire := Geo.new()
 	for w: Dictionary in layout.walls_visual:
+		if (w.kind as String).begins_with("arm"): continue          # (those come with the ramps)
 		match w.kind:
 			"shell":
 				shell.wall(w.pts, w.r, w.h, -0.05, 0.05)
@@ -112,7 +124,7 @@ func _walls() -> void:
 	# posts with rubber rings
 	var post := Geo.new()
 	for p in layout.prims:
-		if p.shape == Layout.Shape.CIRCLE and p.mat == Layout.Mat.RUBBER and p.tag != "up_post":
+		if p.shape == Layout.Shape.CIRCLE and p.mat == Layout.Mat.RUBBER and p.tag != "up_post" and not p.tag.begins_with("bud"):
 			var at := Geo.w3(p.a)
 			post.tint = Color(0, 0, 1)
 			post.lathe(at, PackedVector2Array([Vector2(p.r * 0.55, 0), Vector2(p.r * 0.55, 0.14), Vector2(p.r, 0.16), Vector2(p.r * 1.06, 0.24), Vector2(p.r, 0.32), Vector2(p.r * 0.55, 0.34)]), 14)
@@ -175,11 +187,34 @@ static func _round_poly(p: PackedVector2Array, r: float, n: int) -> PackedVector
 	return out
 
 
+## The two big ramps. They are not there from the beginning: each of them unrolls from one
+## end to the other, and every bit of it knows when it is its turn (Geo.born)
+class Arm:
+	var length := 1.0                        # of all of it, with a little to spare
+	var path: PackedVector3Array
+	var step := 0.08
+	var trough: MeshInstance3D
+	var edge: MeshInstance3D
+	var steel: MeshInstance3D
+	var walls: MeshInstance3D                # where it begins. These come up through the wood
+	var roll: Node3D                         # what is not unrolled yet
+	var grown := -1.0
+
+
 func _ramps() -> void:
+	mat_edge = Mats.make("rail", {"tint": Vector3(0.1, 0.1, 0.1), "use_line": 0.3, "edge_glow": 3.0})
+	for i in 2:
+		_soft.append(Mats.art(Mats.make("sprout", {"tint": Vector3(0.32, 0.32, 0.36), "use_line": 0.18, "edge_glow": 0.10, "gloss": 1.6, "chrome": 1.0})))
+		_soft_edge.append(Mats.make("sprout", {"tint": Vector3(0.1, 0.1, 0.1), "use_line": 0.3, "edge_glow": 3.0}))
 	for ri in 2:
 		var sg := -1.0 if ri == 0 else 1.0
 		var rl := layout.rails[ri]
 		var pts := rl.pts
+		var arm := Arm.new()
+		arm.path = pts
+		arm.step = rl.step
+		arm.length = rl.length + 0.5
+		var due := func(i: int) -> float: return i * rl.step / arm.length
 		# the plastic trough runs until the top of the turn
 		var cut := 0
 		for i in pts.size():
@@ -211,40 +246,154 @@ func _ramps() -> void:
 		for i in rows.size() - 1:
 			for j in 8:
 				if j != 1 and j != 6: ch.quad(rows[i][j], rows[i][j + 1], rows[i + 1][j + 1], rows[i + 1][j])
+		edge.born(0.0, due.call(cut))
 		edge.tube(lft, 0.042, 8)
 		edge.tube(rgt, 0.042, 8)
 		var m := Mats.make("ramp", {"use_b": 0.0})
 		m.render_priority = 1
 		ramp_mats.append(m)
-		_mi(ch.commit(), m)
-		_mi(edge.commit(), Mats.make("rail", {"tint": Vector3(0.1, 0.1, 0.1), "use_line": 0.3, "edge_glow": 3.0}))
+		arm.trough = _mi(ch.commit(), m)
+		arm.edge = _mi(edge.commit(), mat_edge)
 		# a steel tongue lies on the wood where the ball rolls up
 		var steel := Geo.new()
 		var hw0 := _ramp_half(13.0)
 		var tongue := []
+		steel.born(0.0, 0.0)
 		for q: Array in [[12.72, 0.006, 0.86], [13.05, 0.020, 0.97], [13.42, 0.055, 0.98]]:
 			tongue.append([steel.vert(Geo.w3(Vector2(-hw0 * q[2] + 2.90 * sg, q[0]), q[1]), Vector3(0, 1, 0.12).normalized()), steel.vert(Geo.w3(Vector2(hw0 * q[2] + 2.90 * sg, q[0]), q[1]), Vector3(0, 1, 0.12).normalized())])
 		for k in 2: steel.quad(tongue[k][0], tongue[k][1], tongue[k + 1][1], tongue[k + 1][0])
 		# the wire that brings the ball home
+		steel.born(due.call(cut - 1), due.call(pts.size()))
 		Works.wires(steel, pts, cut - 1, pts.size(), 18)
-		# and what holds all of it up in the air
+		# and what holds all of it up in the air. Each post is there just before it is needed
+		var stand := func(i: int) -> void: steel.born(due.call(i) - 0.05, due.call(i))
 		for y: float in [14.45, 15.15]:
 			var i := _along(pts, y, 0, cut)
+			stand.call(i)
 			for side: float in [-1.0, 1.0]:
 				Works.post(steel, Vector2(pts[i].x + (_ramp_half(y) + 0.10) * side, y), 0.0, pts[i].z + 0.50)
 		var neck := _along(pts, 16.3, 0, cut)
-		var arm := Vector2(4.2 * sg, 15.62)
-		Works.post(steel, arm, 0.60, pts[neck].z + 0.10)
-		steel.tube(PackedVector3Array([Geo.w3(arm, pts[neck].z + 0.05), Geo.w3(Vector2(pts[neck].x + 0.46 * sg, 16.3), pts[neck].z + 0.05)]), 0.048, 8)
+		var at := Vector2(4.2 * sg, 15.62)
+		stand.call(neck)
+		Works.post(steel, at, 0.60, pts[neck].z + 0.10)
+		steel.tube(PackedVector3Array([Geo.w3(at, pts[neck].z + 0.05), Geo.w3(Vector2(pts[neck].x + 0.46 * sg, 16.3), pts[neck].z + 0.05)]), 0.048, 8)
 		var top := int(rl.top / rl.step)
+		stand.call(top)
 		Works.post(steel, Vector2(4.2 * sg, 17.52), 0.52, pts[top].z - 0.05)
 		for y: float in [15.0, 12.9, 10.8, 9.0]:
 			var i := _along(pts, y, top, pts.size())
 			var foot := Vector2(5.40 * sg if ri == 0 else 5.37 * sg, y)
+			stand.call(i)
 			Works.post(steel, foot, 0.93 if ri == 0 else 0.68, pts[i].z + 0.02, 0.052)
 			steel.tube(PackedVector3Array([Geo.w3(foot, pts[i].z - 0.03), Geo.w3(Vector2(pts[i].x + 0.17 * sg, y), pts[i].z - 0.03)]), 0.042, 8)
-		Works.post(steel, Vector2(4.36 * sg, 6.62), 0.62, pts[_along(pts, 6.8, top, pts.size())].z + 0.20, 0.052)
-		_mi(steel.commit(), mat_metal)
+		var last := _along(pts, 6.8, top, pts.size())
+		stand.call(last)
+		Works.post(steel, Vector2(4.36 * sg, 6.62), 0.62, pts[last].z + 0.20, 0.052)
+		arm.steel = _mi(steel.commit(), mat_metal)
+		# the two walls you shoot between
+		var w := Geo.new()
+		for q: Dictionary in layout.walls_visual:
+			if q.kind == "arm%d" % ri: w.wall(q.pts, q.r, q.h, 0.0)
+		arm.walls = _mi(w.commit(), mat_rail)
+		arm.roll = _roll(m)
+		arms.append(arm)
+
+
+## A ramp that has not been unrolled: the same plastic, wound up like the head of a fern. Its
+## winding is the kind that looks the same however small it gets, so to unroll it, it only has
+## to shrink. (Seen from its axis: it lies on the origin, and unrolls along -z)
+const CURL := 0.42
+
+func _roll(m: ShaderMaterial) -> Node3D:
+	var n := Node3D.new()
+	add_child(n)
+	var g := Geo.new()
+	var e := Geo.new()
+	var rows := []
+	var rims := [PackedVector3Array(), PackedVector3Array()]
+	var N := 92
+	var turns := 2.75
+	for i in N + 1:
+		var u := float(i) / N
+		# from the wood, where it is as big as it gets, round and round into the middle
+		var a := -PI * 0.5 - TAU * turns * u
+		var r := CURL * exp(-0.200 * TAU * turns * u)
+		var half := lerpf(0.50, 0.36, u)
+		var out := Vector3(0.0, sin(a), cos(a))
+		var row := []
+		for x: float in [-1.0, -0.5, 0.0, 0.5, 1.0]:
+			row.append(g.vert(Vector3(x * half, CURL, 0.0) + out * r, out, Vector2(x, -40.0 - u * 5.0)))
+		for s in 2: rims[s].append(Vector3((s * 2.0 - 1.0) * half, CURL, 0.0) + out * r)
+		rows.append(row)
+	for i in N:
+		for j in 4: g.quad(rows[i][j], rows[i][j + 1], rows[i + 1][j + 1], rows[i + 1][j])
+	for s in 2: e.tube(rims[s], 0.040, 7, 0.55)
+	_mi(g.commit(), m, n)
+	_mi(e.commit(), mat_edge, n)
+	return n
+
+
+## how far the one on this side has got: 0 all rolled up, 1 all there
+func _grow_arm(i: int, delta: float) -> void:
+	var a := arms[i]
+	var g := growth.at[Growth.ARM_L + i]
+	_jolt[i] = maxf(_jolt[i] - delta * 2.2, 0.0)
+	_ready_[i] = move_toward(_ready_[i], ripe[i], delta * 1.6)
+	a.roll.visible = g < 1.0
+	if g < 1.0: _place_roll(i, g)
+	if g == a.grown: return
+	a.grown = g
+	var done := g >= 1.0
+	var far := smoothstep(0.0, 1.0, g)
+	for m: MeshInstance3D in [a.trough, a.edge, a.steel, a.walls]: m.visible = g > 0.0
+	ramp_mats[i].set_shader_parameter("front", 1000.0 if done else far * a.length)
+	a.steel.material_override = mat_metal if done else _soft[i]
+	a.edge.material_override = mat_edge if done else _soft_edge[i]
+	for m: ShaderMaterial in [_soft[i], _soft_edge[i]]: m.set_shader_parameter("front", far)
+	a.walls.position.y = lerpf(-0.56, 0.0, smoothstep(0.02, 0.22, g))
+
+
+func _place_roll(i: int, g: float) -> void:
+	var a := arms[i]
+	var sg := -1.0 if i == 0 else 1.0
+	# in its pocket: it stands a bit sideways, so that one can see it is wound up, and never quite still
+	var t := lamps.time + i * 2.4
+	var big := 1.0 + 0.16 * _ready_[i] + 0.10 * _jolt[i] * sin(_jolt[i] * 26.0)
+	var here := Transform3D(Basis(Vector3.UP, -sg * (0.85 - 0.35 * _ready_[i]) + 0.10 * sin(t * 0.9)) * Basis(Vector3.RIGHT, 0.05 * sin(t * 1.3) - 0.35 * _jolt[i]), Geo.w3(Layout.BUDS[i], 0.0) + Vector3(0, 0, CURL * 0.2))
+	here.basis = here.basis.scaled(Vector3(big * 0.92, big, big))
+	if g > 0.0:
+		# and on its way, as far as it has come: smaller and smaller, until there is nothing left to unroll
+		var s := smoothstep(0.0, 1.0, g) * a.length
+		var k := clampf(s / a.step, 0.0, a.path.size() - 1.001)
+		var p := a.path[int(k)].lerp(a.path[int(k) + 1], k - int(k))
+		var q0 := a.path[maxi(int(k) - 3, 0)]
+		var q1 := a.path[mini(int(k) + 3, a.path.size() - 1)]
+		var fwd := (Vector3(q1.x, q1.z, -q1.y) - Vector3(q0.x, q0.z, -q0.y)).normalized()
+		var side := fwd.cross(Vector3.UP).normalized()
+		var r := lerpf(1.18, 0.30, pow(clampf(s / a.length, 0.0, 1.0), 0.7)) * (1.0 - smoothstep(0.93, 1.0, s / a.length))
+		var there := Transform3D(Basis(side, side.cross(fwd), -fwd).scaled(Vector3.ONE * maxf(r, 0.001)), Vector3(p.x, p.z + 0.02, -p.y))
+		var w := smoothstep(0.0, 0.16, g)
+		here = Transform3D(Basis(here.basis.orthonormalized().get_rotation_quaternion().slerp(there.basis.orthonormalized().get_rotation_quaternion(), w)).scaled(Vector3.ONE * lerpf(big, maxf(r, 0.001), w)), here.origin.lerp(there.origin, w))
+	a.roll.transform = here
+
+
+## a knob in the wall, that turns out to be the end of something
+func _grow_hand(delta: float) -> void:
+	var g := growth.at[Growth.HAND]
+	var n := flips[2]
+	n.visible = g > 0.0
+	if g <= 0.0: return
+	# it stretches, and shakes itself when it is done
+	if g >= 1.0 and _hand_was < 1.0: _stretch = 1.0
+	_hand_was = g
+	_stretch = maxf(_stretch - delta * 1.5, 0.0)
+	var s := smoothstep(0.0, 1.0, g)
+	n.scale = Vector3(lerpf(0.10, 1.0, s) + 0.14 * sin((1.0 - _stretch) * 16.0) * _stretch, minf(g * 6.0, 1.0), lerpf(0.85, 1.0, s))
+	n.rotation.y += 0.35 * sin((1.0 - _stretch) * 21.0) * _stretch * _stretch
+
+
+## somebody has bumped into the one that is still rolled up
+func bump(i: int) -> void: _jolt[i] = 1.0
 
 
 ## half as wide as the trough is there
@@ -260,9 +409,8 @@ static func _along(pts: PackedVector3Array, y: float, from: int, to: int) -> int
 	return best
 
 
-func _flip_outline(r0: float, r1: float, n := 9) -> PackedVector2Array:
+func _flip_outline(r0: float, r1: float, L := Layout.FLIP_LEN, n := 9) -> PackedVector2Array:
 	var out := PackedVector2Array()
-	var L := Layout.FLIP_LEN
 	var b := asin((r0 - r1) / L)
 	for i in n + 1:
 		var a := lerpf(PI * 0.5 - b, PI * 1.5 + b, float(i) / n)
@@ -274,16 +422,21 @@ func _flip_outline(r0: float, r1: float, n := 9) -> PackedVector2Array:
 
 
 func _flippers() -> void:
-	for side: float in [1.0, -1.0]:
+	# left, right, and a third one that grows out of the wall later on. It is smaller, and very keen
+	for i in 3:
+		var at := Vector2(Layout.FLIP_PIVOT.x * (1.0 if i > 0 else -1.0), Layout.FLIP_PIVOT.y) if i < 2 else Layout.HAND
+		var r0 := Layout.FLIP_R0 if i < 2 else Layout.HAND_R0
+		var r1 := Layout.FLIP_R1 if i < 2 else Layout.HAND_R1
+		var far := Layout.FLIP_LEN if i < 2 else Layout.HAND_LEN
 		var n := Node3D.new()
-		n.position = Geo.w3(Vector2(-Layout.FLIP_PIVOT.x * side, Layout.FLIP_PIVOT.y))
+		n.position = Geo.w3(at)
 		add_child(n)
 		flips.append(n)
 		var g := Geo.new()
 		g.tint = Color(1, 0, 0)
-		g.slab(_flip_outline(Layout.FLIP_R0, Layout.FLIP_R1), 0.10, 0.30, 0.05)
+		g.slab(_flip_outline(r0, r1, far), 0.10, 0.30, 0.05)
 		g.tint = Color(0, 0, 1)
-		g.slab(_flip_outline(Layout.FLIP_R0 - 0.075, Layout.FLIP_R1 - 0.06), 0.06, 0.44, 0.05)
+		g.slab(_flip_outline(r0 - 0.075, r1 - 0.05, far), 0.06, 0.44, 0.05)
 		g.tint = Color(0, 0, 0)
 		g.lathe(Vector3(0, 0, 0), PackedVector2Array([Vector2(0.13, 0.48), Vector2(0.13, 0.56), Vector2(0.09, 0.6), Vector2(0.001, 0.6)]), 16)
 		_mi(g.commit(), mat_flip, n)
@@ -458,13 +611,25 @@ func set_motif(old: int, new: int) -> void:
 		m.set_shader_parameter("mot_d1", b[3])
 
 
+## a letter that nobody has ever seen before
+func burst(i: int) -> void: _burst[i] = 1.0
+
+
 func update(delta: float) -> void:
-	for i in 2:
+	for i in 3:
 		var f := sim.flippers[i]
 		flips[i].rotation.y = f.th if i == 0 else PI - f.th
+	_grow_hand(delta)
 	for i in 8:
 		target_up[i] = move_toward(target_up[i], target_goal[i], delta * (9.0 if target_goal[i] < target_up[i] else 4.0))
 		targets[i].position.y = (target_up[i] - 1.0) * 0.66
+		if _burst[i] > 0.0:
+			# the first time it comes up it comes up too far, and has to look where it is
+			_burst[i] = maxf(_burst[i] - delta * 1.3, 0.0)
+			var u := 1.0 - _burst[i]
+			targets[i].position.y += 0.30 * sin(minf(u * 3.2, 1.0) * PI) * _burst[i]
+			targets[i].rotation = Vector3(0.0, 0.0, 0.20 * sin(u * 34.0) * _burst[i] * _burst[i])
+			target_mats[i].set_shader_parameter("lit", _burst[i] * 1.6)
 	for i in 2:
 		spin_a[i] += spin_v[i] * delta
 		spin_v[i] *= exp(-delta * 1.1)
@@ -482,6 +647,8 @@ func update(delta: float) -> void:
 		# its own arrows run when the one in front of it is lit
 		_asked[i] = move_toward(_asked[i], 1.0 if lamps.wanted(Cues.SHOTS["ramp_l" if i == 0 else "ramp_r"][0]) else 0.0, delta * 3.0)
 		ramp_mats[i].set_shader_parameter("call", _asked[i])
+		works.called[i] = _asked[i]
+		_grow_arm(i, delta)
 	works.update(delta)
 	up_post.position.y = lerpf(up_post.position.y, 0.0 if sim.tag_on("up_post") else -0.6, 1.0 - exp(-delta * 12.0))
 	_update_balls(delta)

@@ -7,9 +7,11 @@ uniform float gloss = 1.0;
 uniform float lit = 0.0;
 uniform float edge_glow = 0.8;
 uniform float bright = 1.0;
+uniform float coil = 0.0;        // something soft: how far it is drawn out. UV2.y says how much of that each bit of it does
 varying vec3 wp;
 varying vec3 wn;
 void vertex() {
+	VERTEX.y += UV2.y * coil;
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	wn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 }

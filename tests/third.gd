@@ -1,12 +1,15 @@
 extends SceneTree
 ## The ramp up the nose: how fine does the timing have to be, next to the others?
 ## Feeds each flipper in several ways, flips at every possible moment, and says
-## how many milliseconds of the stroke lead where.
+## how many milliseconds of the stroke lead where. feed=trap,drop: only those, so that
+## several can run side by side.
 func _init() -> void:
 	var lay := Layout.new()
 	var tot := {}
 	var sp := []
-	for feed in ["trap", "inlane", "drop", "roll"]:
+	var feeds := PackedStringArray(["trap", "inlane", "drop", "roll"])
+	for s in OS.get_cmdline_user_args(): if s.begins_with("feed="): feeds = s.substr(5).split(",")
+	for feed in feeds:
 		for side in 2:
 			var n := {}
 			for k in 280: run(lay, feed, side, (0.45 if feed == "trap" else 0.0) + k * 0.0025, n, sp)

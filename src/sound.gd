@@ -26,9 +26,9 @@ const SONGS := {
 	"together": [132.0, 64.0, ["bed"]],
 	"over": [72.0, 28.0, ["all"]],
 }
-const LONG: Array[String] = ["applause", "bank", "coin", "collapse", "comet", "cue", "cue_done", "dot", "drain", "everyone", "extra", "fade", "fanfare", "faraway", "flare", "floor", "flyby", "founded", "hole", "jackpot", "lanes", "levelup", "lid", "lock", "logo", "moon", "omen", "push", "rain", "ramp_done", "ratchet", "sand", "save", "skill", "start", "static", "super", "swirl", "think", "thunder", "tilt", "total", "unwind", "welcome"]
-const SHORT: Array[String] = ["bump0", "bump1", "bump2", "combo", "drop", "flap", "flip_dn", "flip_up", "give", "glitch", "gold", "heart", "home", "honest", "kickout", "knock", "knocker", "lane", "launch", "letter0", "letter1", "letter2", "letter3", "letter4", "lift", "metal0", "metal1", "move", "nose", "ok", "orbit", "petal", "plank", "pull", "rail", "ramp", "reset", "roll", "rubber", "signal", "sling", "slip", "spin", "stack", "stone", "target", "thud", "tick", "twang", "warn", "waver"]
-const LOOPS: Array[String] = ["roll", "rail", "rain", "lift"]
+const LONG: Array[String] = ["applause", "bank", "bloom", "coin", "collapse", "comet", "cue", "cue_done", "dot", "drain", "everyone", "extra", "fade", "fanfare", "faraway", "flare", "floor", "flyby", "founded", "hole", "jackpot", "lanes", "levelup", "lid", "lock", "logo", "moon", "omen", "push", "rain", "ramp_done", "ratchet", "sand", "save", "skill", "start", "static", "super", "swirl", "think", "thunder", "tilt", "total", "unroll", "unwind", "welcome"]
+const SHORT: Array[String] = ["belt", "boing", "bump0", "bump1", "bump2", "combo", "drop", "flap", "flip_dn", "flip_up", "give", "glitch", "gold", "gulp", "heart", "home", "honest", "kickout", "knock", "knocker", "lane", "latch", "launch", "letter0", "letter1", "letter2", "letter3", "letter4", "lift", "metal0", "metal1", "move", "nose", "ok", "orbit", "petal", "plank", "points", "pull", "rail", "ramp", "reset", "roll", "rubber", "signal", "sling", "slip", "spin", "spit", "spring", "sprout", "squeak", "stack", "stamp", "stone", "target", "thud", "tick", "twang", "warn", "waver"]
+const LOOPS: Array[String] = ["roll", "rail", "rain", "lift", "belt"]
 const PANS := 5
 
 var key := 2                        # semitones above C the current level sits

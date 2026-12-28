@@ -7,9 +7,21 @@ uniform float body = 0.10;
 uniform float rim = 0.9;
 uniform float lit = 0.0;         // its own light, for things that answer
 uniform vec4 tint : source_color = vec4(0.0);
+uniform vec2 fold = vec2(0.0);   // petals round a middle: how far away from it they start, and how far they have shut
 varying vec3 wp;
 varying vec3 wn;
 void vertex() {
+	if (fold.y > 0.0) {
+		vec2 out_ = normalize(VERTEX.xz);
+		float along = (length(VERTEX.xz) - fold.x) * (1.0 + 0.95 * smoothstep(0.3, 2.2, fold.y));      // long enough to meet
+		float bow = fold.y * (0.55 + 0.45 * clamp(along / 0.6, 0.0, 1.0));       // they curl as they shut
+		mat2 turn = mat2(vec2(cos(bow), sin(bow)), vec2(-sin(bow), cos(bow)));
+		vec2 q = turn * vec2(along, VERTEX.y);
+		vec2 m = turn * vec2(dot(NORMAL.xz, out_), NORMAL.y);
+		vec2 side = NORMAL.xz - out_ * dot(NORMAL.xz, out_);
+		VERTEX = vec3(out_.x * (fold.x + q.x), q.y, out_.y * (fold.x + q.x));
+		NORMAL = vec3(out_.x * m.x + side.x, m.y, out_.y * m.x + side.y);
+	}
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	wn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 }

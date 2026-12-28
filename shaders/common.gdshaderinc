@@ -32,6 +32,11 @@ const float LB_SCALE = 4.0;
 vec2 tbl(vec3 w) { return vec2(w.x, -w.z); }
 vec2 tuv(vec2 p) { return vec2((p.x + 8.55) / 18.0, (26.0 - p.y) / 27.0); }     // Layout.MAP
 
+// where its mouth is (Layout.MOUTH), and the line it follows when it smiles
+const vec2 MOUTH = vec2(0.0, 12.62);
+const vec2 MOUTH_HALF = vec2(0.90, 0.36);
+float lip_mid(float u, float smile) { return smile * (u * u - 0.40); }
+
 float wiped(vec2 p) { return smoothstep(-0.12, 0.12, wipe.z - distance(p, wipe.xy)); }
 float wipe_edge(vec2 p) {
 	float d = wipe.z - distance(p, wipe.xy);

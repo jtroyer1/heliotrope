@@ -24,6 +24,7 @@ var _rod: Node3D
 var _spring: MeshInstance3D
 var _hatch: MeshInstance3D
 var _petals: Array[ShaderMaterial] = []      # round the ears, two rows each, the left ear first
+var opened := 1.0                            # before it can hear, both ears are buds
 var _hears := PackedFloat32Array([0, 0])     # how much each ear is hearing just now
 var _flaps: Array[Node3D] = []               # side, right ear, left ear
 var _flap := PackedFloat32Array([0, 0, 0])
@@ -38,6 +39,14 @@ var _orbit := 0.0
 var _disc: Node3D
 var _vane: Node3D
 var _vane_at := 0.0
+var crossed := 0.0                           # how much of the crossing there is
+var _cross: MeshInstance3D
+var _cross_soft: ShaderMaterial
+var _points: Node3D                          # the blade in the left ramp
+var _points_at := 0.0
+var beads: Array[ShaderMaterial] = []        # small lamps along both ramps, and along wherever they lead
+var _strings: Array[MeshInstance3D] = []
+var called := PackedFloat32Array([0, 0])     # somebody ought to go up this one
 var _pistons: Array[Node3D] = []
 var _up := PackedFloat32Array([0, 0])
 var _tray: Array[MeshInstance3D] = []
@@ -66,6 +75,8 @@ func setup(l: Layout, s: Sim, ball: ShaderMaterial, metal: ShaderMaterial, shell
 	_gears()
 	_attic()
 	_fork()
+	_crossing()
+	_beads()
 	_outlanes()
 	_waiting()
 
@@ -97,6 +108,7 @@ const WIRE := 0.046
 
 static func wires(g: Geo, pts: PackedVector3Array, from: int, to: int, hoops := 18) -> void:
 	var tr := [PackedVector3Array(), PackedVector3Array(), PackedVector3Array(), PackedVector3Array()]
+	var life := g.span                       # if this grows, the hoops come when it is their turn
 	var i := from
 	while i < to:
 		var t := pts[mini(i + 1, pts.size() - 1)] - pts[maxi(i - 1, 0)]
@@ -112,8 +124,12 @@ static func wires(g: Geo, pts: PackedVector3Array, from: int, to: int, hoops := 
 			for k in 9:
 				var a := PI + PI * k / 8.0
 				hoop.append(Geo.w3(p + nn * cos(a) * 0.36, z + 0.27 + sin(a) * 0.31))
+			if life != Vector2.ZERO:
+				var u := lerpf(life.x, life.y, float(i - from) / (to - from))
+				g.born(u, u + 0.004)
 			g.tube(hoop, 0.034, 6)
 		i += 2
+	g.span = life
 	# (five sides look as thick from everywhere. Six or eight do not, and at this size nobody can count them)
 	for q: PackedVector3Array in tr: g.tube(q, WIRE * 1.05, 5)
 
@@ -279,19 +295,20 @@ func _ears() -> void:
 			hem.append(_e3(Layout.ear_at(i, cos(a) * hole, sin(a) * hole, 0.01)))
 		ln.tube(hem, 0.026, 6, 1.0, false)
 		_mi(ln.commit(), _line)
-		# it is a flower too: petals all round, except where the door is
+		# it is a flower too: petals all round
 		var at := Transform3D(Basis(Vector3.RIGHT, Layout.EAR_TILT), _e3(Vector3(Layout.EARS[i].x, Layout.EARS[i].y, Layout.EAR_Z)))
 		for layer in 2:
 			var pt := Geo.new()
 			for k in 17:
 				var deg := 360.0 * (k + 0.5 * layer) / 17.0
-				if deg > 112.0 and deg < 168.0: continue
+				if deg > 112.0 and deg < 168.0: continue          # except where the door is
 				var d := Vector2.from_angle(deg_to_rad(deg))
 				d.x *= sg
 				pt.petal(Geo.w3(d * (Layout.EAR_R - 0.02), -0.03 - 0.05 * layer), d, 0.62 - 0.10 * layer, 0.46, 0.30 - 0.22 * layer, 0.10, 1.0, 6, 9)
-			pt.place(at)
 			var pm := Mats.make("glass", {"use_b": float(layer), "body": 0.34, "rim": 1.1})
-			_mi(pt.commit(), pm)
+			var pn := _mi(pt.commit(), pm)
+			pn.transform = at                        # (they shut round their own middle, so they are turned here and not before)
+			pn.custom_aabb = AABB(Vector3(-2.0, -0.6, -2.0), Vector3(4.0, 2.6, 4.0))
 			_petals.append(pm)
 		# what holds it up
 		var sk := Geo.new()
@@ -511,6 +528,91 @@ func _fork() -> void:
 	_mi(v.commit(), Mats.make("solid", {"edge_glow": 2.0}), _vane)
 
 
+# ------------------------------------------------------------------- the crossing
+## From the top of the left ramp over the whole head and down into the lane on the right. It
+## grows from one end to the other, like everything else here
+func _crossing() -> void:
+	var rl := lay.rails[Layout.Way.CROSS]
+	var n := rl.pts.size()
+	var g := Geo.new()
+	g.born(0.0, 0.97)
+	wires(g, rl.pts, 3, n, 12)
+	# it stands on the guides of the three lanes, and holds on to the wall on its way down
+	for q: Array in [[Vector2(-1.5, 19.98), 0.50, 0.0], [Vector2(1.5, 19.98), 0.50, 0.0]]:
+		var i := rl.pts.size() / 2
+		for k in n: if Vector2(rl.pts[k].x, rl.pts[k].y).distance_to(q[0]) < Vector2(rl.pts[i].x, rl.pts[i].y).distance_to(q[0]): i = k
+		var u := float(i) / n * 0.97
+		g.born(maxf(u - 0.05, 0.0), u)
+		post(g, q[0], q[1], rl.pts[i].z + 0.02, 0.052)
+		g.tube(PackedVector3Array([Geo.w3(q[0], rl.pts[i].z - 0.03), Geo.w3(Vector2(rl.pts[i].x, rl.pts[i].y), rl.pts[i].z - 0.03)]), 0.042, 8)
+	for y: float in [16.0, 14.9]:
+		var i := n - 1
+		for k in range(n / 2, n): if absf(rl.pts[k].y - y) < absf(rl.pts[i].y - y): i = k
+		var u := float(i) / n * 0.97
+		g.born(u - 0.03, u)
+		g.tube(PackedVector3Array([Geo.w3(Vector2(5.30, y), rl.pts[i].z - 0.03), Geo.w3(Vector2(rl.pts[i].x + 0.17, y), rl.pts[i].z - 0.03)]), 0.042, 8)
+	_cross_soft = Mats.art(Mats.make("sprout", {"tint": Vector3(0.32, 0.32, 0.36), "use_line": 0.18, "edge_glow": 0.10, "gloss": 1.6, "chrome": 1.0}))
+	_cross = _mi(g.commit(), _cross_soft)
+	# and the points: a blade that lies on one side or on the other
+	var at := rl.pts[2]
+	_points = _node(Geo.w3(Vector2(at.x - 0.02, at.y + 0.62), at.z + 0.12))
+	var v := Geo.new()
+	v.tint = Color(1, 0, 0)
+	v.slab(PackedVector2Array([Vector2(-0.045, 0.10), Vector2(0.045, 0.10), Vector2(0.012, -0.66), Vector2(-0.012, -0.66)]), 0.0, 0.40, 0.02)
+	v.tint = Color(0, 0, 1)
+	v.lathe(Vector3.ZERO, PackedVector2Array([Vector2(0.08, -0.05), Vector2(0.08, 0.48), Vector2(0.04, 0.53), Vector2(0.001, 0.53)]), 12)
+	_mi(v.commit(), Mats.make("solid", {"edge_glow": 2.0}), _points)
+
+
+## Small lamps along each ramp and along both of the ways it can lead, so that one sees from
+## the flippers where a ball would end up
+func _beads() -> void:
+	for i in 2:
+		var ramp := lay.rails[i]
+		var sg := -1.0 if i == 0 else 1.0
+		var other := lay.rails[ramp.fork]
+		var g := Geo.new()
+		var from := int(0.5 / ramp.step)
+		var gap := 0.34
+		for q: Array in [[ramp, 0.5, ramp.fork_s, 0.0, 0.0], [ramp, ramp.fork_s + gap, ramp.length, 0.0, 1.0], [other, gap, other.length - (0.0 if i == 0 else 0.6), ramp.fork_s, 2.0]]:
+			var rl: Layout.Rail = q[0]
+			var s: float = q[1]
+			while s < q[2]:
+				var k := clampi(int(s / rl.step), 1, rl.pts.size() - 2)
+				var p := rl.pts[k]
+				var t := rl.pts[k + 1] - rl.pts[k - 1]
+				# on the side that looks at you: outside on the way up, below on the way across
+				var nn := Vector2(t.y, -t.x).normalized()
+				if nn.dot(Vector2(sg * 0.5 if q[4] < 1.5 else 0.0, -1.0)) < 0.0: nn = -nn
+				var trough := rl == ramp and s < ramp.fork_s + 1.0
+				var half := (TableView._ramp_half(p.y) + 0.07) if trough else 0.40
+				var at := Geo.w3(Vector2(p.x, p.y) + nn * half, p.z + (0.50 if trough else 0.27))
+				var was := g.v.size()
+				g.sphere(at, 0.052, 8, 6)
+				for z in range(was, g.v.size()):
+					g.uv[z] = Vector2(s + q[3], q[4])
+					g.uv2[z] = Vector2(s / rl.length if q[4] > 1.5 else 0.0, 0.0)
+				s += gap
+		var m := Mats.make("beads")
+		beads.append(m)
+		_strings.append(_mi(g.commit(), m))
+
+
+func _throw(delta: float) -> void:
+	_cross.visible = crossed > 0.0
+	_points.visible = crossed > 0.0
+	if crossed > 0.0:
+		_cross.material_override = _metal if crossed >= 1.0 else _cross_soft
+		_cross_soft.set_shader_parameter("front", smoothstep(0.0, 1.0, crossed))
+	_points_at = move_toward(_points_at, 1.0 if sim.cross_on else 0.0, delta * 7.0)
+	_points.rotation.y = lerpf(-0.50, 0.42, smoothstep(0.0, 1.0, _points_at))
+	for i in 2:
+		_strings[i].visible = crossed >= 1.0
+		if not _strings[i].visible: continue
+		beads[i].set_shader_parameter("thrown", _points_at if i == 0 else _vane_at)
+		beads[i].set_shader_parameter("call", called[i])
+
+
 # ------------------------------------------------------- pistons in the outlanes
 func _outlanes() -> void:
 	for s: float in [-1.0, 1.0]:
@@ -595,7 +697,11 @@ func update(delta: float) -> void:
 			if b.mode == Sim.Mode.RAIL and b.z > -1.0 and b.p.distance_to(Layout.EARS[i]) < 1.5: got = 1.0
 		if got == 0.0 and i == RIGHT and ajar[1] > 0.0: got = 0.25 + 0.2 * sin(_t * 5.0)
 		_hears[i] = lerpf(_hears[i], got, 1.0 - exp(-delta * 6.0))
-		for q in 2: _petals[i * 2 + q].set_shader_parameter("lit", _hears[i] * (0.7 - 0.25 * q))
+		# (a bud lets a ball out if there is one in it, and then it shuts again)
+		var shut := (1.0 - opened) * (1.0 - smoothstep(0.1, 0.9, _hears[i]))
+		for q in 2:
+			_petals[i * 2 + q].set_shader_parameter("lit", _hears[i] * (0.7 - 0.25 * q) + 0.10 * shut)
+			_petals[i * 2 + q].set_shader_parameter("fold", Vector2(Layout.EAR_R - 0.02, shut * (2.50 - 0.22 * q + 0.05 * sin(_t * 1.1 + i * 2.0))))
 	# --- the screw creeps along by itself, and runs when it has something to carry
 	var load_ := false
 	for b in sim.balls:
@@ -621,6 +727,7 @@ func update(delta: float) -> void:
 	# --- the fork
 	_vane_at = move_toward(_vane_at, 1.0 if sim.fork_on else 0.0, delta * 7.0)
 	_vane.rotation.y = lerpf(-0.42, 0.62, smoothstep(0.0, 1.0, _vane_at))
+	_throw(delta)
 	# --- the pistons
 	for i in 2:
 		kicked[i] = maxf(kicked[i] - delta * 3.6, 0.0)

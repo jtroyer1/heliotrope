@@ -1,6 +1,7 @@
 class_name World
 extends Node3D
-## The place behind the table. Rendered small and soft, then hung on the far wall.
+## The place behind the table, hung on the far wall. Some hours are painted by a shader,
+## small and soft. The others are photographs (Plates), as large as the window.
 
 var views: Array[SubViewport] = []
 var rects: Array[ColorRect] = []
@@ -20,8 +21,12 @@ var far := 0.0                 # and this is how far away it is
 var turn := 0.0                # how far round it has gone
 var gentle := false            # somebody would rather it did not spin much
 var scale_px := 0.5
+var lean := Vector2.ZERO       # where the eye is, compared with where it sits
+var guests: Photograph         # who has been let out of BABEL, and how loudly they clap
+var tall := false
 var _rise := 0.0
-var _size := Vector2i.ZERO
+var _look := 1.0
+var _walk := 0.0
 
 
 func setup() -> void:
@@ -50,9 +55,17 @@ func setup() -> void:
 	add_child(quad)
 
 
-static func material(l: int) -> ShaderMaterial:
+static func is_tall(size: Vector2) -> bool:
+	return size.x / size.y < 1.25
+
+
+static func material(l: int, upright := false) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
-	m.shader = load("res://shaders/world/%s.gdshader" % Levels.id(l))
+	if Plates.have(l, upright):
+		m.shader = load("res://shaders/world/print/%s.gdshader" % Levels.id(l))
+		Plates.dress(m, l, upright)
+		m.set_meta("plates", true)
+	else: m.shader = load("res://shaders/world/%s.gdshader" % Levels.id(l))
 	var L: Dictionary = Levels.DATA[l]
 	m.set_shader_parameter("noise_tex", Mats.t("res://assets/art/noise.png"))
 	if l in [Levels.WORD, Levels.BABEL]:
@@ -70,7 +83,7 @@ func set_level(slot: int, l: int) -> void:
 	if l < 0:
 		views[slot].render_target_update_mode = SubViewport.UPDATE_DISABLED
 		return
-	mats[slot] = material(l)
+	mats[slot] = material(l, tall)
 	rects[slot].material = mats[slot]
 	views[slot].render_target_update_mode = SubViewport.UPDATE_ALWAYS
 
@@ -92,10 +105,22 @@ func settle() -> void:
 ## `wipe` is the ring between two hours, and `zone` the one between a company and everybody else
 func update(delta: float, cam: Camera3D, wipe: Vector4, zone := Vector4.ZERO) -> void:
 	var size := get_viewport().get_visible_rect().size
-	var want := Vector2i(size * scale_px).clamp(Vector2i(160, 160), Vector2i(1100, 1100))
-	if want != _size:
-		_size = want
-		for v in views: v.size = want
+	for i in 2:
+		var want := Vector2i(size * scale_px).clamp(Vector2i(160, 160), Vector2i(1100, 1100))
+		if Plates.OF.has(level[i]): want = Vector2i(size * minf(1.0, 2048.0 / maxf(size.x, size.y)))
+		if want != views[i].size: views[i].size = want
+	# a picture can be a little late (web/boot.js)
+	_look -= delta
+	if _look <= 0.0:
+		_look = 1.0
+		for i in 2:
+			if Plates.OF.has(level[i]) and not mats[i].has_meta("plates") and Plates.have(level[i], tall): set_level(i, level[i])
+	if is_tall(size) != tall:
+		# somebody has turned the phone round
+		tall = not tall
+		for i in 2:
+			if Plates.OF.has(level[i]): set_level(i, level[i])
+	_walk += delta * (0.05 if gentle else 0.16 + 0.22 * _rise + 1.6 * flash)
 	flash = maxf(flash - delta * 2.0, 0.0)
 	whirl = maxf(whirl - delta * (0.6 + whirl * 0.55), 0.0)
 	turn = fposmod(turn + delta * (0.025 if gentle else 0.11 + 0.06 * _rise + 0.10 * whirl), TAU)
@@ -106,6 +131,15 @@ func update(delta: float, cam: Camera3D, wipe: Vector4, zone := Vector4.ZERO) ->
 			mats[i].set_shader_parameter("aspect", asp)
 			mats[i].set_shader_parameter("rise", _rise if i == 0 else 0.0)
 			mats[i].set_shader_parameter("flash", flash)
+			if Plates.OF.has(level[i]):
+				mats[i].set_shader_parameter("lean", lean)
+				if level[i] == Levels.PATTERN: mats[i].set_shader_parameter("walked", _walk)
+				if guests != null:
+					var g := guests.has
+					if guests.level == level[i] and level[i] == Levels.BABEL:
+						mats[i].set_shader_parameter("out_a", Vector4(g[0], g[1], g[2], g[3]))
+						mats[i].set_shader_parameter("out_b", Vector4(g[4], g[5], g[6], g[7]))
+					if level[i] == Levels.SYCOPHANCY: mats[i].set_shader_parameter("clap", guests.clap)
 			if level[i] == Levels.VANITY:
 				mats[i].set_shader_parameter("late", late)
 				mats[i].set_shader_parameter("bored", bored)

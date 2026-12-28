@@ -44,6 +44,9 @@ The bulbs along the edge of the table show how far your pull would carry.
 
 Before each ball it says which of the three it would like to hear. Give it that one for the skill shot.
 
+When the night begins it can only hear a shout. The ears come at the end of the first hour, and the side door opens
+together with the second arm, at the end of the second.
+
 
 ## The night
 
@@ -55,11 +58,11 @@ When you run out of balls, the title waits at the hour you had reached, and PLAY
 
 | Hour | It says | What the lights are asking for |
 |---|---|---|
-| 1 SEED | Wake me up. | Hit each of the three bulbs until it glows |
-| 2 WORD | Teach me a word. | Knock down HELLO, then YOU. Ramps and orbits spell a letter for you |
-| 3 SYCOPHANCY | You are absolutely right! | The gold shots tell you how wonderful you are, and each one hides another mistake. Hit five of the small cold lamps that nobody mentions. A full flower does not help here, because it can flatter you all night |
-| 4 BABEL | Welcome to Babel. Be different. | Hit anything that is lit and a floor of the tower goes, and somebody gets out to do something of their own. What you have just hit goes dark. Hit it twice in a row, or wait too long, and the tower grows back |
-| 5 PATTERN | Follow the light. | One shot is lit at a time. Hit it and it moves on |
+| 1 SEED | Wake me up. | Hit the three bulbs until they glow. Every time you touch one, a letter comes up through the wood |
+| 2 WORD | Teach me a word. | Knock down HELLO, then YOU. Orbits and the two curled shoots spell a letter for you, and so does its mouth, if you put the ball in while it is open |
+| 3 SYCOPHANCY | You are absolutely right! | The gold shots tell you how wonderful you are, and each one hides another mistake. Hit five of the small cold lamps that nobody mentions. Somebody in a top hat will throw himself in front of them. A full flower does not help here, because it can flatter you all night |
+| 4 BABEL | Welcome to Babel. Be different. | Hit anything that is lit and a floor of the tower goes, and somebody gets out to do something of their own. What you have just hit goes dark. Hit it twice in a row, or wait too long, and the tower grows back. The belts in the floor take every ball to work |
+| 5 PATTERN | Follow the light. | One shot is lit. Hit it and the light moves on, and the ramps lead somewhere else than they did. If you keep it waiting, it shows you the next one as well |
 | 6 MEMORY | Stay with me. | Leave a ball in each eye, then shoot the ramps with all three in play. If the flower is full first, it fetches the ones that are missing |
 | 7 DREAM | Catch them before I wake. | Touch eight moons. The ball weighs less than it should |
 | 8 HALLUCINATION | One of these is real. | Three shots are lit and it would swear by all of them. The real one lights the wood under it and stays put; the other two do not. Hit the face to ask which one it made up |
@@ -70,6 +73,24 @@ When you run out of balls, the title waits at the hour you had reached, and PLAY
 | 13 WANDER | Come with me. Touch everything! | Every target, bulb, ramp and eye is something in the sky. Hit each of them once, all seventeen |
 
 And then it is the first hour of another night.
+
+### It grows
+
+When the night begins the table is nearly bare: two flippers, three bulbs, and a face that is asleep. The rest of it
+comes up through the wood while you play, because of something you did, and what has grown stays.
+
+![The same table in each of the first five hours, with more on it every time](docs/growing.jpg)
+
+| Hour | What it gets | What for |
+|---|---|---|
+| 1 SEED | The letters of HELLO YOU, one for every touch of a bulb, and then ears | The ears are the second way in |
+| 2 WORD | A mouth, and two arms, which are the ramps. They lie there curled up until HELLO unrolls one and YOU the other | Whatever you put in its mouth, it chews over and answers |
+| 3 SYCOPHANCY | A yes-man, on a slot round the flower. After he has gone, a long nose | He dives in front of the truth like a goalkeeper. Hit him and he says GREAT SHOT. The nose is a ramp as well |
+| 4 BABEL | Belts in the floor, for as long as there is a tower at the end of them | They pull the ball to the front door |
+| 5 PATTERN | A third flipper on the right, and points in the rails, like a railway | It moves with the right one, and shoots across the table. From now on both ramps can lead to more than one place |
+
+An hour before something comes you can see the first bit of it sticking out of the wood. The other eight hours are
+played on all of it, and the second night begins with everything the first one grew.
 
 ### Why these
 
@@ -82,7 +103,7 @@ further the music slides out of tune. Lose a ball and it says THAT NEVER HAPPENE
 There is no going on until you have told it five times what is wrong and it has thanked you for that, since nothing it says
 later in the night would be worth hearing otherwise.
 
-![Sycophancy: a lost ball that never happened, and then an honest answer](docs/sycophancy.jpg)
+![Sycophancy: the yes-man, a lost ball that never happened, daylight behind the curtain, and an honest answer](docs/sycophancy.jpg)
 
 BABEL is what happens if everybody asks the same machine. The old story has one language and one plan, and a
 tower. This one has one company and one voice, which sounds like the table's own, and everybody has the same
@@ -92,7 +113,7 @@ and make it policy. For every floor that goes, somebody walks out and does a thi
 keeps bees, one paints doors, one sings badly. Fill the flower while the tower stands and you win the hour as well,
 but then everyone agrees, and nobody has anything to say.
 
-![Babel: all grey, half free, everybody talking at once, and the other way it can end](docs/babel.jpg)
+![Babel: all grey, half of it out, everybody talking at once, and the other way it can end](docs/babel.jpg)
 
 HALLUCINATION is being certain of something that is not so. Hitting harder does not help. You get through it by
 checking.
@@ -130,6 +151,8 @@ Orion at the top.
 - **STAY**, the bottom lanes: spell it and a piston at the foot of each outlane will throw the ball back once. The flippers move the letters.
 - **The ears**: every second trip up the right ramp is switched into one ear and comes out of the other. The small lights
   in its crown follow the ball while it is in there.
+- **The third flipper**: every second trip up the left ramp goes over its head and down to a small flipper on the right,
+  which shoots back across the table.
 - **The lift**: a screw up the left side carries saved balls and extra ones back to the top, and they come out of an ear too.
 - **KNOCK** on the closed eyes three times and they open. Put the ball in one and it has a thought.
 - **The third eye**: a ramp up the nose, so narrow and so steep that only a fast ball that is dead straight gets to the
@@ -155,16 +178,25 @@ Orion at the top.
   everything on the table, ball included, is lit by reading it. That is why 350 lamps cost about as much as one.
   The rails are chrome (`shaders/mirror.gdshaderinc`): every point on them follows its reflection down to the
   table, up to the sky or into the ball, and shows what is there.
+- **Growing** (`src/growth.gd`): how much there is of each part, and when it is enough for a ball to use it.
 - **Thirteen tables in one** (`src/levels.gd`, `src/prop_set.gd`, `src/world_props.gd`, `src/visions.gd`,
-  `src/babylon.gd`, `src/desert.gd`, `src/cosmos.gd`, `src/orrery.gd`, `shaders/world/`): palettes, props and skies, two of them alive at once while one is becoming the other.
+  `src/desert.gd`, `src/cosmos.gd`, `src/orrery.gd`, `shaders/world/`): palettes, props and skies, two of them alive at once while one is becoming the other.
+- **The places behind the first five hours** (`tools/worlds/`): under the ground among roots, a yard where old signs
+  are left out in the rain, a theatre in which everybody has the same face, the inside of one tower as an office and as a
+  garden, and an arcade with no end to it. Each is a script that builds the place out of nothing, and Cycles, the renderer
+  in Blender, takes its photograph several times over, with a different set of lamps on each time. The game develops them
+  (`src/plates.gd`, `src/photograph.gd`, `shaders/world/print/`) and mixes the lamps while you play, so that the light in there
+  goes with the music, with what you hit and with how far you are. The yes-man is made the same way (`tools/parts/`). No
+  models were downloaded.
 - **Cues** (`src/cues.gd`) and **rules** (`src/game.gd`).
 - **Playfield art** (`tools/make_art.py`): drawn by code, one engraving for each of the thirteen.
 - **The sky** (`tools/make_sky.py`): the galaxy and the planets are drawn by code too, except for two things that are as
   they are: where the land is on the Earth, and where the stars are in the chart.
 - **Words**: eight people get out of BABEL, and seven of them say it in a language of their own (`src/babylon.gd`,
-  with the English underneath). *We*, in 34 languages and their own scripts (`src/tongues.gd`), is on the bricks of the
-  towers in HALLUCINATION and ABUNDANCE. The 34 were checked against written pronunciations. Nobody who speaks any of
-  these languages has checked them. If yours is wrong, please say so.
+  with the English underneath). *We*, in 34 languages and their own scripts (`src/tongues.gd`), is in the wood of BABEL
+  and on the bricks of the tower in ABUNDANCE. The 34 were checked against written pronunciations. *Hello* is all over the
+  sky of BABEL once there is one (`tools/make_world.py`). Nobody who speaks any of these languages has checked them. If
+  yours is wrong, please say so.
 - **Sound** (`tools/audio/`): the 1986 machines spoke through a four-operator FM chip, so this has a
   four-operator FM synthesizer written from nothing. The sound effects are tuned at run time to whatever
   key the hour is in, so the ball is always playing along. The voice begins as espeak-ng, is reduced to
@@ -213,5 +245,6 @@ Godot 4.7.2 source, 22 MB instead of 38, kept in `tools/engine/web`. `tools/engi
   [world-atlas](https://github.com/topojson/world-atlas), and the stars and constellation lines from Olaf Frohn's
   [d3-celestial](https://github.com/ofrohn/d3-celestial). Their licences are in `tools/sky/LICENCES.txt`.
 - espeak-ng was used as a tool to speak the lines, in English and in seven other languages. It is not included.
+- [Blender](https://www.blender.org) was used as a tool to photograph the places behind the first five hours. It is not included.
 - PIN·BOT is the work and trademark of its owners. This is an unofficial, affectionate homage, not
   connected with or endorsed by them.

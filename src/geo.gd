@@ -13,6 +13,7 @@ var col := PackedColorArray()
 var idx := PackedInt32Array()
 var tint := Color.WHITE
 var runs: Array = []           # rings of thin wire: [first vertex, how many, the way it goes, as long as it is thick]
+var span := Vector2.ZERO       # for things that grow: when the two ends of this are born, 0 .. 1 (it goes into the colour's alpha)
 
 
 static func w3(p: Vector2, h := 0.0) -> Vector3:
@@ -22,6 +23,17 @@ static func w3(p: Vector2, h := 0.0) -> Vector3:
 func vert(p: Vector3, nn: Vector3, u := Vector2.ZERO, u2 := Vector2.ZERO) -> int:
 	v.append(p); n.append(nn); uv.append(u); uv2.append(u2); col.append(tint)
 	return v.size() - 1
+
+
+## (nearly 1 is the last thing before it is finished, and 1 is anything that does not grow at all)
+func _born(u: float) -> void:
+	if span != Vector2.ZERO: tint.a = minf(lerpf(span.x, span.y, u), 0.99)
+
+
+## everything from here on is a part of something that grows, from this moment to that one
+func born(from: float, to: float) -> void:
+	span = Vector2(maxf(from, 0.004), maxf(to, 0.004))
+	tint.a = minf(span.x, 0.99)
 
 
 func tri(a: int, b: int, c: int) -> void:
@@ -129,6 +141,7 @@ func lathe(at: Vector3, profile: PackedVector2Array, segs := 24, squash := 1.0, 
 	var m := profile.size()
 	var rows := []
 	for i in m:
+		_born(float(i) / (m - 1))
 		var p := profile[i]
 		var a := profile[maxi(i - 1, 0)]
 		var b := profile[mini(i + 1, m - 1)]
@@ -195,6 +208,7 @@ func tube(pts: PackedVector3Array, r: float, segs := 8, taper := 1.0, caps := tr
 		up = u
 		var rr := r * lerpf(1.0, taper, float(i) / (c - 1))
 		var row := []
+		_born(float(i) / (c - 1))
 		if r < 0.07: runs.append([v.size(), segs + 1, t * rr])
 		for j in segs + 1:
 			var a := TAU * j / segs
@@ -207,6 +221,7 @@ func tube(pts: PackedVector3Array, r: float, segs := 8, taper := 1.0, caps := tr
 	if caps:
 		for e in 2:
 			var i: int = 0 if e == 0 else c - 1
+			_born(float(e))
 			var t := (pts[1] - pts[0]).normalized() * -1.0 if e == 0 else (pts[c - 1] - pts[c - 2]).normalized()
 			var ce := vert(pts[i], t)
 			var ring := []

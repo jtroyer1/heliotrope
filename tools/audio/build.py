@@ -58,7 +58,7 @@ for f in sorted(glob.glob(RAW + "/voice/*.wav")):
 for f in sorted(glob.glob(RAW + "/sfx/*.wav")):
     n = os.path.basename(f)[:-4]
     sr, x = wavfile.read(f)
-    long_ = n not in ("roll", "rail", "lift") and (x.ndim == 2 or len(x) / sr > LONG)
+    long_ = n not in ("roll", "rail", "lift", "belt") and (x.ndim == 2 or len(x) / sr > LONG)
     man["sfx"][n] = "mp3" if long_ else "wav"
     if not old(f"{NAT}/sfx/{n}.{'ogg' if long_ else 'wav'}", f) and not old(f"{WEB}/sfx/{n}.{man['sfx'][n]}", f):
         continue
@@ -70,7 +70,7 @@ for f in sorted(glob.glob(RAW + "/sfx/*.wav")):
         else:
             jobs.append(("-i", f, "-c:a", "libmp3lame", "-q:a", "4", f"{WEB}/sfx/{n}.mp3"))
     else:
-        rate = "44100" if n in ("roll", "rail", "lift") else "32000"
+        rate = "44100" if n in ("roll", "rail", "lift", "belt") else "32000"
         jobs.append(("-i", f, "-ar", "44100", "-c:a", "pcm_s16le", f"{NAT}/sfx/{n}.wav"))
         jobs.append(("-i", f, "-ar", rate, "-c:a", "pcm_s16le", f"{WEB}/sfx/{n}.wav"))
 print(len(jobs), "files to encode")

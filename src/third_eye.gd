@@ -22,6 +22,19 @@ var dare := 0.0                               # seconds: now it really wants you
 var lit := 0.0                                # the slide, while somebody is on it
 var call := 0.25
 var gone := 0.0                               # 1 while something stands in front of the nose
+var grown := 1.0                              # it begins as a button. Every lie makes it a little longer
+
+var _was := -1.0
+var _path: PackedVector3Array
+var _far := 1.0                               # how long the slide is
+var _button: MeshInstance3D                   # the end of its nose, wherever that is now
+var _skin: MeshInstance3D
+var _lips: MeshInstance3D
+var _wires: MeshInstance3D
+var _seat: Node3D
+var _hard: Array[ShaderMaterial] = []         # what those three are made of ..
+var _soft: Array[ShaderMaterial] = []         # .. and while there is less of them than there will be
+var _bump := 0.0
 
 var _mat: ShaderMaterial
 var _rays: ShaderMaterial
@@ -44,17 +57,29 @@ var _build := 0.0                             # until it has the antennas ready
 
 
 func setup(lay: Layout, line: ShaderMaterial, metal: ShaderMaterial, shell: ShaderMaterial) -> void:
+	_path = lay.rails[Layout.Way.NOSE].pts
+	_far = lay.rails[Layout.Way.NOSE].length
+	_hard = [shell, line, metal]
+	_soft = [Mats.art(Mats.make("sprout", {"tint": Vector3(0.03, 0.03, 0.035), "use_line": 0.04, "edge_glow": 1.1, "gloss": 1.2, "chrome": 0.35})),
+		Mats.make("sprout", {"tint": Vector3(0.2, 0.2, 0.2), "use_line": 0.6, "edge_glow": 3.2}),
+		Mats.art(Mats.make("sprout", {"tint": Vector3(0.32, 0.32, 0.36), "use_line": 0.18, "edge_glow": 0.10, "gloss": 1.6, "chrome": 1.0}))]
 	_nose(lay.rails[Layout.Way.NOSE].pts, lay.rails[Layout.Way.NOSE].step, line, shell)
+	var b := Geo.new()
+	b.tint = Color(1, 0, 0)
+	b.sphere(Vector3.ZERO, 0.235, 24, 14, Vector3(1.0, 0.92, 1.0))
+	_button = _mi(b.commit(), Mats.make("solid", {"gloss": 2.2}))
 	var g := Geo.new()
+	g.born(0.86, 1.0)
 	for w: int in [Layout.Way.BROW_L, Layout.Way.BROW_R]:
 		var pts := lay.rails[w].pts
 		var i := 0
 		while pts[i].y < 16.06: i += 1               # they begin behind the sheet
 		Works.wires(g, pts, i, pts.size(), 16)
 	# two posts carry the ring, two more the far end of the wires
+	g.born(0.55, 0.84)
 	for s: float in [-1.0, 1.0]:
 		Works.post(g, Vector2(s * (HALF.x + 0.06), 15.86), 0.4, 2.02, 0.055)
-	_mi(g.commit(), metal)
+	_wires = _mi(g.commit(), metal)
 	_eye(line, metal)
 	_antennas(metal)
 
@@ -86,6 +111,7 @@ func _nose(pts: PackedVector3Array, step: float, line: ShaderMaterial, shell: Sh
 		var wide := lerpf(0.25, 0.20, smoothstep(0.0, 0.25, t))
 		var high := 0.20 * smoothstep(0.02, 0.22, t)
 		var row := []
+		skin.born(t * 0.84, t * 0.84)
 		for k: Array in [[-1.0, 1.0, -1.6], [-0.62, 0.30, -1.25], [-0.5, 0.05, -1.0], [0.0, 0.0, 0.0], [0.5, 0.05, 1.0], [0.62, 0.30, 1.25], [1.0, 1.0, 1.6]]:
 			var x: float = k[0]
 			var side := clampf(absf(x) * 2.0 - 1.0, 0.0, 1.0)
@@ -112,11 +138,42 @@ func _nose(pts: PackedVector3Array, step: float, line: ShaderMaterial, shell: Sh
 		tongue.append([floor_.vert(Geo.w3(Vector2(-q[2], q[0]), q[1]), Vector3(0, 1, 0.1).normalized(), Vector2(-0.9, q[0] - 13.28)), floor_.vert(Geo.w3(Vector2(q[2], q[0]), q[1]), Vector3(0, 1, 0.1).normalized(), Vector2(0.9, q[0] - 13.28))])
 	for k in 2: floor_.quad(tongue[k][0], tongue[k][1], tongue[k + 1][1], tongue[k + 1][0])
 	_mi(floor_.commit(), _slide)
-	_mi(skin.commit(), shell)
+	_skin = _mi(skin.commit(), shell)
 	var ln := Geo.new()
+	ln.born(0.0, 0.84)
 	for l: PackedVector3Array in lips: ln.tube(l, 0.046, 8)
 	for i in ln.uv2.size(): ln.uv2[i] = Vector2(0.20, 0)
-	_mi(ln.commit(), line)
+	_lips = _mi(ln.commit(), line)
+
+
+## as long as it is now. The eye is carried up on the end of it like a flag, and opens at the top
+func _lengthen(delta: float) -> void:
+	_bump = maxf(_bump - delta * 2.5, 0.0)
+	var u := clampf(grown / 0.84, 0.0, 1.0)
+	var k := clampf(u * (_path.size() - 1.0), 0.0, _path.size() - 1.001)
+	var p := _path[int(k)].lerp(_path[int(k) + 1], k - int(k))
+	_button.visible = grown < 0.9
+	if _button.visible:
+		var home := Vector3(0.0, 0.32, -14.05)
+		var size := (1.0 + 0.22 * _bump * sin(_bump * 24.0)) * (1.0 - smoothstep(0.80, 0.9, grown))
+		_button.position = home.lerp(Vector3(p.x, p.z + 0.20, -p.y), smoothstep(0.0, 0.10, grown))
+		_button.scale = Vector3.ONE * maxf(size, 0.01)
+	var out := smoothstep(0.80, 1.0, grown)
+	_seat.visible = out > 0.01
+	_seat.scale = Vector3.ONE * maxf(out * (1.0 + 0.25 * sin(PI * out)), 0.01)
+	_rays.set_shader_parameter("power", 0.0)
+	if grown == _was: return
+	_was = grown
+	var done := grown >= 1.0
+	_slide.set_shader_parameter("front", 1000.0 if done else u * _far + 0.02 if grown > 0.0 else -10.0)
+	for q: Array in [[_skin, 0], [_lips, 1], [_wires, 2]]:
+		(q[0] as MeshInstance3D).visible = grown > 0.0
+		(q[0] as MeshInstance3D).material_override = _hard[q[1]] if done else _soft[q[1]]
+	for m in _soft: m.set_shader_parameter("front", grown)
+
+
+## somebody has bumped into it
+func bump() -> void: _bump = 1.0
 
 
 static func outline(h: Vector2, n := 20) -> PackedVector2Array:
@@ -134,6 +191,7 @@ static func outline(h: Vector2, n := 20) -> PackedVector2Array:
 ## in the plane of the sheet: x, y up it, z toward you
 func _eye(line: ShaderMaterial, metal: ShaderMaterial) -> void:
 	var seat := Node3D.new()
+	_seat = seat
 	seat.position = AT
 	seat.rotation.x = TILT
 	add_child(seat)
@@ -245,6 +303,7 @@ func tip(i: int) -> Vector3:
 
 func update(delta: float, beat: float, look: Vector2, wake: float) -> void:
 	_t += delta
+	_lengthen(delta)
 	# the hinge has a notch at each side, and a tired spring
 	var rest := PI if exposed else 0.0
 	var off := wrapf(_turn - rest, -PI, PI)

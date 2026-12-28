@@ -34,10 +34,16 @@ enum Sw {
 	KICK_L, KICK_R,
 	THIRD, THIRD_BACK, THIRD_EYE,        # up the nose, down it again, and the eye on the forehead
 	TOWER,
+	BUD_L, BUD_R,                        # where there will be arms
+	SAY,                                 # in the mouth
+	TIP,                                 # the end of its nose, before there is all of it
+	YES,                                 # somebody who agrees with you
+	CROSSED,                             # over the head, and nearly down in the lane on the right
+	HIRED,                               # the belts have brought another one
 }
 
 # the ways a ball can travel without touching the wood
-enum Way { RAMP_L, RAMP_R, DOOR, EARS, LIFT, FORK, NOSE, BROW_L, BROW_R }
+enum Way { RAMP_L, RAMP_R, DOOR, EARS, LIFT, FORK, NOSE, BROW_L, BROW_R, CROSS }
 
 # lamps on the second row of the lamp texture (the first row is the 233-lamp field)
 enum Lamp {
@@ -66,6 +72,10 @@ const BUMPER_R := 0.55
 const RAMP_TOP := 2.52             # how high the two big ramps go. The ball is 0.54
 const THIRD := Vector3(0.0, 15.44, 1.66)    # where the ball is when it is looking the third eye in the eye
 const TOWER := Vector2(0.0, 12.55)
+const MOUTH := Vector2(0.0, 12.62)          # (shaders/common.gdshaderinc knows this too)
+const MOUTH_HALF := Vector2(0.90, 0.36)     # wide open
+const BUDS: Array[Vector2] = [Vector2(-3.10, 14.10), Vector2(3.10, 14.10)]     # what the two ramps are before they are ramps
+const BUD_R := 0.38
 const TOWER_R: Array[float] = [0.0, 0.42, 0.55, 0.68, 0.81, 0.94, 1.07, 1.20]     # by how many floors it has
 
 const FLIP_PIVOT := Vector2(2.12, 2.92)   # mirrored for the left one
@@ -74,6 +84,20 @@ const FLIP_R0 := 0.30
 const FLIP_R1 := 0.17
 const FLIP_REST := -30.0
 const FLIP_UP := 32.0
+
+const HAND := Vector2(5.08, 8.80)  # and a third one, that throws across the table
+const HAND_LEN := 1.45
+const HAND_R0 := 0.22
+const HAND_R1 := 0.13
+const HAND_REST := -40.0
+const HAND_UP := 20.0
+
+const SLIDE_R := 3.72              # somebody runs along this, round the flower, and gets in the way
+const YES_R := 0.46
+const BELT_R := 4.0                # and later on the floor itself runs, from the slings up to the tower
+const BELT_HALF := 0.37
+const BELT_FROM := deg_to_rad(205.0)   # (on the left. The right one is its mirror)
+const BELT_TO := deg_to_rad(107.0)
 
 const PLUNGER_X := 5.82
 const PLUNGER_Y := 6.9             # where the ball waits
@@ -209,8 +233,11 @@ func _init() -> void:
 	_face()
 	_attic()
 	_ramps()
+	_buds()
+	_knob()
 	_ways()
 	_nose()
+	_cross()
 	_tower()
 	_sensors()
 	_lamps()
@@ -356,9 +383,9 @@ func _banks() -> void:
 		var y := YOU_Y[i]
 		seg(Vector2(YOU_X, y - TARGET_HALF), Vector2(YOU_X, y + TARGET_HALF), 0.06, Mat.TARGET, Sw.T_Y + i, "you%d" % i)
 	poly([Vector2(5.36, 11.83), Vector2(5.02, 11.4), Vector2(5.02, 11.2)], 0.05, Mat.METAL)
-	poly([Vector2(5.02, 9.2), Vector2(5.02, 9.0), Vector2(5.36, 8.45)], 0.05, Mat.RUBBER)
+	poly([Vector2(5.36, 9.16), Vector2(5.02, 8.80), Vector2(5.36, 8.45)], 0.05, Mat.RUBBER)
 	visual([Vector2(5.36, 11.83), Vector2(5.05, 11.4), Vector2(5.05, 11.2)], 0.06, 0.6)
-	visual([Vector2(5.05, 9.2), Vector2(5.05, 9.0), Vector2(5.36, 8.45)], 0.06, 0.6)
+	visual([Vector2(5.36, 9.14), Vector2(5.05, 8.80), Vector2(5.36, 8.45)], 0.06, 0.6)
 
 
 # ------------------------------------ orbit guides, top lanes, the three thoughts
@@ -401,7 +428,7 @@ func _face() -> void:
 		poly(pts, 0.08, Mat.WOOD)
 		visual(pts, 0.08, 0.5)
 		circle(pts[0], 0.10, Mat.RUBBER)
-		poly([Vector2(1.98 * s, 15.0), Vector2(1.2 * s, 15.32), Vector2(0.0, 15.18)], 0.06, Mat.WOOD)
+		poly([Vector2(1.98 * s, 15.0), Vector2(1.2 * s, 15.32), Vector2(0.0, 15.42)], 0.06, Mat.WOOD)
 	circle(Vector2(0.0, 14.05), 0.22, Mat.WOOD, Sw.MOUTH, "nose")
 	seg(Vector2(0.0, 14.05), Vector2(0.0, 15.2), 0.1, Mat.WOOD)
 	for i in 2:
@@ -415,10 +442,11 @@ func _ramps() -> void:
 		# entrance walls
 		var out := [Vector2(-3.72 * s, 12.4), Vector2(-3.52 * s, 13.3), Vector2(-3.52 * s, 14.3)]
 		var inn := [Vector2(-2.08 * s, 12.4), Vector2(-2.28 * s, 13.3), Vector2(-2.28 * s, 14.3)]
-		poly(out, 0.07, Mat.METAL)
-		poly(inn, 0.07, Mat.METAL)
-		visual(out, 0.07, 0.5)
-		visual(inn, 0.07, 0.5)
+		var arm := "arm%d" % (0 if s > 0.0 else 1)
+		poly(out, 0.07, Mat.METAL, 0, arm)
+		poly(inn, 0.07, Mat.METAL, 0, arm)
+		visual(out, 0.07, 0.5, arm)
+		visual(inn, 0.07, 0.5, arm)
 		# up over the head, round, and home along the top of the wall
 		var ctrl := PackedVector3Array([
 			Vector3(-2.90, 13.05, 0.0), Vector3(-2.90, 13.7, 0.06), Vector3(-2.90, 14.6, 0.29),
@@ -437,6 +465,20 @@ func _ramps() -> void:
 		rail.sw_in = Sw.RAMP_L if s > 0.0 else Sw.RAMP_R
 		rail.marks = [[rail.top, Sw.RAMP_L_DONE if s > 0.0 else Sw.RAMP_R_DONE]]
 		rails.append(rail)
+
+
+## Before there are ramps there are two shoots, curled up like ferns. They are springy
+func _buds() -> void:
+	for i in 2:
+		var p := circle(BUDS[i], BUD_R, Mat.RUBBER, Sw.BUD_L + i, "bud%d" % i)
+		p.on = false
+		p.e = 0.85
+
+
+## A knob where there will be a third flipper
+func _knob() -> void:
+	var p := circle(HAND, HAND_R0, Mat.RUBBER, 0, "stub")
+	p.on = false
 
 
 ## Up the bridge of the nose, between the eyes: one ball wide and steeper than a
@@ -556,6 +598,24 @@ func _ways() -> void:
 	ramp.fork_s = ramp.top
 
 
+# --------------------------------------------------------------------- the crossing
+## Points at the top of the left ramp. Thrown the other way they send the ball over the whole
+## head, behind the bumpers and under the other ramp, and down into the lane on the right,
+## where it rolls to the third flipper.
+func _cross() -> void:
+	var ramp := rails[Way.RAMP_L]
+	ramp.fork_s = ramp.find(Vector3(-2.95, 16.35, 2.10), 0.0, ramp.top)
+	var over := _resample(PackedVector3Array([
+		ramp.pts[int(ramp.fork_s / ramp.step)], Vector3(-2.88, 17.25, 2.38), Vector3(-2.40, 18.35, 2.55), Vector3(-1.35, 19.12, 2.60),
+		Vector3(0.15, 19.36, 2.56), Vector3(1.65, 19.10, 2.36), Vector3(2.85, 18.40, 1.98), Vector3(3.68, 17.50, 1.60),
+		Vector3(4.30, 16.55, 1.30), Vector3(4.66, 15.60, 1.02), Vector3(4.75, 14.70, 0.78), Vector3(4.75, 14.30, 0.62)]), 0.08)
+	over.pace.resize(over.pts.size())
+	for i in over.pts.size(): over.pace[i] = lerpf(8.5, 11.0, float(i) / over.pts.size())
+	over.marks = [[1.0, Sw.RAMP_L_DONE], [over.length - 0.9, Sw.CROSSED]]
+	rails.append(over)
+	ramp.fork = Way.CROSS
+
+
 # ---------------------------------------------------------------------- the attic
 ## Two slopes that lead back to the top lanes, and between them a disc that is
 ## always turning something over.
@@ -659,7 +719,7 @@ func _lamps() -> void:
 		lamp_dir[i] = deg_to_rad(deg)
 	put.call(Lamp.ARROW_ORBIT_L, Vector2(-4.12, 11.62), 24.0)
 	put.call(Lamp.ARROW_RAMP_L, Vector2(-2.66, 11.72), 14.0)
-	put.call(Lamp.ARROW_FACE, Vector2(0.0, 12.08), 0.0)
+	put.call(Lamp.ARROW_FACE, MOUTH, 0.0)          # (not an arrow any more: this is its lips)
 	put.call(Lamp.ARROW_RAMP_R, Vector2(2.66, 11.72), -14.0)
 	put.call(Lamp.ARROW_ORBIT_R, Vector2(4.12, 11.62), -24.0)
 	put.call(Lamp.ARROW_HELLO, Vector2(-3.55, 10.0), 90.0)
@@ -674,10 +734,10 @@ func _lamps() -> void:
 	put.call(Lamp.Y2, Vector2(4.93, 5.0))
 	for i in 3:
 		put.call(Lamp.SUN_S + i, Vector2(-1.0 + i, 19.72))
-	# three knocks make a smile
-	put.call(Lamp.KNOCK_1, Vector2(-0.62, 13.02))
-	put.call(Lamp.KNOCK_2, Vector2(0.0, 12.84))
-	put.call(Lamp.KNOCK_3, Vector2(0.62, 13.02))
+	# three knocks make a smile: a third of its lips each
+	put.call(Lamp.KNOCK_1, MOUTH + Vector2(-0.58, 0.04))
+	put.call(Lamp.KNOCK_2, MOUTH + Vector2(0.0, -0.08))
+	put.call(Lamp.KNOCK_3, MOUTH + Vector2(0.58, 0.04))
 	# the hours go round the flower the way they do on a clock, and the face is at twelve
 	for i in 12:
 		var a := deg_to_rad(90.0 - (i + 0.5) * 30.0)

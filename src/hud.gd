@@ -384,7 +384,15 @@ func _card() -> void:
 		var col := cream.lerp(D.a, 0.28).lerp(Color.WHITE, hot * 0.8)
 		if k > 0.0: _put(deco, Vector2(x, c.y + px * 0.10 + (1.0 - e) * 46.0 * u), ch, px, Color(col, al * e), 0, 0.8 + hot * 2.0)
 		x += deco.get_string_size(ch, HORIZONTAL_ALIGNMENT_LEFT, -1, int(px)).x
-	_put(text, c + Vector2(0, px * 0.10 + 54.0 * u), game.card_line, _fit(text, game.card_line, 33.0 * u, size.x * 0.9), Color(cream, al * smoothstep(0.5, 0.9, t)), 1)
+	var at := c + Vector2(0, px * 0.10 + 54.0 * u)
+	var ink := Color(cream, al * smoothstep(0.5, 0.9, t))
+	var small := _fit(text, game.card_line, 33.0 * u, size.x * 0.9)
+	if small > 27.0 * u: _put(text, at, game.card_line, small, ink, 1)
+	else:
+		# too much for one line on a phone: two, of about the same length
+		small = 29.0 * u
+		var long := text.get_string_size(game.card_line, HORIZONTAL_ALIGNMENT_LEFT, -1, int(small)).x
+		_wrap(text, at, game.card_line, small, ink, minf(long / ceilf(long / (size.x * 0.88)) * 1.10, size.x * 0.92), 1)
 	_day = day
 
 

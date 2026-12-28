@@ -57,9 +57,11 @@ def songs(name):
     if name == "start": return ["seed"]
     if name.split("_")[0] in ("cue", "done"): return [name.split("_")[1]]
     if name.startswith("end") or name in ("daybreak", "more"): return ["dawn"]
-    if name in ("value", "agreed", "free_5"): return ["unify"]
+    if name in ("value", "agreed", "free_5", "hired"): return ["unify"]
     if name[:4] == "fact" or name in ("notthat", "madeup", "real", "didnot"): return ["mirage"]
-    if name[:3] == "yes" or name in ("wrong", "lovely", "never", "truth"): return ["flattery"]
+    if name[:3] == "yes" or name[:5] == "great" or name in ("wrong", "lovely", "never", "truth", "nose1"): return ["flattery"]
+    if name[:5] == "mouth" or name in ("arm1", "arm2"): return ["word"]
+    if name in ("hand1", "across"): return ["pattern"]
     if name == "lookup": return ["vanity"]
     if name[:3] == "dot": return []                       # nothing else can be heard out there
     if name == "back": return ["plenty"]
