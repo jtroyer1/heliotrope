@@ -53,8 +53,11 @@
     say("I could not wake up in this browser. A recent Chrome, Edge, Firefox or Safari on a computer or phone should do it.");
   }
 
+  // fetch a file, and if it gets lost on the way, ask for it once more
+  const bring = (url) => carry(url).catch(() => new Promise((r) => setTimeout(r, 700)).then(() => carry(url)));
+
   // fetch a file whole, counting what comes in
-  async function bring(url) {
+  async function carry(url) {
     const r = await fetch(url);
     if (!r.ok) throw new Error(url + " " + r.status);
     if (!r.body) { const b = await r.arrayBuffer(); got.rest += b.byteLength; return new Uint8Array(b); }
@@ -145,7 +148,7 @@
     await Engine.load("engine", sizes.engine);  // a missing engine is noticed here
     const up = engine.init("engine");
     running = up.then(() => engine);
-    const sound = window.HelioAudio.load("audio/", (n) => { got.rest += n; }).catch((e) => console.warn("no sound", e));
+    const sound = window.HelioAudio.load("audio/", bring).catch((e) => console.warn("no sound", e));
     stock(shape());
     window.addEventListener("resize", () => stock(shape()));      // somebody has turned the phone round
     const text = bring("game.json"), art = Object.keys(sizes.art).map((f) => bring(f).then((b) => [f, b]));

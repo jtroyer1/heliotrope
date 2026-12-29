@@ -31,6 +31,14 @@ window.HelioAudio = (() => {
   const settle = () => { if (held || away) ctx.suspend(); else if (woken) ctx.resume(); };
 
   const get = async (url) => { const r = await fetch(url); if (!r.ok) throw new Error(url + " " + r.status); return r.arrayBuffer(); };
+  // The short sounds lie one behind the other on a reel (tools/build_web.sh). This cuts one out and puts the
+  // reel's own first 44 bytes before it, which say what kind of WAV it is; only the two lengths are different
+  const snip = (reel, at, n) => {
+    const one = new Uint8Array(44 + n), v = new DataView(one.buffer);
+    one.set(reel.subarray(0, 44)); one.set(reel.subarray(at, at + n), 44);
+    v.setUint32(4, 36 + n, true); v.setUint32(40, n, true);
+    return one.buffer;
+  };
   const decode = (ab) => new Promise((ok, no) => { const p = ctx.decodeAudioData(ab, ok, no); if (p && p.catch) p.catch(no); });
   const names = (n) => Object.keys(man.music).filter((k) => k.startsWith(n + "_")).sort((a, b) => ORDER(a) - ORDER(b));
   const ORDER = (k) => ["bed", "body", "voice", "all"].indexOf(k.split("_")[1]);
@@ -70,18 +78,19 @@ window.HelioAudio = (() => {
   }
 
   const api = {
-    // called by the page while the lamps are lighting up
-    async load(root, onBytes) {
+    // called by the page while the lamps are lighting up; bring(url) fetches a file and counts its bytes
+    async load(root, bring) {
       base = root;
-      man = JSON.parse(new TextDecoder().decode(await get(root + "manifest.json")));
+      man = JSON.parse(new TextDecoder().decode(await bring(root + "manifest.json")));
       const jobs = [];
-      for (const [n, ext] of Object.entries(man.sfx)) jobs.push([n, root + "sfx/" + n + "." + ext]);
-      for (const n of man.voice) jobs.push(["v:" + n, root + "voice/" + n + ".mp3"]);
+      for (const [reel, cuts] of Object.entries(man.reels)) jobs.push([root + reel, (b) => { for (const [n, [at, len]] of Object.entries(cuts)) raw.set(n, snip(b, at, len)); }]);
+      for (const [n, ext] of Object.entries(man.sfx)) if (ext !== "reel") jobs.push([root + "sfx/" + n + "." + ext, (b) => raw.set(n, b.buffer)]);
+      for (const n of man.voice) jobs.push([root + "voice/" + n + ".mp3", (b) => raw.set("v:" + n, b.buffer)]);
       let k = 0;
       const worker = async () => {
         while (k < jobs.length) {
-          const [n, url] = jobs[k++];
-          try { const ab = await get(url); onBytes && onBytes(ab.byteLength); raw.set(n, ab); } catch (e) { console.warn("sound missing", n); }
+          const [url, keep] = jobs[k++];
+          try { keep(await bring(url)); } catch (e) { console.warn("sound missing", url); }
         }
       };
       await Promise.all(Array.from({ length: 8 }, worker));

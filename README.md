@@ -254,8 +254,8 @@ tools/build_web.sh
 This writes `dist/web`, which any plain file server can host. It uses a slimmer build of the unmodified
 Godot 4.7.2 source, 22 MB instead of 38, kept in `tools/engine/web`. `tools/engine/build.sh` makes it again.
 The photographs are fetched after the game has begun, and only those of the hours nearby are unfolded (`web/unpack.js`),
-because all of them together would be too much for a phone.
-
+because all of them together would be too much for a phone. The short sounds lie one behind the other in two long WAV
+files, since the page it is shown on takes at most 512 files.
 
 ## Thanks and licences
 
