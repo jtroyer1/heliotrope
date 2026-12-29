@@ -2,7 +2,7 @@
 """Render everything and encode it twice: Ogg for the desktop, MP3/WAV for browsers.
 
   python3 tools/audio/build.py [music] [voice] [sfx]
-  python3 tools/audio/build.py sfx=flap,lift voice=ear1      only these, if the rest is still in RAW
+  python3 tools/audio/build.py sfx=flap,lift voice=ear1      only these. The rest stays as it is
 """
 import os, subprocess, sys, json, glob, tempfile
 from concurrent.futures import ThreadPoolExecutor
@@ -35,6 +35,10 @@ def old(out, f):
 
 jobs, man = [], {"pre": PRE, "music": {}, "sfx": {}, "voice": []}
 LONG = 1.25
+LOOPS = ("roll", "rail", "lift", "belt", "whirl", "bowl")
+if os.path.exists(WEB + "/manifest.json"):                  # whatever is not in RAW is as it was
+    was = json.load(open(WEB + "/manifest.json"))
+    man["music"].update(was["music"]); man["sfx"].update(was["sfx"]); man["voice"] += was["voice"]
 for f in sorted(glob.glob(RAW + "/music/*.wav")):
     n = os.path.basename(f)[:-4]
     if n.endswith("_full"):
@@ -54,11 +58,11 @@ for f in sorted(glob.glob(RAW + "/voice/*.wav")):
     if old(f"{NAT}/voice/{n}.ogg", f) or old(f"{WEB}/voice/{n}.mp3", f):
         jobs.append(("-i", f, "-c:a", "libvorbis", "-q:a", "3", f"{NAT}/voice/{n}.ogg"))
         jobs.append(("-i", f, "-c:a", "libmp3lame", "-q:a", "6", f"{WEB}/voice/{n}.mp3"))
-    man["voice"].append(n)
+    if n not in man["voice"]: man["voice"].append(n)
 for f in sorted(glob.glob(RAW + "/sfx/*.wav")):
     n = os.path.basename(f)[:-4]
     sr, x = wavfile.read(f)
-    long_ = n not in ("roll", "rail", "lift", "belt") and (x.ndim == 2 or len(x) / sr > LONG)
+    long_ = n not in LOOPS and (x.ndim == 2 or len(x) / sr > LONG)
     man["sfx"][n] = "mp3" if long_ else "wav"
     if not old(f"{NAT}/sfx/{n}.{'ogg' if long_ else 'wav'}", f) and not old(f"{WEB}/sfx/{n}.{man['sfx'][n]}", f):
         continue
@@ -70,7 +74,7 @@ for f in sorted(glob.glob(RAW + "/sfx/*.wav")):
         else:
             jobs.append(("-i", f, "-c:a", "libmp3lame", "-q:a", "4", f"{WEB}/sfx/{n}.mp3"))
     else:
-        rate = "44100" if n in ("roll", "rail", "lift", "belt") else "32000"
+        rate = "44100" if n in LOOPS else "32000"
         jobs.append(("-i", f, "-ar", "44100", "-c:a", "pcm_s16le", f"{NAT}/sfx/{n}.wav"))
         jobs.append(("-i", f, "-ar", rate, "-c:a", "pcm_s16le", f"{WEB}/sfx/{n}.wav"))
 print(len(jobs), "files to encode")

@@ -24,6 +24,7 @@ var _last_done := 0
 var _pip := 0.0
 var _fade := 0.0
 var _flower := 0.0
+const VEIL := { Levels.SYCOPHANCY: 0.84, Levels.WANDER: 0.48, Levels.ABUNDANCE: 0.46, Levels.VANITY: 0.40 }     # how dark it has to be behind the words
 var _day := 0.0                      # 1 when the world is bright and the words are printed on it
 var _suns := 0.0                   # out there, suns pass behind the words: they need more dark round each letter, and less everywhere else
 var _ink := Color(1.0, 0.97, 0.92)
@@ -113,7 +114,7 @@ func _shadow() -> void:
 		m.set_shader_parameter("right", clampf(room.y / size.x * 1.15, 0.05, 0.45))
 	var D := stage.look(game.level)
 	m.set_shader_parameter("tint", Color((D.base as Color).lerp(Color.BLACK, 0.6)).lerp(Color("fff1d2"), _day))
-	m.set_shader_parameter("strength", lerpf(0.84 if game.level == Levels.SYCOPHANCY else (0.48 if game.level == Levels.WANDER else 0.66), 0.80 if portrait() else (0.42 if game.level == Levels.VANITY else 0.62), _day) * _fade * (1.0 - stage.rig.away))
+	m.set_shader_parameter("strength", lerpf(VEIL.get(game.level, 0.66), 0.80 if portrait() else (0.42 if game.level == Levels.VANITY else 0.62), _day) * _fade * (1.0 - stage.rig.away))
 
 
 # ----------------------------------------------------------------------- helpers
@@ -258,9 +259,9 @@ func _wide() -> void:
 		y = _wrap(text, Vector2(x, y), game.cue.how, 24.0 * u, Color(ink, 0.86), lw)
 		_pips(Vector2(x, y + 8.0 * u), _fit(text, "", 8.0 * u, lw) * (0.78 if game.cue.marks()[1] > 7 else 1.0))
 		y += 40.0 * u
-	# --- the flower
-	var fr := minf(78.0 * u, lw * 0.26)
-	var fy := maxf(y + fr + 36.0 * u, size.y * 0.65)
+	# --- the flower, as large as there is room for
+	var fr := clampf((size.y - y) * 0.5 - 13.0 * u, 30.0 * u, minf(78.0 * u, lw * 0.26))
+	var fy := minf(maxf(y + fr + 36.0 * u, size.y * 0.65), size.y - fr - 14.0 * u)
 	_seeds(Vector2(x + fr, fy), fr)
 	_put(bold, Vector2(x + fr * 2.0 + 24.0 * u, fy + 4.0 * u), "%d" % int(_flower + 0.5), 54.0 * u, ink, 0, 0.5 * (1.0 - _day))
 	_put(text, Vector2(x + fr * 2.0 + 25.0 * u, fy + 36.0 * u), "of 233 lamps", _fit(text, "of 233 lamps", 24.0 * u, lw - fr * 2.0 - 25.0 * u), Color(ink, 0.8))
@@ -292,8 +293,8 @@ func _wide() -> void:
 	y += 34.0 * u
 	_put(text, Vector2(x, y), Display.commas(maxi(game.store.best(), game.score)), _fit(text, "88,888,888", 30.0 * u, rw), Color(ink, 0.9), 2)
 	# --- how to play, until you know
-	if help > 0.0 and not touch:
-		var hy := size.y - 236.0 * u
+	var hy := size.y - 236.0 * u
+	if help > 0.0 and not touch and hy > y + 40.0 * u:
 		for row: Array in [["<", "Z", "left flipper"], [">", "/", "right flipper"], ["SPACE", "", "hold, let go"], ["^", "", "nudge"], ["ESC", "", "pause"]]:
 			var kx := x - 158.0 * u
 			for k: String in [row[1], row[0]]:

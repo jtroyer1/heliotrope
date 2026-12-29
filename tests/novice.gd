@@ -15,19 +15,20 @@ func think(delta: float) -> void:
 	for i in 2: hold[i] = maxf(hold[i] - delta, 0.0)
 	for b in sim.balls:
 		if b.mode != Sim.Mode.FREE or b.p.x > 5.3: continue
-		if b.p.y > 5.6 or b.p.y < 1.0:
+		var low := 4.3 if b.aloft else 0.0           # there are two more flippers up there
+		if b.p.y > 5.6 + low or b.p.y < 1.0 + low:
 			plan.erase(b.id)
 			aiming.erase(b.id)
 			continue
 		if not aiming.has(b.id): aiming[b.id] = _rng.randf() < aim
 		if aiming[b.id]:
-			_consider(b)
+			_consider(b)                        # (which knows about those as well)
 			continue
 		if plan.has(b.id): continue
 		if cool.get(b.id, 0.0) > _t: continue
 		# where will it be when it gets down to the flippers?
 		var i := 0 if b.p.x < 0.0 else 1
-		var t := maxf((b.p.y - 3.0) / maxf(-b.v.y, 2.5), 0.0)
+		var t := maxf((b.p.y - 3.0 - low) / maxf(-b.v.y, 2.5), 0.0)
 		if t > 0.35: continue
 		if _rng.randf() < miss:
 			cool[b.id] = _t + 0.5

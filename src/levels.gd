@@ -123,7 +123,7 @@ const DATA: Array[Dictionary] = [
 		"a": Color("ffd23a"), "b": Color("ff7a4a"), "c": Color("fffbe0"), "sky": Color("cfeeff"),
 		"env": Vector4(1.0, 0.0, 1.0, 0.80), "disp": Color("e8ff8a"),
 		"root": 12, "scale": [0, 2, 4, 7, 9], "motif": 11, "dice": 775,
-		"ball": 0.20, "print": [Color("a8400f"), Color("20702f"), Color("2c6b2a"), Color("12331a")],
+		"ball": 0.20, "day": 0.0, "print": [Color("a8400f"), Color("20702f"), Color("2c6b2a"), Color("12331a")],
 	},
 	{
 		"id": "vanity", "name": "VANITY", "line": "I have everything under the sun. I am bored.",

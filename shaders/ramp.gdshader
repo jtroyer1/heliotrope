@@ -28,6 +28,8 @@ void fragment() {
 	vec3 cl = mix(p_line0.rgb, p_line1.rgb, w);
 	vec4 env = mix(p_env0, p_env1, w);
 	vec3 sky = mix(p_sky0.rgb, p_sky1.rgb, w);
+	float au = gilt.x > 0.0 ? gilded(wp) : 0.0;
+	a = mix(a, vec3(1.0, 0.50, 0.06), au * 0.85);
 	vec3 v = normalize(CAMERA_POSITION_WORLD - wp);
 	vec3 n = normalize(wn);
 	n *= sign(dot(n, v) + 0.0001);
@@ -51,8 +53,9 @@ void fragment() {
 	c += vec3(1.0, 0.9, 0.7) * on.y * 0.20;
 	c *= 1.0 - on.x * 0.65 * (1.0 - wall);
 	c += mix(p_a1.rgb, vec3(1.0), 0.4) * wipe_edge(p) * 0.8;
+	c = mix(c, gold(wp, n, v), au * (0.35 + 0.40 * wall)) + molten(wp);
 	float tip = exp(-max(front - UV.y, 0.0) * 3.5);
 	c += (mix(a, cl, 0.4) + 0.3) * tip * 1.8;
 	ALBEDO = expose(c);
-	ALPHA = clamp(mix(0.42, 0.20, wall) + f * 0.35 + arrow * (0.34 + 0.2 * call) + lit * 0.25 + on.x * 0.3 + wipe_edge(p) * 0.4 + tip * 0.6, 0.0, 0.95) * step(UV.y, front);
+	ALPHA = clamp(mix(0.42, 0.20, wall) + f * 0.35 + arrow * (0.34 + 0.2 * call) + lit * 0.25 + on.x * 0.3 + wipe_edge(p) * 0.4 + tip * 0.6 + au * 0.22, 0.0, 0.95) * step(UV.y, front);
 }

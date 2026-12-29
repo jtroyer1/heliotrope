@@ -3,8 +3,59 @@ extends Node3D
 ## The place behind the table, hung on the far wall. Some hours are painted by a shader,
 ## small and soft. The others are photographs (Plates), as large as the window.
 
+## The wall a picture is thrown on. Where the table stands there is none: nobody would ever see it,
+## and on a phone that is most of the window
+class Wall extends Control:
+	const ROWS := 36
+	static var blank: ImageTexture
+	var gap := PackedVector2Array()             # the corners of what stands in front of it, in parts of the window
+
+	func leave_out(corners: PackedVector2Array) -> void:
+		if corners.size() == gap.size():
+			var far := 0.0
+			for i in gap.size(): far = maxf(far, gap[i].distance_squared_to(corners[i]))
+			if far < 1.0e-7: return
+		gap = corners
+		queue_redraw()
+
+	## one line of it: hidden from here to there
+	func _hidden(y: float) -> Vector2:
+		var from := INF
+		var to := -INF
+		for i in gap.size():
+			var p := gap[i]
+			var q := gap[(i + 1) % gap.size()]
+			if (p.y <= y) == (q.y <= y): continue
+			var x := lerpf(p.x, q.x, (y - p.y) / (q.y - p.y))
+			from = minf(from, x)
+			to = maxf(to, x)
+		return Vector2(from, to)
+
+	func _draw() -> void:
+		if blank == null:
+			var i := Image.create_empty(1, 1, false, Image.FORMAT_RGBA8)
+			i.fill(Color.WHITE)
+			blank = ImageTexture.create_from_image(i)
+		var above := _hidden(0.0)
+		for k in ROWS:
+			# the edges are straight, so whatever is hidden at the top and at the bottom of a row is hidden in between
+			var below := _hidden((k + 1.0) / ROWS)
+			var from := clampf(maxf(above.x, below.x), 0.0, 1.0)
+			var to := clampf(minf(above.y, below.y), 0.0, 1.0)
+			if to - from < 0.02: _paper(0.0, 1.0, k)
+			else:
+				_paper(0.0, from, k)
+				_paper(to, 1.0, k)
+			above = below
+
+	func _paper(from: float, to: float, k: int) -> void:
+		if to <= from: return
+		var r := Rect2(from, float(k) / ROWS, to - from, 1.0 / ROWS)
+		draw_texture_rect_region(blank, Rect2(r.position * size, r.size * size), r, Color.WHITE, false, false)
+
+
 var views: Array[SubViewport] = []
-var rects: Array[ColorRect] = []
+var rects: Array[Wall] = []
 var mats: Array[ShaderMaterial] = []
 var quad: MeshInstance3D
 var quad_mat: ShaderMaterial
@@ -15,6 +66,8 @@ var late := 0.0                # one of them goes from noon to night while you a
 var bored := 0.0
 var asp := 1.778               # the shape of the window
 var floors := 0.0              # how much of a tower there is in BABEL
+var kept := 0                  # how many lamps MEMORY has across the water
+var roll := 0.0                # and how far a ship leans over in the STORM
 var held := 0.0                # and who won, when it is on its way out
 var whirl := 0.0               # somebody has given the galaxy a push
 var far := 0.0                 # and this is how far away it is
@@ -24,8 +77,8 @@ var scale_px := 0.5
 var lean := Vector2.ZERO       # where the eye is, compared with where it sits
 var guests: Photograph         # who has been let out of BABEL, and how loudly they clap
 var tall := false
+var browsing := false          # somebody is looking through the hours, forwards and backwards
 var _rise := 0.0
-var _look := 1.0
 var _walk := 0.0
 
 
@@ -36,7 +89,7 @@ func setup() -> void:
 		v.disable_3d = true
 		v.render_target_update_mode = SubViewport.UPDATE_DISABLED
 		add_child(v)
-		var r := ColorRect.new()
+		var r := Wall.new()
 		r.set_anchors_preset(Control.PRESET_FULL_RECT)
 		v.add_child(r)
 		views.append(v)
@@ -62,10 +115,10 @@ static func is_tall(size: Vector2) -> bool:
 static func material(l: int, upright := false) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	if Plates.have(l, upright):
-		m.shader = load("res://shaders/world/print/%s.gdshader" % Levels.id(l))
+		m.shader = Mats.code("world/print/" + Levels.id(l))
 		Plates.dress(m, l, upright)
 		m.set_meta("plates", true)
-	else: m.shader = load("res://shaders/world/%s.gdshader" % Levels.id(l))
+	else: m.shader = Mats.code("world/" + Levels.id(l))
 	var L: Dictionary = Levels.DATA[l]
 	m.set_shader_parameter("noise_tex", Mats.t("res://assets/art/noise.png"))
 	if l in [Levels.WORD, Levels.BABEL]:
@@ -96,6 +149,16 @@ func _on_screen(cam: Camera3D, ring: Vector4, size: Vector2) -> Vector4:
 	return Vector4(c.x, c.y, ring.z * absf(e.x - c.x) * size.x / size.y if ring.z > 0.0 else -1.0, ring.w)
 
 
+## the hours it would be good to have pictures of
+func near() -> Array:
+	var n := Levels.DATA.size()
+	var at := level[1] if level[1] >= 0 else level[0]
+	var out: Array = []
+	for l: int in [level[0], level[1], posmod(at + 1, n)] + ([posmod(at - 1, n)] if browsing else []):
+		if l >= 0 and not l in out: out.append(l)
+	return out
+
+
 ## the new world has arrived: it is simply the world now
 func settle() -> void:
 	set_level(0, level[1])
@@ -105,21 +168,20 @@ func settle() -> void:
 ## `wipe` is the ring between two hours, and `zone` the one between a company and everybody else
 func update(delta: float, cam: Camera3D, wipe: Vector4, zone := Vector4.ZERO) -> void:
 	var size := get_viewport().get_visible_rect().size
+	var fine := minf(get_viewport().scaling_3d_scale, 2048.0 / maxf(size.x, size.y))          # sharper than the table is would be a waste
 	for i in 2:
 		var want := Vector2i(size * scale_px).clamp(Vector2i(160, 160), Vector2i(1100, 1100))
-		if Plates.OF.has(level[i]): want = Vector2i(size * minf(1.0, 2048.0 / maxf(size.x, size.y)))
+		if Plates.OF.has(level[i]): want = Vector2i(size * fine)
 		if want != views[i].size: views[i].size = want
-	# a picture can be a little late (web/boot.js)
-	_look -= delta
-	if _look <= 0.0:
-		_look = 1.0
-		for i in 2:
-			if Plates.OF.has(level[i]) and not mats[i].has_meta("plates") and Plates.have(level[i], tall): set_level(i, level[i])
 	if is_tall(size) != tall:
 		# somebody has turned the phone round
 		tall = not tall
 		for i in 2:
 			if Plates.OF.has(level[i]): set_level(i, level[i])
+	Plates.keep(near(), tall)
+	# a picture can be a little late
+	for i in 2:
+		if not Plates.dry and Plates.OF.has(level[i]) and not mats[i].has_meta("plates") and Plates.have(level[i], tall): set_level(i, level[i])
 	_walk += delta * (0.05 if gentle else 0.16 + 0.22 * _rise + 1.6 * flash)
 	flash = maxf(flash - delta * 2.0, 0.0)
 	whirl = maxf(whirl - delta * (0.6 + whirl * 0.55), 0.0)
@@ -134,11 +196,17 @@ func update(delta: float, cam: Camera3D, wipe: Vector4, zone := Vector4.ZERO) ->
 			if Plates.OF.has(level[i]):
 				mats[i].set_shader_parameter("lean", lean)
 				if level[i] == Levels.PATTERN: mats[i].set_shader_parameter("walked", _walk)
+				elif level[i] == Levels.MEMORY: mats[i].set_shader_parameter("kept", float(kept))
+				elif level[i] == Levels.STORM: mats[i].set_shader_parameter("roll", roll)
 				if guests != null:
 					var g := guests.has
 					if guests.level == level[i] and level[i] == Levels.BABEL:
 						mats[i].set_shader_parameter("out_a", Vector4(g[0], g[1], g[2], g[3]))
 						mats[i].set_shader_parameter("out_b", Vector4(g[4], g[5], g[6], g[7]))
+					if guests is Valley and level[i] == Levels.ABUNDANCE: mats[i].set_shader_parameter("gifts", (guests as Valley).gifts)
+					if guests is Palace and level[i] == Levels.VANITY:
+						var p := guests as Palace
+						for k: Array in [["state", p.state], ["feet", p.feet], ["seat", p.seat], ["lion", p.lion], ["clap", p.clap]]: mats[i].set_shader_parameter(k[0], k[1])
 					if level[i] == Levels.SYCOPHANCY: mats[i].set_shader_parameter("clap", guests.clap)
 			if level[i] == Levels.VANITY:
 				mats[i].set_shader_parameter("late", late)
@@ -164,4 +232,12 @@ func update(delta: float, cam: Camera3D, wipe: Vector4, zone := Vector4.ZERO) ->
 	var top := cam.unproject_position(Geo.w3(Vector2(0.45, 25.0), 0.9)) / size
 	var low := lerpf(tr.x - tl.x, br.x - bl.x, (1.0 - tl.y) / maxf(bl.y - tl.y, 0.05))
 	quad_mat.set_shader_parameter("body", Vector4((tl.x + tr.x) * 0.5, (tr.x - tl.x) * 0.5, low * 0.5, top.y))
+	# (when one world becomes another the picture bends, and then all of it is needed)
+	var board := PackedVector2Array()
+	if level[1] < 0 and wipe.w == 0.0:
+		var low_y := maxf(-0.7, near - 0.5)
+		board.append(cam.unproject_position(Geo.w3(Vector2(-6.4, low_y))) / size)
+		board.append(cam.unproject_position(Geo.w3(Vector2(5.95, low_y))) / size)
+		for k in 9: board.append(cam.unproject_position(Geo.w3(Vector2(0.45, 19.2) + Vector2.from_angle(PI * k / 8.0) * 5.4)) / size)
+	for i in 2: rects[i].leave_out(board)
 	quad_mat.set_shader_parameter("shoulder", tl.y)

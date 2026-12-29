@@ -71,55 +71,51 @@
     return all;
   }
 
-  // The photographs behind the table. This engine was built without anything that could
-  // unpack them, and a browser does it all day long: here they are turned into plain numbers
-  // (src/plates.gd). Width, height, how many numbers a dot has, and then the dots.
-  const easel = document.createElement("canvas"), light = easel.getContext("2d", { willReadFrequently: true });
-  const hung = {};
+  // The photographs behind the table (unpack.js). All of them together would be a quarter of a
+  // gigabyte, so they stay folded up on this shelf until the game sends for an hour's worth of them
+  const shelf = {};
+  const COLOUR = /_(base|spot|day|gloves|free|things|bare|whose|walk)\.|curtain/;      // (Plates.COLOUR)
+  const take = (f) => { if (!shelf[f]) { shelf[f] = bring(f); shelf[f].catch(() => { delete shelf[f]; }); } return shelf[f]; };
+  const stock = (way) => pictures(way).forEach(take);
 
-  // some browsers do not let a page see what it has painted, so that nobody can be told apart by it
-  function honest() {
-    easel.width = 16; easel.height = 1;
-    const c = (i) => [i * 16, 255 - i * 16, i * 7];
-    for (let i = 0; i < 16; i++) { light.fillStyle = `rgb(${c(i)})`; light.fillRect(i, 0, 1, 1); }
-    const d = light.getImageData(0, 0, 16, 1).data;
-    for (let i = 0; i < 16; i++) if (c(i).some((v, k) => Math.abs(d[i * 4 + k] - v) > 3)) return false;
-    return true;
+  // somebody in the back room who does the unfolding, if there is a back room
+  let clerk = null, tickets = 0;
+  const waiting = {};
+  try {
+    clerk = new Worker("unpack.js");
+    clerk.onmessage = ({ data }) => { const w = waiting[data.id]; delete waiting[data.id]; if (data.numbers) w.yes(data.numbers); else w.no(new Error(data.why)); };
+    clerk.onerror = () => { clerk = null; for (const k of Object.keys(waiting)) { waiting[k].no(new Error("nobody there")); delete waiting[k]; } };
+  } catch (e) { clerk = null; }
+  function unfold(bytes, colour) {
+    if (!clerk) return window.helioUnpack(bytes, colour);
+    return new Promise((yes, no) => { const id = ++tickets; waiting[id] = { yes, no }; clerk.postMessage({ id, bytes, colour }); })
+      .catch(() => { clerk = null; return window.helioUnpack(bytes, colour); });
   }
 
-  async function unpack(bytes, colour) {
-    const pic = await createImageBitmap(new Blob([bytes], { type: "image/webp" }), { colorSpaceConversion: "none", premultiplyAlpha: "none" });
-    const w = pic.width, h = pic.height, n = colour ? 3 : 1;
-    easel.width = w; easel.height = h;
-    light.drawImage(pic, 0, 0);
-    pic.close();
-    const from = light.getImageData(0, 0, w, h).data, to = new Uint8Array(8 + w * h * n);
-    to.set([w & 255, w >> 8, h & 255, h >> 8, n]);
-    let k = 8;
-    if (colour) for (let i = 0; i < from.length; i += 4) { to[k++] = from[i]; to[k++] = from[i + 1]; to[k++] = from[i + 2]; }
-    // the middle one of three that ought to be the same: a number may have been changed here and there
-    else for (let i = 0; i < from.length; i += 4) { const a = from[i], b = from[i + 1], c = from[i + 2]; to[k++] = Math.max(Math.min(a, b), Math.min(Math.max(a, b), c)); }
-    return to;
-  }
-
-  // without them the game paints something itself, so nothing has to wait for this for ever
-  async function hang(way, engine) {
-    if (hung[way]) return;
-    hung[way] = true;
-    try {
-      if (!honest()) throw new Error("this browser keeps its canvas to itself");
-      const all = pictures(way).filter((f) => !hung[f]).map((f) => { hung[f] = true; const b = bring(f); b.catch(() => {}); return [f, b]; });
-      for (const [f, bytes] of all) {
-        const numbers = await unpack(await bytes, /_(base|spot|day|gloves|free)\.|curtain/.test(f));
-        (await engine).copyToFS("/assets/" + f.replace(".webp", ".raw"), numbers);
-      }
-    } catch (e) { console.warn("no photographs", e); }
+  // The game says which ones it is missing, the most urgent first (src/plates.gd). They are unfolded
+  // one after the other, and nobody unfolds what the game has already walked past.
+  // Without them it paints something itself, so nothing has to wait for this for ever
+  let running = null, wish = [], hands = false;
+  async function work() {
+    if (hands) return;
+    hands = true;
+    while (wish.length) {
+      const f = wish[0];
+      try {
+        const numbers = await unfold(await take(f), COLOUR.test(f));
+        const game = await running;
+        if (wish.includes(f)) game.copyToFS("/assets/" + f.replace(".webp", ".raw"), numbers);
+      } catch (e) { console.warn("no photograph", f, e); }
+      wish = wish.filter((x) => x !== f);
+    }
+    hands = false;
   }
 
   // the game reports in here (src/main.gd)
   window.HelioPage = {
     touch: window.matchMedia("(pointer: coarse)").matches,
     still: window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+    want(names) { wish = names ? names.split(",").map((n) => `worlds/${n}.webp`) : []; work(); },
     progress(x) { built = x; say("Building the night, one hour at a time"); },
     ready() {
       built = 1; done = true;
@@ -147,12 +143,13 @@
       onProgress: (n) => { got.engine = n; }, onPrintError: (...a) => console.warn(...a),
     });
     await Engine.load("engine", sizes.engine);  // a missing engine is noticed here
-    const running = engine.init("engine"), up = running.then(() => engine);
+    const up = engine.init("engine");
+    running = up.then(() => engine);
     const sound = window.HelioAudio.load("audio/", (n) => { got.rest += n; }).catch((e) => console.warn("no sound", e));
-    const walls = hang(shape(), up);
-    window.addEventListener("resize", () => hang(shape(), up));      // somebody has turned the phone round
+    stock(shape());
+    window.addEventListener("resize", () => stock(shape()));      // somebody has turned the phone round
     const text = bring("game.json"), art = Object.keys(sizes.art).map((f) => bring(f).then((b) => [f, b]));
-    await running;
+    await up;
     // the project, laid out for the engine the way it lies on disk
     const ink = new TextEncoder(), files = JSON.parse(new TextDecoder().decode(await text));
     for (const [path, words] of Object.entries(files)) engine.copyToFS("/" + path, ink.encode(words));
@@ -162,7 +159,6 @@
       const { file, base64 } = JSON.parse(new TextDecoder().decode(bytes));
       engine.copyToFS("/" + file, Uint8Array.from(atob(base64), (c) => c.charCodeAt(0)));
     }
-    await walls;
     await sound;
     await engine.start({});
   }

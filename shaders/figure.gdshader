@@ -6,6 +6,8 @@ render_mode unshaded, cull_back;
 // is, if it is on the mask (tools/worlds/mask.py knows the same face).
 uniform float spot = 0.8;        // there is a follow spot on him, of course
 uniform float flash = 0.0;       // he has just been hit
+uniform float glow = 0.0;        // or it is a lamp
+uniform float gild = 0.92;
 varying vec3 wp;
 varying vec3 wn;
 void vertex() {
@@ -67,6 +69,8 @@ void fragment() {
 		c += (alb * 2.0 + cd * 0.5 + a * 0.05) * pow(lean, 3.0) * step(gloss, 0.5) * step(UV2.x, -5.0) * 0.35 * (0.3 + env.x) * ao;
 		c += warm * spot * step(0.5, gloss) * min(gloss, 2.3) * 0.30 * smoothstep(0.955, 0.985, dot(r, key)) * ao;
 	}
+	if (gilt.x > 0.0) { c = mix(c, gold(wp, n, v) * mix(ao, 1.0, 0.35), gilded(wp) * gild) + molten(wp); }
 	c += (alb + a * 0.6) * flash * (0.35 + lean);
+	c += alb * glow;
 	ALBEDO = expose(c);
 }

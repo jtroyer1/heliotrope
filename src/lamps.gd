@@ -166,7 +166,7 @@ func _build_buffer() -> void:
 	mi.multimesh = mm
 	mi.texture = _white()
 	var mat := ShaderMaterial.new()
-	mat.shader = load("res://shaders/blob.gdshader")
+	mat.shader = Mats.code("blob")
 	mi.material = mat
 	viewport.add_child(mi)
 	RenderingServer.global_shader_parameter_set("light_buf", viewport.get_texture())
@@ -221,7 +221,7 @@ func _build_halos() -> void:
 	var mi := MultiMeshInstance3D.new()
 	mi.multimesh = mm
 	var mat := ShaderMaterial.new()
-	mat.shader = load("res://shaders/halo.gdshader")
+	mat.shader = Mats.code("halo")
 	mat.render_priority = 10
 	mi.material_override = mat
 	mi.custom_aabb = AABB(Vector3(-10, -3, -28), Vector3(21, 9, 32))

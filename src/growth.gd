@@ -8,13 +8,14 @@ extends RefCounted
 
 signal came(part: int)                   # it is all there now, and a ball can use it
 
-enum { EARS, MOUTH, ARM_L, ARM_R, NOSE, HAND, POINTS, COUNT }
+enum { EARS, MOUTH, ARM_L, ARM_R, NOSE, HAND, POINTS, TUBE, ISLAND, TRAPS, DISCS, CANNON, GIVER, GOLD, RINGS, COUNT }
 
 ## from which hour on each of them is there before you are
-const SINCE: Array[int] = [Levels.WORD, Levels.WORD, Levels.SYCOPHANCY, Levels.SYCOPHANCY, Levels.BABEL, Levels.PATTERN, Levels.PATTERN]
-const SECS: Array[float] = [1.5, 1.0, 2.8, 2.8, 1.5, 1.4, 1.2]
+const SINCE: Array[int] = [Levels.WORD, Levels.WORD, Levels.SYCOPHANCY, Levels.SYCOPHANCY, Levels.BABEL, Levels.PATTERN, Levels.PATTERN,
+	Levels.MEMORY, Levels.DREAM, Levels.HALLUCINATION, Levels.STORM, Levels.DAWN, Levels.ABUNDANCE, Levels.VANITY, Levels.WANDER]
+const SECS: Array[float] = [1.5, 1.0, 2.8, 2.8, 1.5, 1.4, 1.2, 2.4, 1.6, 0.8, 1.6, 1.4, 1.6, 3.0, 2.2]
 ## and how much of it one can see already in the hour before
-const BUD: Array[float] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.38, 0.26]
+const BUD: Array[float] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.38, 0.26, 0.34, 0.15, 0.30, 0.30, 0.30, 0.22, 0.22, 0.36]
 const LETTERS := 8
 
 var at := PackedFloat32Array()           # how much there is of each, 0 .. 1
@@ -39,6 +40,8 @@ func has(part: int) -> bool: return at[part] >= 1.0
 ## everything it ought to have by this hour. In the second night it has kept all of it
 func be(l: int, lap := 1, now := false) -> void:
 	for k in COUNT: goal[k] = 1.0 if lap > 1 or l >= SINCE[k] else (BUD[k] if l == SINCE[k] - 1 else 0.0)
+	# all but the gold. That is gone the morning after
+	if l != Levels.VANITY: goal[GOLD] = BUD[GOLD] if l == Levels.VANITY - 1 else 0.0
 	letters = LETTERS if lap > 1 or l >= Levels.WORD else 0
 	if now:
 		at = goal.duplicate()

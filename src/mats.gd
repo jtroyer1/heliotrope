@@ -6,6 +6,7 @@ extends RefCounted
 ## way Godot likes them; in a browser they arrive as the plain files they are.
 
 static var _tex := {}
+static var _codes := {}
 static var _fonts := {}
 
 static func t(path: String) -> Texture2D:
@@ -33,9 +34,17 @@ static func font(face: String) -> Font:
 	return _fonts[face]
 
 
+## A shader takes a moment to be made ready. Whoever has gone to that trouble once keeps it:
+## otherwise it would be thrown away with the last thing that was painted with it, and the
+## night would stumble at every change of hour
+static func code(shader: String) -> Shader:
+	if not _codes.has(shader): _codes[shader] = load("res://shaders/%s.gdshader" % shader)
+	return _codes[shader]
+
+
 static func make(shader: String, params := {}) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
-	m.shader = load("res://shaders/%s.gdshader" % shader)
+	m.shader = code(shader)
 	for k: String in params:
 		m.set_shader_parameter(k, params[k])
 	return m

@@ -1,8 +1,8 @@
 class_name WorldProps
 extends Node3D
 ## Whatever there is around the table besides the view: this is what every hour can be
-## asked, and most of them have nothing to add to the view. Some do (Visions, Desert, Cosmos),
-## and some have a photograph to look after (Photograph).
+## asked, and most of them have nothing to add to the view. One does (Cosmos), and the others
+## have a photograph to look after (Photograph).
 
 var level := 0
 var grow := 0.0
@@ -28,10 +28,11 @@ func setup(l: int) -> void:
 
 ## some hours have more to build than these do
 static func of(l: int) -> WorldProps:
+	if l == Levels.ABUNDANCE: return Valley.new()
+	if l == Levels.VANITY: return Palace.new()
 	if Plates.OF.has(l): return Photograph.new()
-	if l == Levels.VANITY: return Desert.new()
 	if l == Levels.WANDER: return Cosmos.new()
-	return Visions.new() if l == Levels.ABUNDANCE else WorldProps.new()
+	return WorldProps.new()
 
 
 ## something out there turns out not to have been worth keeping

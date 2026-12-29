@@ -63,14 +63,14 @@ When you run out of balls, the title waits at the hour you had reached, and PLAY
 | 3 SYCOPHANCY | You are absolutely right! | The gold shots tell you how wonderful you are, and each one hides another mistake. Hit five of the small cold lamps that nobody mentions. Somebody in a top hat will throw himself in front of them. A full flower does not help here, because it can flatter you all night |
 | 4 BABEL | Welcome to Babel. Be different. | Hit anything that is lit and a floor of the tower goes, and somebody gets out to do something of their own. What you have just hit goes dark. Hit it twice in a row, or wait too long, and the tower grows back. The belts in the floor take every ball to work |
 | 5 PATTERN | Follow the light. | One shot is lit. Hit it and the light moves on, and the ramps lead somewhere else than they did. If you keep it waiting, it shows you the next one as well |
-| 6 MEMORY | Stay with me. | Leave a ball in each eye, then shoot the ramps with all three in play. If the flower is full first, it fetches the ones that are missing |
-| 7 DREAM | Catch them before I wake. | Touch eight moons. The ball weighs less than it should |
-| 8 HALLUCINATION | One of these is real. | Three shots are lit and it would swear by all of them. The real one lights the wood under it and stays put; the other two do not. Hit the face to ask which one it made up |
-| 9 STORM | I am afraid. Hold on. | The dark climbs the table eating lamps. Ramps and orbits push it back |
-| 10 DAWN | Open my eyes. | Light all six shots, then look it in the eye. After that there is a morning, and every shot is a jackpot |
-| 11 ABUNDANCE | Give it away. | The flower is full before you begin. Every shot sends 33 lamps to a house that has none, and they grow back: first light, then bread, then time |
-| 12 VANITY | I have it all. I am bored. | The gold ball is yours, and every shot with it is worth a tenth of the one before. The blue ball is somebody else's. Make the shots with that one |
-| 13 WANDER | Come with me. Touch everything! | Every target, bulb, ramp and eye is something in the sky. Hit each of them once, all seventeen |
+| 6 MEMORY | Stay with me. | Leave a ball in its eyes, twice. It keeps them in the glass over its head, and then everybody comes back at once: shoot the ramps with all three. If the flower is full first, it fetches the ones that are missing |
+| 7 DREAM | Catch them before I wake. | Roll over the middle of the flower, and a magnet lifts the ball to an island with two small flippers of its own. Eight moons go round it. Touch them all |
+| 8 HALLUCINATION | One of these is real. | Three shots are lit and it would swear by all of them, but only the real one casts a shadow. The other two give way under you. Hit the face to ask which one it made up |
+| 9 STORM | I am afraid. Hold on. | The dark climbs the table eating lamps, while the floor spins in three places and the whole table rolls like a ship. Ramps and orbits push it back |
+| 10 DAWN | Open my eyes. | Light all six shots, then look it in the eye. A ball in the right eye gets fired: it looks from side to side, and you press when it sees one you need. After that there is a morning, and every shot is a jackpot |
+| 11 ABUNDANCE | Give it away. | The flower is full before you begin. Every shot sends 33 lamps to a house that has none, and they grow back: first light, then bread, then time. Put the ball in its hand and it gives that away as well |
+| 12 VANITY | I have it all. I am bored. | Nothing. It is all gold, it plays by itself, and every shot with the gold ball is worth a tenth of the one before. But the blue ball is somebody else's. Make the shots with that one |
+| 13 WANDER | Come with me. Touch everything! | Every target, bulb, ramp and eye is something in the sky. Hit each of them once, all seventeen. The rings carry the ball round the flower like a planet: press as it passes a light, and it flies there |
 
 And then it is the first hour of another night.
 
@@ -88,9 +88,19 @@ comes up through the wood while you play, because of something you did, and what
 | 3 SYCOPHANCY | A yes-man, on a slot round the flower. After he has gone, a long nose | He dives in front of the truth like a goalkeeper. Hit him and he says GREAT SHOT. The nose is a ramp as well |
 | 4 BABEL | Belts in the floor, for as long as there is a tower at the end of them | They pull the ball to the front door |
 | 5 PATTERN | A third flipper on the right, and points in the rails, like a railway | It moves with the right one, and shoots across the table. From now on both ramps can lead to more than one place |
+| 6 MEMORY | A tube of glass, all the way over the top | It keeps up to two balls, and hands one back when you have lost your last. From now on the left eye puts one by for you in any hour |
+| 7 DREAM | A magnet in the middle of the flower, and an island in the air | Spell SUN in the top lanes and look up: three moons, for as long as you can stay there |
+| 8 HALLUCINATION | Trapdoors, and ramps that fold flat | What the machine only imagined does not carry you. Afterwards one small door stays shut between the flippers for a while, whenever you spell STAY |
+| 9 STORM | Three discs in the floor, under the flower | They throw the ball wherever they are turning. Every orbit sets them going again |
+| 10 DAWN | An iris in the right eye, and a barrel behind it | It takes aim, and you say when |
+| 11 ABUNDANCE | A wooden hand that opens in front of the face | It gives your ball away, and two come back. In other hours it looks in now and then |
+| 12 VANITY | Gold, everywhere, and nothing to do | It does not last. In the morning it is wood again |
+| 13 WANDER | Two rails that rise round the flower | To fall and to miss is an orbit. The second night they come up in most of the hours |
 
-An hour before something comes you can see the first bit of it sticking out of the wood. The other eight hours are
-played on all of it, and the second night begins with everything the first one grew.
+![Hours six to thirteen: the glass tube, the island, a ramp folding away, the discs, the eye taking aim, the hand, the gold and the rings](docs/growing_on.jpg)
+
+An hour before something comes you can see the first bit of it sticking out of the wood. The second night begins
+with everything the first one grew, all but the gold.
 
 ### Why these
 
@@ -124,12 +134,13 @@ One is bright. ABUNDANCE is only a hope, and it is not up to the machine.
 
 VANITY is a warning about getting what you hoped for, and it is a good deal older than the machine. It is
 the book of Ecclesiastes, which always did look like a desert: a king with everything under the sun, who finds
-that it is wind. The hour begins at noon with a full flower, eight golden lions and three million points a shot,
-and all of it wears off. The colours go, the lions turn back into sand, and the band stops playing one after
-another. More gold does not help. Somebody else's ball does. For every shot you make with that one, somebody
-walks in out of the dunes with a lamp and sits down, and something grows where they sit. If one of you falls
-down the drain, the other one can fetch them back, because two are better than one. The whole of *a time to be
-born, and a time to die* is raked into the sand under the ball.
+that it is wind. The hour begins at noon with a full flower, golden lions in front of a golden palace, and three million
+points a shot. The whole table is gold as well, and it plays so well by itself that nobody needs you. All of it wears
+off. The colours go, the lions turn back into sand, the band stops playing one after another, and in the end the
+machine lays its flippers down and asks why it should even bother. More gold does not help. Somebody else's ball
+does. For every shot you make with that one, somebody walks in out of the dunes with a lamp and sits down, and
+something grows where they sit. If one of you falls down the drain, the other one can fetch them back, because two
+are better than one. The whole of *a time to be born, and a time to die* is raked into the sand under the ball.
 
 ![Vanity at noon, bored, at sunset and at night with everybody there](docs/vanity.jpg)
 
@@ -143,7 +154,7 @@ you on to it, which is how the Voyagers did it. Hit all seventeen and it turns r
 have both come. The wood under the ball is a real star chart, with the pole star in the middle of the flower and
 Orion at the top.
 
-![Wander: two suns behind the table, a comet and a Voyager, the Earth and a black hole going past, and looking back](docs/wander.jpg)
+![Wander: four suns behind the table, the rings carrying the ball while a comet passes, the Earth and a black hole, and looking back](docs/wander.jpg)
 
 **Also on the table**
 
@@ -153,6 +164,8 @@ Orion at the top.
   in its crown follow the ball while it is in there.
 - **The third flipper**: every second trip up the left ramp goes over its head and down to a small flipper on the right,
   which shoots back across the table.
+- **Nobody keeps your ball for long**: the hand, the island, the rings and the eye that fires all let go of it by themselves
+  if you take too long. If you tilt the table, they let go at once.
 - **The lift**: a screw up the left side carries saved balls and extra ones back to the top, and they come out of an ear too.
 - **KNOCK** on the closed eyes three times and they open. Put the ball in one and it has a thought.
 - **The third eye**: a ramp up the nose, so narrow and so steep that only a fast ball that is dead straight gets to the
@@ -173,21 +186,26 @@ Orion at the top.
   one to three thousandths of a second at a time so that a fast ball can never slip through a flipper.
   The engine's own physics is not used.
 - **Moving parts** (`src/works.gd`): the plunger and its spring, the doors, the ears, the screw and the gears
-  that turn it, the disc, the fork, the pistons and the tray.
+  that turn it, the disc, the fork, the pistons, the glass and the tray. The larger ones have a file each: the mouth, the
+  yes-man, the island (`src/isle.gd`), the trapdoors (`src/hatches.gd`), the eye that fires (`src/gaze.gd`), the hand
+  (`src/palm.gd`) and the rings (`src/rings.gd`). `src/autopilot.gd` is who plays the gold ball.
 - **Light** (`src/lamps.gd`, `shaders/`): every lamp is drawn as a soft pool into one small buffer, and
   everything on the table, ball included, is lit by reading it. That is why 350 lamps cost about as much as one.
   The rails are chrome (`shaders/mirror.gdshaderinc`): every point on them follows its reflection down to the
   table, up to the sky or into the ball, and shows what is there.
 - **Growing** (`src/growth.gd`): how much there is of each part, and when it is enough for a ball to use it.
 - **Thirteen tables in one** (`src/levels.gd`, `src/prop_set.gd`, `src/world_props.gd`, `src/visions.gd`,
-  `src/desert.gd`, `src/cosmos.gd`, `src/orrery.gd`, `shaders/world/`): palettes, props and skies, two of them alive at once while one is becoming the other.
-- **The places behind the first five hours** (`tools/worlds/`): under the ground among roots, a yard where old signs
+  `src/cosmos.gd`, `src/orrery.gd`, `shaders/world/`): palettes, props and skies, two of them alive at once while one is becoming the other.
+- **The places behind the table** (`tools/worlds/`): under the ground among roots, a yard where old signs
   are left out in the rain, a theatre in which everybody has the same face, the inside of one tower as an office and as a
-  garden, and an arcade with no end to it. Each is a script that builds the place out of nothing, and Cycles, the renderer
-  in Blender, takes its photograph several times over, with a different set of lamps on each time. The game develops them
-  (`src/plates.gd`, `src/photograph.gd`, `shaders/world/print/`) and mixes the lamps while you play, so that the light in there
-  goes with the music, with what you hit and with how far you are. The yes-man is made the same way (`tools/parts/`). No
-  models were downloaded.
+  garden, an arcade with no end to it, a lake where people have set paper lanterns afloat, a sea of cotton clouds, a house in
+  which no two stairs agree about which way is up, a lighthouse in bad weather, a field of sunflowers that are all looking at
+  you, a valley with seven houses, and a palace in the desert. Each is a script that builds the place out of nothing, and
+  Cycles, the renderer in Blender, takes its photograph several times over, with a different set of lamps on each time. The
+  game develops them (`src/plates.gd`, `src/photograph.gd`, `shaders/world/print/`) and mixes the lamps while you play, so that
+  the light in there goes with the music, with what you hit and with how far you are. The last hour has no photograph,
+  because the sky is drawn while you look at it. The yes-man, the island and the hand are carved the same way
+  (`tools/parts/`). No models were downloaded.
 - **Cues** (`src/cues.gd`) and **rules** (`src/game.gd`).
 - **Playfield art** (`tools/make_art.py`): drawn by code, one engraving for each of the thirteen.
 - **The sky** (`tools/make_sky.py`): the galaxy and the planets are drawn by code too, except for two things that are as
@@ -213,7 +231,8 @@ godot --headless --path . --script tests/ways.gd
 ```
 
 `ways` pulls the plunger to every depth and checks which door the ball takes, `third` measures how good a shot has to
-be to reach the third eye, `kicks` drops balls onto the pistons, `soak` and `stuck` play for hours looking for a ball that stops somewhere, `shots` maps what each
+be to reach the third eye, `kicks` drops balls onto the pistons, `let_go` checks that everything that can hold a ball
+gives it back, `soak` and `stuck` play for hours looking for a ball that stops somewhere, `shots` maps what each
 flipper can reach, `play` and `rates` play whole games at different levels of skill to see how long a night lasts.
 
 The others draw the game, so they need one, though a tiny window is enough:
@@ -222,7 +241,8 @@ The others draw the game, so they need one, though a tiny window is enough:
 godot --path . --audio-driver Dummy --resolution 320x180 --script tests/hasty.gd -- --test
 ```
 
-`hasty` presses everything before it is ready, `hands` plays moves you write down and takes pictures of them,
+`hasty` presses everything before it is ready, `behind` checks that nobody can see the piece of the view that is left
+out where the table hides it, `hands` plays moves you write down and takes pictures of them,
 `film` records an autopilot game as a video.
 
 ### The browser version
@@ -233,6 +253,8 @@ tools/build_web.sh
 
 This writes `dist/web`, which any plain file server can host. It uses a slimmer build of the unmodified
 Godot 4.7.2 source, 22 MB instead of 38, kept in `tools/engine/web`. `tools/engine/build.sh` makes it again.
+The photographs are fetched after the game has begun, and only those of the hours nearby are unfolded (`web/unpack.js`),
+because all of them together would be too much for a phone.
 
 
 ## Thanks and licences
@@ -245,6 +267,7 @@ Godot 4.7.2 source, 22 MB instead of 38, kept in `tools/engine/web`. `tools/engi
   [world-atlas](https://github.com/topojson/world-atlas), and the stars and constellation lines from Olaf Frohn's
   [d3-celestial](https://github.com/ofrohn/d3-celestial). Their licences are in `tools/sky/LICENCES.txt`.
 - espeak-ng was used as a tool to speak the lines, in English and in seven other languages. It is not included.
-- [Blender](https://www.blender.org) was used as a tool to photograph the places behind the first five hours. It is not included.
+- [Blender](https://www.blender.org) was used as a tool to photograph the places behind the table and to carve a few of its
+  parts. It is not included.
 - PIN·BOT is the work and trademark of its owners. This is an unofficial, affectionate homage, not
   connected with or endorsed by them.

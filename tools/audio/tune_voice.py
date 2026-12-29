@@ -66,7 +66,12 @@ def songs(name):
     if name[:3] == "dot": return []                       # nothing else can be heard out there
     if name == "back": return ["plenty"]
     if name in ("someone", "nothing", "wind", "two", "chance"): return ["vanity"]
-    if name == "dream": return ["dream"]
+    if name in ("dream", "isle"): return ["dream"]
+    if name[:4] == "kept": return ["memory"]
+    if name == "aim": return ["dawn"]
+    if name[:4] == "give": return ["plenty"]
+    if name in ("itself", "needs", "bother"): return ["vanity"]
+    if name == "orbit": return ["wander"]
     return ["seed", "storm"]
 
 

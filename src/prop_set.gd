@@ -235,7 +235,7 @@ func _flower(n: Node3D, i: int) -> Dictionary:
 			g.petal(Vector3(cos(a) * 0.20, 0.0 - row * 0.03, -sin(a) * 0.20), Vector2(cos(a), sin(a)), 0.46 + 0.08 * row, 0.20, 0.30 - 0.18 * row, 0.05, 1.0, 4, 7)
 	for k in g.uv2.size(): g.uv2[k] *= 0.35
 	var pm := Mats.make("solid", {"gloss": 0.5, "edge_glow": 1.0})
-	pm.shader = load("res://shaders/petal.gdshader")
+	pm.shader = Mats.code("petal")
 	_mi(g.commit(), pm, top)
 	var h := Geo.new()
 	h.lathe(Vector3.ZERO, PackedVector2Array([Vector2(0.27, -0.02), Vector2(0.27, 0.05), Vector2(0.20, 0.10), Vector2(0.001, 0.12)]), 24)

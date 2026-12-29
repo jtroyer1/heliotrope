@@ -7,6 +7,7 @@ uniform float body = 0.10;
 uniform float rim = 0.9;
 uniform float lit = 0.0;         // its own light, for things that answer
 uniform vec4 tint : source_color = vec4(0.0);
+uniform float front = 9.0;       // .. of a tube that is still growing: there is none beyond this
 uniform vec2 fold = vec2(0.0);   // petals round a middle: how far away from it they start, and how far they have shut
 varying vec3 wp;
 varying vec3 wn;
@@ -26,10 +27,13 @@ void vertex() {
 	wn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 }
 void fragment() {
+	if (UV.y > front) discard;
 	vec2 p = tbl(wp);
 	float w = wiped(p);
 	vec3 a = mix(mix(p_a0.rgb, p_b0.rgb, use_b), mix(p_a1.rgb, p_b1.rgb, use_b), w);
 	a = mix(a, tint.rgb, tint.a);
+	float au = gilt.x > 0.0 ? gilded(wp) : 0.0;
+	a = mix(a, vec3(1.0, 0.52, 0.08), au * 0.85);
 	vec4 env = mix(p_env0, p_env1, w);
 	vec3 sky = mix(p_sky0.rgb, p_sky1.rgb, w);
 	vec3 v = normalize(CAMERA_POSITION_WORLD - wp);
@@ -43,6 +47,7 @@ void fragment() {
 	c += sky_env(r, sky, a) * (0.05 + 0.35 * f) * (0.25 + env.x);
 	c += a * UV2.x * (0.55 + 0.4 * pulse.x + lit * 1.5);
 	c += mix(p_a1.rgb, vec3(1.0), 0.4) * wipe_edge(p) * 0.8;
+	if (au > 0.0) { c = mix(c, gold(wp, n * sign(dot(n, v)), v), au * 0.45) + molten(wp); }
 	ALBEDO = expose(c);
-	ALPHA = clamp(body + f * 0.55 * rim + UV2.x * 0.6 + dot(L, vec3(0.06)) + lit * 0.35 + wipe_edge(p) * 0.4, 0.0, 0.96);
+	ALPHA = clamp(body + f * 0.55 * rim + au * 0.12 + UV2.x * 0.6 + dot(L, vec3(0.06)) + lit * 0.35 + wipe_edge(p) * 0.4, 0.0, 0.96);
 }

@@ -86,6 +86,10 @@ class Mat:
     def math(self, op, a, b=0.0, c=0.0, clamp=False):
         return self.node("Math", operation=op, use_clamp=clamp, _0=a, _1=b, _2=c)
 
+    def step(self, a, b, x):
+        """0 below a, 1 above b, and no corner on the way"""
+        return self.node("MapRange", interpolation_type="SMOOTHSTEP", _0=x, _1=a, _2=b, _3=0.0, _4=1.0)
+
     def ramp(self, x, stops, mode="LINEAR"):
         out = self.node("ValToRGB", _0=x)
         r = self.last.color_ramp
@@ -316,6 +320,59 @@ def fbm(x, y, z, octaves=4, gain=0.5):
         s = s + a * perlin(x, y, z)
         x, y, z, a = np.asarray(x) * 2.03 + 11.3, np.asarray(y) * 2.03 + 5.1, np.asarray(z) * 2.03 + 7.7, a * gain
     return s
+
+
+# -------------------------------------------------------------------------- clouds
+def puffs(seed, n=74, wide_=1.25, small=3, tall_=0.72):
+    """balls of all sizes in a heap: flat underneath, and on top it boils. Not a cloud yet"""
+    r = np.random.RandomState(seed); parts = []; big = []
+    for i in range(n):
+        q = r.uniform(-1, 1) * wide_; h = (1 - (abs(q) / wide_) ** 1.6) * r.uniform(0, 1) ** 0.8 * tall_
+        k = r.uniform(0.16, 0.34) * (1.05 - 0.5 * abs(q) / wide_); p = np.array((q, r.uniform(-0.34, 0.34) * (1 - 0.4 * abs(q) / wide_), h))
+        parts.append((ball(k, 20, 12), Matrix.Translation(p))); big.append((p, k))
+    for i in range(n * small):
+        c, k = big[r.randint(len(big))]; d = r.normal(size=3); d[2] = abs(d[2]); d /= np.linalg.norm(d)
+        parts.append((ball(r.uniform(0.06, 0.15), 14, 8), Matrix.Translation(c + d * k * 0.95)))
+    me = join(parts); o = put("heap", me)
+    m = o.modifiers.new("r", "REMESH"); m.mode = "VOXEL"; m.voxel_size = 0.03
+    out = bpy.data.meshes.new_from_object(o.evaluated_get(bpy.context.evaluated_depsgraph_get())); bpy.data.objects.remove(o)
+    k = len(out.vertices); co = np.empty(k * 3, np.float32); out.vertices.foreach_get("co", co); co = co.reshape(-1, 3)
+    co[:, 2] = np.where(co[:, 2] < -0.06, -0.06 + (co[:, 2] + 0.06) * 0.25, co[:, 2])
+    out.vertices.foreach_set("co", co.ravel()); out.update()
+    return out
+
+
+def vapour(name, color=(0.985, 0.975, 0.99), thick=14.0, haze=(0, 0, 0), glow=0.0, frays=5.0, eaten=1.25, forward=0.3, power=0.0):
+    """what clouds are made of. Far ones also carry some of the air in front of them (haze, glow)"""
+    q = Mat.__new__(Mat); q.m = bpy.data.materials.new(name); q.m.use_nodes = True; q.t = q.m.node_tree
+    for n in list(q.t.nodes): q.t.nodes.remove(n)
+    o = q.t.nodes.new("ShaderNodeOutputMaterial"); v = q.t.nodes.new("ShaderNodeVolumePrincipled"); q.t.links.new(v.outputs[0], o.inputs["Volume"])
+    at = q.t.nodes.new("ShaderNodeAttribute"); at.attribute_name = "density"
+    n = q.noise(q.where("Object"), scale=frays, detail=6, rough=0.62)
+    d = q.math("SUBTRACT", q.math("MULTIPLY", at.outputs["Fac"], 2.2), q.math("MULTIPLY", n, eaten))
+    d = q.math("MULTIPLY", q.math("MINIMUM", q.math("MAXIMUM", d, 0.0), 1.0), thick)
+    v.inputs["Density Attribute"].default_value = ""
+    q.t.links.new(d, v.inputs["Density"])
+    v.inputs["Color"].default_value = (*color, 1); v.inputs["Anisotropy"].default_value = forward
+    if glow > 0:
+        v.inputs["Emission Color"].default_value = (*haze, 1); q.t.links.new(q.math("MULTIPLY", d, glow), v.inputs["Emission Strength"])
+    return q
+
+
+def cloud(heap, stuff, band=0.16, voxels=150):
+    """a heap turned into weather: something that can be put in many places at once"""
+    c = bpy.data.collections.new("cloud")
+    src = bpy.data.objects.new("heap", heap); src.hide_render = True; c.objects.link(src)
+    v = bpy.data.volumes.new("cloud"); o = bpy.data.objects.new("cloud", v); c.objects.link(o)
+    m = o.modifiers.new("m", "MESH_TO_VOLUME"); m.object = src; m.density = 1.0; m.interior_band_width = band; m.resolution_mode = "VOXEL_AMOUNT"; m.voxel_amount = voxels
+    v.materials.append(stuff.m)
+    return c
+
+
+def drift(c, T):
+    e = bpy.data.objects.new("drift", None); e.instance_type = "COLLECTION"; e.instance_collection = c
+    bpy.context.scene.collection.objects.link(e); e.matrix_world = T
+    return e
 
 
 # ------------------------------------------------------------------ light and camera

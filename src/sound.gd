@@ -26,9 +26,9 @@ const SONGS := {
 	"together": [132.0, 64.0, ["bed"]],
 	"over": [72.0, 28.0, ["all"]],
 }
-const LONG: Array[String] = ["applause", "bank", "bloom", "coin", "collapse", "comet", "cue", "cue_done", "dot", "drain", "everyone", "extra", "fade", "fanfare", "faraway", "flare", "floor", "flyby", "founded", "hole", "jackpot", "lanes", "levelup", "lid", "lock", "logo", "moon", "omen", "push", "rain", "ramp_done", "ratchet", "sand", "save", "skill", "start", "static", "super", "swirl", "think", "thunder", "tilt", "total", "unroll", "unwind", "welcome"]
-const SHORT: Array[String] = ["belt", "boing", "bump0", "bump1", "bump2", "combo", "drop", "flap", "flip_dn", "flip_up", "give", "glitch", "gold", "gulp", "heart", "home", "honest", "kickout", "knock", "knocker", "lane", "latch", "launch", "letter0", "letter1", "letter2", "letter3", "letter4", "lift", "metal0", "metal1", "move", "nose", "ok", "orbit", "petal", "plank", "points", "pull", "rail", "ramp", "reset", "roll", "rubber", "signal", "sling", "slip", "spin", "spit", "spring", "sprout", "squeak", "stack", "stamp", "stone", "target", "thud", "tick", "twang", "warn", "waver"]
-const LOOPS: Array[String] = ["roll", "rail", "rain", "lift", "belt"]
+const LONG: Array[String] = ["applause", "bank", "bloom", "cannon", "coin", "collapse", "comet", "cue", "cue_done", "dot", "drain", "everyone", "extra", "fade", "fanfare", "faraway", "feather", "flare", "floor", "flyby", "founded", "hole", "hoop", "jackpot", "lanes", "levelup", "lid", "lock", "logo", "magnet", "moon", "omen", "push", "rain", "ramp_done", "ratchet", "sand", "save", "settle", "skill", "start", "static", "super", "swirl", "think", "thunder", "tilt", "total", "unroll", "unwind", "welcome"]
+const SHORT: Array[String] = ["barrel", "belt", "boing", "bowl", "bump0", "bump1", "bump2", "clink", "combo", "creak", "drop", "flap", "fling", "flip_dn", "flip_up", "give", "glitch", "gold", "gulp", "heart", "home", "honest", "iris", "kickout", "knock", "knocker", "lane", "latch", "launch", "letter0", "letter1", "letter2", "letter3", "letter4", "lift", "look", "metal0", "metal1", "move", "nose", "ok", "orbit", "palm", "petal", "plank", "points", "pop", "pull", "rail", "ramp", "reset", "roll", "rubber", "signal", "slap", "sling", "slip", "spin", "spit", "spring", "sprout", "squeak", "stack", "stamp", "stone", "stool", "target", "throw", "thud", "tick", "trap", "twang", "warn", "waver", "whirl", "whoosh"]
+const LOOPS: Array[String] = ["roll", "rail", "rain", "lift", "belt", "whirl", "bowl"]
 const PANS := 5
 
 var key := 2                        # semitones above C the current level sits
@@ -100,6 +100,7 @@ func setup() -> void:
 		_born.append(-1.0)
 		_dying.append(0.0)
 	for n in LOOPS:
+		if _sfx.get(n) == null: continue
 		var p := AudioStreamPlayer.new()
 		var s: AudioStream = _sfx[n]
 		if s is AudioStreamWAV:

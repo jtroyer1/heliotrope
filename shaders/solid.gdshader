@@ -7,6 +7,7 @@ uniform float gloss = 1.0;
 uniform float lit = 0.0;
 uniform float edge_glow = 0.8;
 uniform float bright = 1.0;
+uniform float gild = 0.9;        // how much of the paint goes when everything turns to gold
 uniform float coil = 0.0;        // something soft: how far it is drawn out. UV2.y says how much of that each bit of it does
 varying vec3 wp;
 varying vec3 wn;
@@ -26,6 +27,7 @@ void fragment() {
 	vec3 alb = cd * 1.3 * (1.0 - clamp(COLOR.r + COLOR.g + COLOR.b, 0.0, 1.0)) + a * COLOR.r + b * COLOR.g + mix(vec3(0.85), cl, 0.25) * COLOR.b;
 	vec3 v = normalize(CAMERA_POSITION_WORLD - wp);
 	vec3 c = surf(wp, normalize(wn), v, alb * bright, gloss);
+	if (gilt.x > 0.0) { c = mix(c, gold(wp, normalize(wn), v) * mix(1.0, bright, 0.8), gilded(wp) * gild) + molten(wp); }
 	c += mix(a, cl, 0.3) * clamp(UV2.x, 0.0, 1.0) * edge_glow * (0.4 + 0.35 * pulse.x);
 	c += (alb * 1.2 + a * 0.4) * lit;
 	ALBEDO = expose(c);

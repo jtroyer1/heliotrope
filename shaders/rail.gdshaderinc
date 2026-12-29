@@ -8,6 +8,7 @@ uniform float edge_glow = 0.6;
 uniform float gloss = 1.0;
 uniform float chrome = 0.0;      // 0 painted .. 1 a mirror
 uniform float coil = 0.0;        // a spring: how long it is just now. UV2.y says how far along it each turn sits
+uniform float gild = 0.85;       // gold leaf over the paint, once everything is gold
 varying vec3 wp;
 varying vec3 wn;
 varying vec3 way;                // a wire: the way it goes, and as long as the wire is thick
@@ -57,7 +58,10 @@ void fragment() {
 	vec3 n = normalize(wn);
 	vec3 alb = mix(tint + cb * 0.5, cl, use_line);
 	vec3 c = vec3(0.0);
-	if (chrome < 1.0) { c = surf(wp, n, v, alb, gloss); }
+	if (chrome < 1.0) {
+		c = surf(wp, n, v, alb, gloss);
+		if (gilt.x > 0.0) { c = mix(c, gold(wp, n, v), gilded(wp) * gild); }
+	}
 	if (chrome > 0.0) {
 		vec3 sky = mix(p_sky0.rgb, p_sky1.rgb, w);
 		vec3 m = vec3(0.0);
@@ -94,12 +98,14 @@ void fragment() {
 		// lamps close by catch the side of it that is turned to them
 		m += lamps_at(p + vec2(n.x, -n.z) * 0.40) * exp(-max(wp.y, 0.0) * 0.5) * 0.10 * env.w;
 		m = m * vec3(0.94, 0.96, 1.0) + 0.012;
+		if (gilt.x > 0.0) { m = mix(m, in_gold(m), gilded(wp)); }
 		m += mix(p_a1.rgb, vec3(1.0), 0.4) * wipe_edge(p) * 0.6;
 		c = mix(c, m, chrome);
 	}
 	// seen edge-on, a sliver of wall is sampled past its own ends: keep it honest
 	float e = mix(clamp(UV2.x, 0.0, 1.0), 0.40, clamp(fwidth(UV2.x) * 1.4 - 0.4, 0.0, 1.0));
 	c += mix(ca, cl, 0.3) * e * edge_glow * (0.35 + 0.35 * pulse.x + env.x * 0.5) + e * lamps_at(p) * 0.35 * edge_glow;
+	c += molten(wp);
 #ifdef GROWING
 	// where it is growing it is still soft, and hot
 	c += (mix(ca, cl, 0.4) + vec3(0.35)) * exp((COLOR.a - front) * 34.0) * 2.6;

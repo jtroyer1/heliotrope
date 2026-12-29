@@ -79,20 +79,25 @@ func _boot() -> void:
 	stage.props = stage._sets[0]
 	stage.around = stage._rounds[0]
 	stage.show_level(0)
-	for l in n:
+	Plates.dry = true
+	# from the last to the first: the one that is still standing afterwards is the bare one
+	for l in range(n - 1, -1, -1):
 		stage.rehearse(l)
 		stage.point_at([Vector2.ZERO])
 		stage.beacons[0][0].visible = true
-		stage.moons[0][0].visible = true
 		stage.sim.balls.clear()
+		var b := stage.sim.add_ball(Vector2(0, 6), Vector2.ZERO)
+		stage.view.trails[b.id] = range(4).map(func(k: int) -> Array: return [Geo.w3(Vector2(0, 6 + k), 0.3), 0.0])
 		stage.update(0.016, Vector2(0, 6), false)
 		done += 1.0; tick.call()
 		await get_tree().process_frame
 		await RenderingServer.frame_post_draw
+	stage.sim.balls.clear()
 	stage.point_at([])
 	stage.beacons[0][0].visible = false
-	stage.moons[0][0].visible = false
+	stage.moons[0][2] = 0.0
 	for i in n: stage._park(stage._sets[i], stage._rounds[i])
+	Plates.dry = false
 	stage.show_level(0)
 	game = Game.new()
 	game.setup(stage, snd, glass, store)
@@ -104,10 +109,16 @@ func _boot() -> void:
 	title.stage = stage
 	glass.visible = true
 	hud.visible = true
+	game.attract(true)
+	# whatever is behind the table should be there when the lights go on, unless it takes all night
+	stage.world.tall = World.is_tall(get_viewport().get_visible_rect().size)
+	var since := Time.get_ticks_msec()
+	while Plates.OF.has(game.level) and not Plates.have(game.level, stage.world.tall) and Time.get_ticks_msec() - since < 4000 and DisplayServer.get_name() != "headless":
+		Plates.keep(stage.world.near(), stage.world.tall)
+		await get_tree().process_frame
 	title.boot = 1.0
 	up = true
 	if not args.has("test"): gov = Governor.new(get_viewport(), OS.has_feature("web"))
-	game.attract(true)
 	if args.has("auto"): game.auto = true
 	if args.has("level"): game.start(int(args.level))
 	if args.has("seed"): game.rng.seed = int(args.seed)

@@ -43,6 +43,7 @@ const LINES := {
 	"wrong": ["THAT WAS WRONG", "YOU FIXED IT"], "lovely": ["YOU LOSE", "BEAUTIFULLY"], "never": ["THAT NEVER", "HAPPENED"], "great1": ["GREAT SHOT", ""], "great2": ["HIT ME AGAIN", ""], "great3": ["SO POWERFUL", ""], "great4": ["YOU MEANT THAT", ""], "truth": ["THIS IS YOUR", "REAL SCORE"],
 	"cue_plenty": ["GIVE IT AWAY", "EVERY SHOT GIVES"], "done_plenty": ["ENOUGH", "FOR EVERYONE"], "back": ["IT CAME BACK", ""],
 	"cue_vanity": ["I HAVE IT ALL", "I AM BORED"], "done_vanity": ["THE LIGHT", "IS SWEET"], "nothing": ["NOTHING NEW", "UNDER THE SUN"], "wind": ["THAT WAS ONLY", "THE WIND"],
+	"itself": ["SIT BACK.", "I PLAY BY MYSELF"], "needs": ["THIS ONE", "NEEDS YOU"], "bother": ["WHY EVEN", "BOTHER"],
 	"someone": ["SOMEONE ELSE", "IS HERE"], "two": ["TWO ARE BETTER", "THAN ONE"], "chance": ["TIME AND CHANCE", "HAPPEN TO US ALL"],
 	"lookup": ["NOW", "LOOK UP"], "cue_wander": ["COME WITH ME", "TOUCH EVERYTHING"], "done_wander": ["I HAD", "NO IDEA"],
 	"dot1": ["LOOK BACK", "SEE THAT DOT?"], "dot2": ["THAT IS", "EVERYONE"],
@@ -53,6 +54,8 @@ const LINES := {
 	"whisper": ["I HEARD", "THAT"], "ear1": ["IN ONE EAR", ""], "ear2": ["OUT", "THE OTHER"],
 	"shout": ["NO NEED", "TO SHOUT"], "louder": ["SPEAK UP", ""], "thought": ["SOMETHING", "CROSSED MY MIND"],
 	"skill": ["NICE HANDS", ""], "combo": ["AGAIN", "AGAIN"], "over": ["THANK YOU", "FOR THE LIGHT"], "name": ["LEAVE", "YOUR NAME"],
+	"kept1": ["I KEPT ONE", "FOR YOU"], "kept2": ["THIS ONE", "I WILL KEEP"],
+	"isle": ["COME UP HERE", "IT IS QUIET"], "aim": ["I SEE IT", "SAY WHEN"], "orbit": ["AN ORBIT IS TO", "FALL AND MISS"], "give1": ["I GAVE IT", "AWAY"], "give2": ["AND TWO", "CAME BACK"],
 	"arm1": ["OH", "AN ARM"], "arm2": ["I HAVE", "TWO ARMS"], "hand1": ["NOW I HAVE THREE", "RIGHT MOVES BOTH"], "across": ["NOW SHOOT", "ACROSS"], "hired": ["WELCOME TO", "THE TEAM"], "nose1": ["MY NOSE IS LONG.", "USE IT AS A RAMP"],
 	"mouth1": ["HELLO HELLO", "HELLO HELLO"], "mouth2": ["AND WHAT", "IS YOU?"], "mouth3": ["IT TASTES", "LIKE LIGHT"], "mouth4": ["TELL ME", "ANOTHER ONE"],
 	"third0": ["I SEE", "EVERYTHING"], "third1": ["THAT ONE IS", "PAINTED ON"], "third2": ["I ONLY WISHED", "I HAD ONE"], "third3": ["SO I BUILT", "ANTENNAS"],
@@ -67,6 +70,7 @@ var snd: Sound
 var out: Display
 var store: Store
 var pilot: Autopilot
+var own: Autopilot                   # its own hands: once everything is gold, it plays without you
 
 var st := St.ATTRACT
 var level := 0
@@ -140,6 +144,8 @@ var _name_k := 0
 var _name_t := 0.0
 var _demo_t := 0.0
 var _demo_p := 1.0
+var _held := [false, false]          # your own hands, as they were a moment ago
+var _rest := 0.0                     # how long the gold ball has been lying on the spring
 var mouth_t := 0.0                  # its mouth stays open for this long
 var fed := 0                        # how often somebody has told it something
 var _struck := -1.0                 # how far the plunger was down when it was let go, until something comes of it
@@ -147,6 +153,36 @@ var _struck_t := 0.0
 var _fork_n := 0
 var _cross_n := 0
 var hired := 0                     # by the company, this ball
+const DOOR_SECS := 14.0
+var gun: Sim.Ball                  # what the right eye has caught, and is going to throw
+var gun_t := 0.0
+var gun_k := 0                     # what it is looking at
+var gun_way := 1                   # and which way it goes on from there
+var gun_next := 0.0
+var gun_cool := 0.0                # it needs a while before it can do that again
+var ring: Sim.Ball                 # what goes round the flower, on the rails
+var ring_t := 0.0
+var ring_a := 0.0                  # where it is
+var ring_v := 0.0                  # and how fast it goes round
+var ring_way := 1
+var ring_cool := 0.0
+var _ring_look := 0.0
+var _ring_slip := 0.0              # a machine is not always on time either
+var giving: Sim.Ball               # what lies in the hand, for a moment
+var give_t := 0.0
+var owed := 0                      # given away, and not come back yet
+var palm_t := 0.0                  # (when nobody has asked it to) how long it stays, and then how long it stays away
+var whirl_t := 0.0                 # and the discs in the flower turn for so long
+var door_t := 0.0                  # the small door between the flippers stands for so long
+var flat_t := [0.0, 0.0]           # and each arm lies down for so long, when it does
+var kept := 0                       # balls in the glass over its head
+const KEEPS := 2                    # as many as it can look after
+var lift_t := 0.0                   # the magnet in the flower stays on for this long
+var _riser: Sim.Ball = null         # what it has got hold of
+var _riser_t := 0.0
+var _up_t := 0.0                    # and how long that has been up there now
+var _sky := [0, 0, 0]               # which moons hang there, in all the other hours, and which are gone
+const ALOFT := 15.0                 # it tips up after this
 var _rise_t := 0.0
 var _balls_up: Array = []
 var card := 0.0                     # something said large, over the table, while this is > 0
@@ -166,6 +202,8 @@ var rng := RandomNumberGenerator.new()
 func setup(s: Stage, sound: Sound, glass: Display, st_: Store) -> void:
 	stage = s; sim = s.sim; lamps = s.lamps; snd = sound; out = glass; store = st_
 	pilot = Autopilot.new(sim)
+	own = Autopilot.new(sim)
+	own.only = 1
 	rng.randomize()
 	start_level = 0
 	stage.growth.came.connect(_came)
@@ -248,6 +286,7 @@ func note(what: String) -> void:
 # ------------------------------------------------------------------- the big doors
 func attract(first := false) -> void:
 	st = St.ATTRACT
+	stage.world.browsing = true
 	card = 0.0
 	for group: String in ["ball", "rise", "cue", "gift"]: forget(group)
 	_end_cue()
@@ -285,6 +324,22 @@ func _calm() -> void:
 	sim.wind = Vector2.ZERO
 	sim.gravity = 14.8
 	sim.turn_disc()
+	lift_t = 0.0
+	_riser = null
+	sim.magnet = false
+	sim.unboard()
+	stage.isle.home()
+	sim.pits = 0
+	flat_t = [0.0, 0.0]
+	gun = null
+	gun_cool = 0.0
+	ring = null
+	snd.loop("bowl", 0.0)
+	ring_cool = 6.0
+	_palm_down()
+	whirl_t = 0.0
+	for i in 2: sim.fold(i, false)
+	for m: Array in stage.moons: m[3] = 0.0
 	lamps.gi_target = 1.0
 	lamps.cue_strength = 0.0
 	lamps.beams.clear()
@@ -299,6 +354,7 @@ func _level_look(l: int, turn := true) -> void:
 	for b in sim.balls: _own(b)
 	var D: Dictionary = Levels.DATA[l]
 	stage.growth.be(l, lap)
+	if st == St.ATTRACT: stage.view.works.resting(KEEPS if stage.growth.goal[Growth.TUBE] >= 1.0 else 0)
 	stage.view.ripe = PackedFloat32Array([0.0, 0.0])
 	hush()
 	stage.mouth.shut()
@@ -312,6 +368,7 @@ func _level_look(l: int, turn := true) -> void:
 
 func start(l := -1) -> void:
 	if l >= 0: start_level = l
+	stage.world.browsing = false
 	for group: String in ["ball", "rise", "cue", "gift"]: forget(group)
 	_end_cue()
 	for b in sim.balls.duplicate(): sim.remove_ball(b)
@@ -332,6 +389,9 @@ func start(l := -1) -> void:
 	st = St.BONUS
 	_opening = true
 	_level_look(start_level)
+	# whoever comes in later finds that somebody has thought of that
+	kept = 1 if start_level > Levels.MEMORY else 0
+	stage.view.works.resting(kept)
 	snd.play("", 0.4)
 	snd.ring("coin")
 	ring_on("start", 1.42, 0.9)
@@ -736,6 +796,9 @@ func _shared() -> void:
 ## every ball that is still ours, up off the table
 func _gather() -> void:
 	_balls_up = []
+	_unring()
+	_palm_down()
+	_come_down()
 	for b in sim.balls.duplicate():
 		if _gone.has(b.id): sim.remove_ball(b)
 		else: _balls_up.append(b)
@@ -746,9 +809,10 @@ func _gather() -> void:
 ## `at` seconds from now the whole machine turns into the next thing; then the balls come back
 func _turn_over(next: int, at: float) -> void:
 	after(at, func() -> void:
+		_level_look(next)
+		_put_by()
 		if next == Levels.VANITY:                    # you go in with nothing but your own
 			while _balls_up.size() > 1: sim.remove_ball(_balls_up.pop_back())
-		_level_look(next)
 		stage.world.flash = 1.0
 		stage.rig.shake = 0.8
 		lamps.flash_all(lamps.pal_c, 1.6)
@@ -854,6 +918,7 @@ func _onward() -> void:
 	wizard = false
 	save_t = 0.0
 	_gather()
+	_put_by()
 	while _balls_up.size() > 1: sim.remove_ball(_balls_up.pop_back())
 	field = FIELD
 	lamps.progress = FIELD
@@ -1019,6 +1084,63 @@ func open_eye(i: int, on: bool) -> void:
 	sim.sinks_on[i] = on
 
 
+## What it is given it keeps: out of the eye, up through the head, and into the glass over the top
+func keep(b: Sim.Ball, i: int, then := Callable()) -> void:
+	stage.face.held_goal[i] = 1.0
+	sim.sinks_on[i] = false
+	snd.ring("lock", 0.0, 1.0, Layout.EYES[i].x)
+	var by: int = S.EYE_L + i
+	after(0.85, func() -> void:
+		if not (b in sim.balls and b.held_by == by): return
+		sim.hold_ball(b, Vector3(Layout.EYES[i].x, Layout.EYES[i].y + 0.3, -1.5), by)
+		stage.face.held_goal[i] = 0.0
+		stage.face.open_goal[i] = 0.0
+		after(0.25, func() -> void:
+			if not (b in sim.balls and b.held_by == by): return
+			sim.remove_ball(b)
+			_into_glass(1.0 - i)
+			if then.is_valid(): then.call()))
+
+
+func _into_glass(from: float) -> void:
+	kept += 1
+	stage.view.works.keep(from)
+	snd.hit("whoosh", 0.8, 1.0, 5.0 - 10.0 * from)
+	after(1.05, func() -> void: snd.hit("clink", 0.7, 1.0 + 0.12 * kept), "rise")
+	note("kept %d" % kept)
+
+
+## whatever there is too much of, for later
+func _put_by() -> void:
+	if not stage.growth.has(Growth.TUBE): return
+	var k := 0
+	while _balls_up.size() > 1 and kept + k < KEEPS:
+		sim.remove_ball(_balls_up.pop_back())
+		after(0.8 + 0.45 * k, _into_glass.bind(k % 2 * 1.0), "rise")
+		k += 1
+
+
+## and here it is again
+func hand_back(words := "kept1") -> void:
+	if kept <= 0: return
+	kept -= 1
+	var x := stage.view.works.give()
+	snd.hit("clink", 0.8, 0.8, x)
+	if words != "":
+		if _told.has(words): out.say("HERE", "I KEPT THIS ONE", 1.6, 3)
+		else:
+			_told[words] = true
+			speak(words, 1.8, 3)
+	after(0.40, func() -> void:
+		var b := sim.add_ball(Vector2(x, Layout.ATTIC_Y + 0.35), Vector2(rng.randf_range(-1.5, 1.5), -1.0))
+		b.z = 0.55
+		b.hue = fposmod(b.id * 0.381966, 1.0)
+		_own(b)
+		snd.hit("kickout", 0.5, 1.2, x)
+		lamps.ripple(Layout.DISC_C, lamps.pal_c, 1.4, 11.0, 0.7, 1.2), "rise")
+	note("handed back, %d left" % kept)
+
+
 func spit(b: Sim.Ball, i: int) -> void:
 	if not b in sim.balls: return
 	b.p = Layout.EYES[i] + Vector2(0, -0.35)
@@ -1108,12 +1230,551 @@ func _came(part: int) -> void:
 		Growth.POINTS:
 			snd.hit("latch", 0.8, 0.9, 4.0)
 			sim.cross_on = true
+		Growth.TUBE:
+			snd.hit("clink", 0.9, 0.7)
+			lamps.flash_all(lamps.pal_b, 0.5)
+		Growth.CANNON:
+			snd.hit("latch", 0.9, 1.3, 1.0)
+			lamps.ripple(Layout.EYES[1], lamps.pal_c, 1.8, 9.0, 0.8, 1.6)
+			if cue != null and cue.fires and st == St.PLAY: open_eye(1, true)
+			gun_cool = maxf(gun_cool, 0.05)
+		Growth.GIVER:
+			snd.hit("latch", 0.9, 1.0)
+			lamps.ripple(Layout.PALM, lamps.pal_c, 1.8, 9.0, 0.8, 1.6)
+			palm_t = 0.0
+		Growth.ISLAND:
+			snd.hit("latch", 0.7, 1.5, 6.0)
+			lamps.flash_all(lamps.pal_c, 0.5)
+		Growth.TRAPS:
+			snd.hit("latch", 0.8, 0.8)
+			for k in 4: lamps.ripple(Layout.DOOR_AT[k], lamps.pal_c, 0.9, 7.0, 0.7, 1.2)
+		Growth.GOLD:
+			snd.ring("gold", 0.0, 0.9)
+			lamps.flash_all(lamps.pal_a, 1.4)
+			if level == Levels.VANITY: speak("itself", 2.6, 3)
+		Growth.RINGS:
+			snd.hit("latch", 0.9, 1.4)
+			lamps.ripple(Layout.FIELD_C, lamps.pal_b, 2.0, 7.0, 0.9, 1.8)
+			ring_cool = maxf(ring_cool, 0.5)
+		Growth.DISCS:
+			snd.hit("latch", 0.9, 0.7)
+			stage.rig.shake = maxf(stage.rig.shake, 0.35)
+			lamps.ripple(Layout.FIELD_C, lamps.pal_c, 1.8, 9.0, 0.8, 1.6)
+
+
+# --------------------------------------------------------------- the hand
+## it only comes up where it is wanted, and where there is nobody standing on the door
+func _open_handed() -> bool:
+	if not stage.growth.has(Growth.GIVER) or stage.tower.standing > 0.0 or stage.mouth.goal > 0.0 or stage.mouth.chew > 0.0: return false
+	if st == St.ATTRACT: return level == Levels.ABUNDANCE
+	if not (st in [St.PLAY, St.PLUNGE]) or tilted or wizard or owed > 0 or in_play() > 3 or ring != null: return false
+	if cue != null and cue.gives: return true
+	# in other hours it looks in now and then, if nobody else needs the place
+	return cue != null and not cue.owns_face and not cue.finished and not level in [Levels.WORD, Levels.BABEL, Levels.MEMORY, Levels.DAWN, Levels.VANITY] and palm_t > 0.0
+
+
+func _palm(dt: float) -> void:
+	var p := stage.palm
+	if giving != null:
+		if not (giving in sim.balls and giving.mode == Sim.Mode.HELD and giving.held_by == S.PALM):
+			_palm_down()
+			return
+		give_t += dt
+		var r := p.rest()
+		giving.hold = r
+		if give_t > 0.30:
+			giving.p = Vector2(r.x, r.y)
+			giving.z = r.z
+		if give_t > 1.05: _give_away()
+		return
+	if st == St.PLAY and not (cue != null and cue.gives) and stage.growth.has(Growth.GIVER) and not riding():
+		# (it stays while palm_t is above nothing, and is away while it is below)
+		if palm_t > 0.0 and palm_t - dt <= 0.0: palm_t = -34.0
+		elif palm_t < 0.0 and palm_t + dt >= 0.0: palm_t = 15.0
+		elif palm_t == 0.0: palm_t = -14.0
+		else: palm_t -= dt * signf(palm_t)
+	var want := _open_handed()
+	if want and p.goal <= 0.0 and p.up <= 0.0 and _nobody_there():
+		p.goal = 1.0
+		snd.hit("iris", 0.7)
+		after(0.35, func() -> void: if p.goal > 0.0: snd.ring("bloom", 0.0, 0.6))
+		note("a hand")
+	elif not want and p.goal > 0.0:
+		p.goal = 0.0
+		snd.hit("iris", 0.5, 0.9)
+	var solid := p.up > 0.30 and (sim.tag_on("palm") or _nobody_there())
+	if solid != sim.tag_on("palm"): sim.set_tag("palm", solid)
+	sim.palm_on = solid and p.ready()
+
+
+func _nobody_there() -> bool:
+	for b in sim.balls:
+		if b.mode == Sim.Mode.FREE and absf(b.p.x) < 1.05 and b.p.y > 10.9 and b.p.y < 13.5: return false
+		if b.mode == Sim.Mode.RAIL and b.rail == Layout.Way.NOSE: return false
+	return true
+
+
+## whatever it was doing, it stops, and drops what it has
+func _palm_down() -> void:
+	forget("give")
+	owed = 0
+	stage.palm.calm()
+	sim.palm_on = false
+	sim.set_tag("palm", false)
+	var b := giving
+	giving = null
+	if b != null and b in sim.balls and b.mode == Sim.Mode.HELD and b.held_by == S.PALM:
+		b.p = Layout.PALM + Vector2(0.0, -0.75)
+		b.z = 0.0
+		b.vz = 0.0
+		sim.release(b, Vector2(rng.randf_range(-1.5, 1.5), -5.0))
+
+
+## you have put something into it
+func _given(b: Sim.Ball, _at: Vector2) -> void:
+	giving = b
+	give_t = 0.0
+	sim.palm_on = false
+	stage.palm.take(_whom())
+	snd.hit("palm", 0.9)
+	stage.face.flinch = 0.4
+	note("in the hand")
+	if st == St.ATTRACT: return
+	_points(20000 * (level + 1) * lap)
+	lamps.ripple(Layout.PALM, lamps.pal_a, 1.4, 10.0, 0.7, 1.2)
+
+
+func _whom() -> Vector3:
+	if cue != null and cue.gives: return cue.whom()
+	return stage.around.window(rng.randi() % 7)
+
+
+## .. and somebody else has it now. But that is not how this ends
+func _give_away() -> void:
+	var b := giving
+	var r := stage.palm.rest()
+	var from := Geo.w3(Vector2(r.x, r.y), r.z + Layout.BALL_R)
+	var to := _whom()
+	giving = null
+	sim.remove_ball(b)
+	sim.set_tag("palm", false)
+	stage.palm.let_go()
+	stage.flights.comet(from, to, lamps.pal_b if level >= Levels.DAWN and level <= Levels.VANITY else lamps.pal_a)
+	if st == St.ATTRACT:
+		after(1.25, func() -> void: stage.around.cheer(), "give")
+		return
+	snd.hit("throw", 0.9)
+	snd.ring("give", 0.0, 0.9)
+	owed = clampi(4 - sim.balls.size(), 1, 2)
+	if not _told.has("give1"):
+		_told["give1"] = true
+		speak("give1", 1.6, 3, Display.Fx.SPLIT)
+	if cue != null and cue.gives: cue.gave(Layout.PALM, 1.25)
+	else:
+		_glow(13, Layout.PALM)
+		_points(100000 * (level + 1) * lap)
+		after(1.25, func() -> void:
+			stage.around.cheer()
+			snd.ring("home", snd.degree(rng.randi() % 8), 0.8), "give")
+		palm_t = -40.0
+	note("given away, %d owed" % owed)
+	after(1.9, _come_back, "give")
+	if owed > 1: after(2.7, _come_back, "give")
+
+
+func _come_back() -> void:
+	if owed <= 0: return
+	for q in sim.balls:
+		if q.mode == Sim.Mode.RAIL and q.rail == Layout.Way.LIFT and q.s < 1.0:
+			after(0.12, _come_back, "give")
+			return
+	owed -= 1
+	save_for(9.0)
+	lift_ball("")
+	if owed > 0: return
+	if not _told.has("give2"):
+		_told["give2"] = true
+		after(0.5, func() -> void: speak("give2", 1.7, 3, Display.Fx.SPLIT), "give")
+
+
+# --------------------------------------------------------------- doors in the floor
+## An arm that was only pretending lies down flat, for a while
+func fold(i: int, secs := 1.5) -> bool:
+	if not sim.fold(i, true): return false
+	flat_t[i] = maxf(flat_t[i], secs)
+	snd.hit("slap", 1.0, rng.randf_range(0.95, 1.05), -3.0 if i == 0 else 3.0)
+	stage.rig.shake = maxf(stage.rig.shake, 0.25)
+	return true
+
+
+## the floor was not one. It comes up through another door that nobody had seen either
+func _fallen(b: Sim.Ball, i: int, at: Vector2) -> void:
+	var out := 3 if signf(at.x) < 0.0 else 2
+	stage.hatches.drop(i, 0.45)
+	stage.rig.shake = maxf(stage.rig.shake, 0.35)
+	snd.hit("trap", 1.0, 1.0, at.x)
+	if save_t < 4.0: save_for(4.0)
+	note("fell through %d" % i)
+	after(0.80, func() -> void: if _under(b): stage.hatches.drop(out, 0.45))
+	after(0.92, func() -> void: _up_again(b, out))
+
+
+func _under(b: Sim.Ball) -> bool: return b in sim.balls and b.mode == Sim.Mode.HELD and b.held_by == 94
+
+
+func _up_again(b: Sim.Ball, k: int) -> void:
+	if not _under(b): return
+	var side := signf(Layout.DOOR_AT[k].x)
+	stage.hatches.drop(k, 0.30)
+	b.p = Layout.DOOR_AT[k] + Vector2(-0.10 * side, -0.2)
+	b.z = 0.0
+	sim.release(b, Vector2(-side * rng.randf_range(2.6, 3.6), rng.randf_range(2.0, 3.4)))
+	b.vz = 15.0
+	snd.hit("pop", 0.9, rng.randf_range(0.95, 1.05), b.p.x)
+	lamps.ripple(b.p, lamps.pal_b, 1.2, 10.0, 0.6, 1.0)
+
+
+func _doors(dt: float) -> void:
+	for i in 2:
+		if not sim.folded[i]: continue
+		flat_t[i] = maxf(flat_t[i] - dt, 0.0)
+		if flat_t[i] <= 0.0 and sim.fold(i, false): snd.hit("spring", 0.5, 0.9, -3.0 if i == 0 else 3.0)
+	# the small one stands between the flippers for a while, and lets nobody past
+	door_t = maxf(door_t - dt, 0.0) if st == St.PLAY and not tilted else 0.0
+	var up := door_t > 0.0
+	if up != stage.hatches.goal[4]:
+		stage.hatches.goal[4] = up
+		sim.set_tag("flap", up)
+		snd.hit("latch", 0.6, 1.2 if up else 0.9)
+
+
+# ------------------------------------------------------------- the eye that fires
+const SEEN: Array[String] = ["HELLO", "LEFT ORBIT", "LEFT RAMP", "RIGHT RAMP", "RIGHT ORBIT", "YOU"]
+
+## The right eye takes the ball into its barrel and looks from one side to the other. Whoever
+## presses decides what it was looking at
+func aim(b: Sim.Ball) -> void:
+	gun = b
+	gun_t = 0.0
+	gun_way = 1 if rng.randf() < 0.5 else -1
+	gun_k = 0 if gun_way > 0 else 5
+	sim.sinks_on[1] = false
+	sim.hold_ball(b, stage.gun.rest(), S.EYE_R)
+	stage.face.open_goal[1] = 1.0
+	stage.face.held_goal[1] = 1.0
+	stage.gun.goal = 1.0
+	stage.gun.right = 0.0
+	snd.ring("lock", 0.0, 0.9, Layout.EYES[1].x)
+	snd.hit("barrel", 0.9)
+	lamps.ripple(Layout.EYES[1], lamps.pal_c, 1.6, 8.0, 0.9, 1.4)
+	_look_on(0.95)
+	note("loaded")
+	if not _told.has("aim"):
+		_told["aim"] = true
+		speak("aim", 1.9, 3, Display.Fx.SPLIT)
+
+
+## is that something it has been asked for
+func _useful(k: int) -> bool:
+	if cue == null: return true
+	var w := cue.wants()
+	for s: int in cue.aim(Layout.AIMS[k]) + Cues.SHOTS[Layout.AIMS[k]][2]:
+		if s in w: return true
+	return false
+
+
+func _look_on(first := 0.0) -> void:
+	var good := _useful(gun_k)
+	stage.gun.aim(stage.lay.flight(gun_k, _still_up()).pts)
+	stage.gun.right = 1.0 if good else 0.0
+	stage.eye_on = Cues.SHOTS[Layout.AIMS[gun_k]][3]
+	# it stays a little longer on what would help
+	gun_next = first + (0.72 if good else 0.42)
+
+
+## the middle one of the letters that are still up
+func _still_up() -> float:
+	if gun_k == 5: return 10.2
+	for i: int in [2, 1, 3, 0, 4]:
+		if not down[i]: return Layout.HELLO_Y[i]
+	return 10.0
+
+
+func _gun(dt: float) -> void:
+	if gun == null:
+		if gun_cool > 0.0:
+			gun_cool -= dt
+			if gun_cool <= 0.0 and cue != null and cue.fires and st == St.PLAY and not tilted: open_eye(1, true)
+		return
+	if not (gun in sim.balls and gun.mode == Sim.Mode.HELD and gun.held_by == S.EYE_R):
+		_unload()
+		return
+	gun.hold = stage.gun.rest()
+	if st != St.PLAY and st != St.ATTRACT: return
+	gun_t += dt
+	gun_next -= dt
+	var bot := auto or st == St.ATTRACT or gun.who == 1
+	if gun_t > 0.9 and ((bot and gun_t > 1.6 and gun_next < 0.34 and stage.gun.right > 0.5) or gun_t > 14.0 and stage.gun.right > 0.5 or gun_t > 20.0):
+		fire()
+		return
+	if gun_next > 0.0: return
+	if gun_k + gun_way < 0 or gun_k + gun_way > 5: gun_way = -gun_way
+	gun_k += gun_way
+	_look_on()
+	if st == St.ATTRACT: return
+	snd.ring("look", [0, 2, 4, 7, 9, 12][gun_k], 0.75 if stage.gun.right > 0.5 else 0.40, -4.0 + 1.6 * gun_k)
+	out.say("I SEE", SEEN[gun_k], 0.9, 2)
+
+
+## a flipper goes up. Is there something that has waited for that
+func _pressed(_i: int) -> void:
+	if gun != null and gun_t > 0.75: fire()
+	if ring != null and ring_t > 0.45: let_go()
+
+
+func fire() -> void:
+	var b := gun
+	var way := stage.lay.flight(gun_k, _still_up())
+	stage.lay.rails[Layout.Way.SHOT] = way
+	sim.send(b, Layout.Way.SHOT)
+	stage.gun.kick = 1.0
+	stage.rig.shake = maxf(stage.rig.shake, 0.5)
+	lamps.ripple(Layout.EYES[1], lamps.pal_c, 2.2, 16.0, 0.8, 1.6)
+	if st != St.ATTRACT:
+		snd.hit("cannon", 1.0, 1.0, Layout.EYES[1].x)
+		out.say(SEEN[gun_k], "", 0.8, 2, Display.Fx.FLASH)
+		if save_t < 4.0: save_for(4.0)
+	note("fired at %s%s" % [Layout.AIMS[gun_k], "" if stage.gun.right > 0.5 else ", which nobody asked for"])
+	_unload()
+
+
+func _unload() -> void:
+	gun = null
+	gun_cool = 6.0
+	stage.gun.goal = 0.0
+	stage.eye_on = Vector2.INF
+	stage.face.held_goal[1] = 0.0
+	stage.face.flinch = 0.8
+	if cue == null or not cue.owns_face or cue.fires: open_eye(1, false)
+
+
+## may it take the ball that comes by behind the eyes
+func _hungry() -> bool:
+	return gun == null and gun_cool <= 0.0 and stage.growth.has(Growth.CANNON) and not wizard and not tilted
+
+
+# ----------------------------------------------------------------------- the rings
+const ROUND := 3.4                 # seconds, once round
+const ON_TIME := 0.20              # this near to one of the lights is near enough (of a full turn, 6.28)
+
+## Something fell past the flower, and the rails took it along. An orbit is nothing else: to fall,
+## and miss. Whoever presses lets go of it, and then it goes on straight, to whatever is there
+func _ringed(b: Sim.Ball, way: int, at: Vector2, ghost: bool) -> void:
+	ring = b
+	ring_way = way
+	ring_a = (at - Layout.FIELD_C).angle()
+	ring_t = 0.0
+	ring_v = 0.0
+	_ring_look = 0.0
+	_ring_slip = rng.randfn(0.0, 0.07)
+	stage.rings.take(ring_a, way)
+	lamps.ripple(Layout.FIELD_C, lamps.pal_b, 1.5, 9.0, 0.9, 1.5)
+	if ghost: return
+	snd.hit("hoop", 0.9, 1.0, at.x)
+	_points(5000 * lap)
+	note("in orbit")
+	if not _told.has("orbit"):
+		_told["orbit"] = true
+		speak("orbit", 2.3, 3, Display.Fx.SWEEP)
+		after(2.4, func() -> void: if ring != null: out.say("LET GO", "AT A LIGHT", 2.0, 3), "rise")
+	else: out.say("LET GO", "AT A LIGHT", 1.4, 2)
+
+
+## what there is to aim at from up there: every light it has been asked for, if there is a way
+func _reach() -> Array:
+	var w: Array = cue.wants() if cue != null else [S.ORBIT_L, S.RAMP_L, S.RAMP_R, S.ORBIT_R, S.T_H, S.T_O2]
+	var out_ := []
+	for s: int in w:
+		if s == S.LID_L: s = S.EYE_L
+		elif s == S.LID_R: s = S.EYE_R
+		if s in out_ or Layout.goal(s).is_empty(): continue
+		if (s == S.RAMP_L or s == S.RAMP_R) and sim.ways[Layout.Way.RAMP_L if s == S.RAMP_L else Layout.Way.RAMP_R] == 0: continue
+		out_.append(s)
+	return out_
+
+
+## is there room for them, and anything they would be good for
+func _rings_free() -> bool:
+	if not stage.growth.has(Growth.RINGS) or not (st in [St.PLAY, St.ATTRACT]) or tilted or wizard: return false
+	if level in [Levels.SYCOPHANCY, Levels.BABEL, Levels.DREAM, Levels.ABUNDANCE] or (cue != null and cue.finished): return false
+	if stage.palm.goal > 0.0 or stage.palm.up > 0.0 or _riser != null or sim.magnet or sim.aloft() != null: return false
+	return not _reach().is_empty()
+
+
+## the light it is just passing, or none
+func _passing() -> int:
+	var best := -1
+	var far := ON_TIME
+	for i in stage.rings.gems.size():
+		var d := absf(angle_difference(ring_a, stage.rings.gems[i][0]))
+		if d < far:
+			far = d
+			best = i
+	return best
+
+
+func _orbit(dt: float) -> void:
+	var r := stage.rings
+	if ring == null:
+		ring_cool = maxf(ring_cool - dt, 0.0)
+		_ring_look -= dt
+		if _ring_look <= 0.0:
+			_ring_look = 0.2
+			sim.rings_on = ring_cool <= 0.0 and _rings_free()
+		r.charged = sim.rings_on
+		return
+	if not (ring in sim.balls and ring.mode == Sim.Mode.HELD and ring.held_by == S.RING):
+		_unring()
+		return
+	_ring_look -= dt
+	if _ring_look <= 0.0:
+		# there may be less to go for than a moment ago
+		_ring_look = 0.25
+		var g := []
+		for s: int in _reach(): g.append([Layout.leave(s, ring_way), cue.tint(s) if cue != null else lamps.pal_c, s])
+		if g.size() != r.gems.size(): r.near = -1
+		r.gems = g
+	ring_t += dt
+	var k := _passing()
+	if k != r.near:
+		r.near = k
+		stage.eye_on = Vector2.INF if k < 0 else Layout.goal(r.gems[k][2])[0]
+		if k >= 0 and st != St.ATTRACT and ring_t > 0.4: snd.ring("look", snd.degree(k % 7), 0.6, 3.0 * cos(ring_a))
+	# near something heavy, time goes slower. (That one is true as well)
+	ring_v = lerpf(ring_v, TAU / ROUND * (0.60 if k >= 0 else 1.0), 1.0 - exp(-dt * 7.0))
+	ring_a = wrapf(ring_a + ring_way * ring_v * dt, -PI, PI)
+	r.at = ring_a
+	var q := r.seat(ring_a)
+	var u := smoothstep(0.0, 0.35, ring_t)
+	ring.p = ring.p.lerp(Vector2(q.x, q.y), u)
+	ring.z = lerpf(ring.z, q.z, u)
+	ring.hold = Vector3(ring.p.x, ring.p.y, ring.z)
+	if st != St.ATTRACT: snd.loop("bowl", 0.55 * smoothstep(0.1, 0.9, ring_t), pow(2.0, snd.key / 12.0) * (0.86 + 0.14 * ring_v / (TAU / ROUND)))
+	if ring_t < 1.0: return
+	var bot := auto or st == St.ATTRACT or ring.who == 1
+	if k >= 0 and (bot or ring_t > 11.0) and angle_difference(ring_a, r.gems[k][0]) * ring_way <= _ring_slip: let_go()
+	elif ring_t > 16.0: let_go()
+
+
+## and it flies on, the way it was going
+func let_go() -> void:
+	var b := ring
+	var k := _passing()
+	var go := stage.rings.along(ring_a)
+	var from := Vector3(b.p.x, b.p.y, b.z)
+	if k >= 0:
+		stage.lay.rails[Layout.Way.SLING] = stage.lay.sling(from, go, stage.rings.gems[k][2])
+		sim.send(b, Layout.Way.SLING)
+	else:
+		sim.release(b, go * 21.0)
+		b.vz = 4.0
+	stage.rig.shake = maxf(stage.rig.shake, 0.35)
+	lamps.ripple(b.p, lamps.pal_c, 1.8, 15.0, 0.7, 1.4)
+	if st != St.ATTRACT:
+		snd.hit("fling", 1.0, 1.0, b.p.x)
+		if save_t < 4.0: save_for(4.0)
+	note("let go %s" % ("at a light" if k >= 0 else "between two lights"))
+	_unring()
+
+
+func _unring() -> void:
+	if ring == null: return
+	ring = null
+	snd.loop("bowl", 0.0)
+	ring_cool = cue.apart() if cue != null else 7.0
+	sim.rings_on = false
+	stage.eye_on = Vector2.INF
+	stage.rings.let_go()
+	if st != St.ATTRACT: snd.hit("settle", 0.7)
+
+
+# ----------------------------------------------------------------------- the island
+## In the middle of the flower there is a magnet. What it catches goes straight up, and by the
+## time it comes down there is an island under it
+func _lift_off(b: Sim.Ball, ghost: bool) -> void:
+	_riser = b
+	_riser_t = 0.0
+	stage.isle.come()
+	lamps.ripple(Layout.FIELD_C, lamps.pal_c, 2.0, 11.0, 0.8, 1.6)
+	if ghost: return
+	snd.hit("magnet", 0.9)
+	_points(10000 * lap)
+	note("lifted")
+	if not _told.has("isle"):
+		_told["isle"] = true
+		speak("isle", 1.9, 3, Display.Fx.SWEEP)
+
+
+## nobody is up there any more, whatever they were doing
+func _come_down() -> void:
+	for b in sim.balls: b.aloft = false
+	_riser = null
+	lift_t = 0.0
+	sim.magnet = false
+	sim.unboard()
+	stage.isle.go()
+
+
+func _island(dt: float) -> void:
+	lift_t = maxf(lift_t - dt, 0.0)
+	var b := sim.aloft()
+	if _riser != null:
+		if not _riser in sim.balls or _riser.held_by != 95: _riser = null
+		else:
+			_riser_t += dt
+			var u := smoothstep(0.10, Isle.COME * 0.80, _riser_t)
+			_riser.hold = Vector3(Layout.FIELD_C.x + 0.10 * sin(_riser_t * 9.0) * u, lerpf(Layout.FIELD_C.y, 9.3, u), u * (Layout.ISLE_Z + 1.5))
+			if stage.isle.here():
+				sim.board(_riser, Vector2(rng.randf_range(1.2, 2.6) * (1.0 if rng.randf() < 0.5 else -1.0), rng.randf_range(0.5, 2.5)))
+				_riser = null
+				_up_t = 0.0
+	elif b == null:
+		sim.magnet = lift_t > 0.0 and (st == St.PLAY or st == St.ATTRACT) and not tilted and in_play() == 1 and stage.growth.has(Growth.ISLAND)
+	else:
+		_up_t += dt
+		if (_up_t > ALOFT or tilted) and stage.isle.lean == 0.0:
+			# everybody has to come down some time
+			stage.isle.lean = deg_to_rad(15.0)
+			for i in 2: sim.flippers[3 + i].on = false
+			if st != St.ATTRACT and not tilted: snd.hit("creak", 0.7)
+		elif _up_t > ALOFT + 7.0: b.p.y = Layout.ISLE_LOW - 0.01
+	if cue is Cues.Moons: return
+	# in any other hour there are three of them, and they are a present
+	for k in 3:
+		var i: int = [2, 4, 6][k]
+		var m: Array = stage.moons[i]
+		m[3] = 1.0 if _sky[k] == 1 and (lift_t > 0.0 or stage.isle.goal > 0.0) and stage.growth.has(Growth.ISLAND) else 0.0
+		if m[2] < 0.01 and m[3] < 0.5: continue
+		var p := Isle.month(i, _time)
+		stage.isle.hang(i, m, p, 0.42)
+		if b == null or m[3] < 0.5 or b.p.distance_to(p) > 0.62: continue
+		_sky[k] = 2
+		var n := _sky.count(2)
+		snd.ring("moon", [0, 4, 7][n - 1], 0.9, p.x)
+		lamps.ripple(p, lamps.pal_c, 2.0, 8.0, 0.8, 1.6)
+		_points(50000 * n * lap)
+		_glow(6, p)
+		out.say(["ONE MOON", "TWO MOONS", "ALL THREE"][n - 1], Display.commas(50000 * n * lap), 1.4, 2)
+		if n == 3:
+			_points(250000 * lap)
+			_glow(12, p)
+			note("three moons")
 
 
 # ------------------------------------------------------------------------ its mouth
 ## It has just learned a word and would like to hear another one
 func listen(t := 14.0) -> void:
-	if not stage.growth.has(Growth.MOUTH) or stage.tower.standing > 0.0 or stage.mouth.goal > 0.0 or stage.mouth.chew > 0.0: return
+	if not stage.growth.has(Growth.MOUTH) or stage.palm.goal > 0.0 or stage.palm.up > 0.0 or stage.tower.standing > 0.0 or stage.mouth.goal > 0.0 or stage.mouth.chew > 0.0: return
 	for b in sim.balls: if b.held_by == S.SAY: return
 	mouth_t = t
 	stage.mouth.goal = 1.0
@@ -1182,8 +1843,8 @@ func save_for(t: float) -> void:
 func in_play() -> int:
 	var n := 0
 	for b in sim.balls:
-		if not _gone.has(b.id) and not (b.mode == Sim.Mode.HELD and b.held_by in [S.EYE_L, S.EYE_R]): n += 1
-	return n
+		if not _gone.has(b.id) and (b == gun or not (b.mode == Sim.Mode.HELD and b.held_by in [S.EYE_L, S.EYE_R])): n += 1
+	return n + owed
 
 
 func _extra_ball(anyway := false) -> void:
@@ -1290,6 +1951,8 @@ func _switch(s: int, b: Sim.Ball, f: float, at: Vector2) -> void:
 		_points(15000 * lap)
 		_glow(4, at)
 		_shot("orbit_l" if s == S.ORBIT_L else "orbit_r", at)
+		# since the storm there is always a little of it left
+		if level != Levels.STORM and stage.growth.has(Growth.DISCS): whirl_t = 5.0; stage.spin = -8.0 if s == S.ORBIT_L else 8.0
 	elif s == S.RAMP_L or s == S.RAMP_R:
 		stage.view.ramp_lit[s - S.RAMP_L] = 0.6
 		if not ghost: snd.ring("ramp", 0.0, 0.55, at.x)
@@ -1323,6 +1986,8 @@ func _switch(s: int, b: Sim.Ball, f: float, at: Vector2) -> void:
 		_glow(3, at)
 		lamps.ripple(Layout.BUDS[i], lamps.pal_a, 0.8, 10.0, 0.5, 0.9)
 		if level == Levels.SEED: stage.view.ripe[i] = minf(stage.view.ripe[i] + 0.12, 0.5)
+	elif s == S.PALM: _given(b, at)
+	elif s == S.RING: _ringed(b, int(f), at, ghost)
 	elif s == S.SAY:
 		if ghost:
 			hush()
@@ -1352,6 +2017,21 @@ func _switch(s: int, b: Sim.Ball, f: float, at: Vector2) -> void:
 		if hired == 1: speak("hired", 1.5, 2, Display.Fx.TYPE, false)
 		elif hired % 4 == 2: out.say("WELCOME TO", "THE TEAM", 1.3, 1)
 		note("hired")
+	elif s == S.MAGNET: _lift_off(b, ghost)
+	elif s == S.FALL: _fallen(b, int(f), at)
+	elif s == S.STOOL:
+		stage.isle.hit()
+		if ghost: return
+		snd.ring("stool", _tone_run() - 5.0, 0.8, at.x)
+		_points(3000 * lap)
+		_glow(0.8, at)
+	elif s == S.OFF:
+		after(0.45, stage.isle.go)
+		sim.unboard()
+		if ghost: return
+		snd.hit("feather", 0.8)
+		if save_t < 4.5: save_for(4.5)
+		note("down again after %.1f" % _up_t)
 	elif s == S.TIP:
 		stage.third.bump()
 		stage.face.flinch = 0.6
@@ -1400,6 +2080,10 @@ func _switch(s: int, b: Sim.Ball, f: float, at: Vector2) -> void:
 	elif s == S.THOUGHT:
 		stage.face.flinch = maxf(stage.face.flinch, 0.5)
 		if ghost: return
+		# from hour ten on a thought may turn into a look
+		if st == St.PLAY and _hungry() and (cue == null or not cue.owns_face or cue.fires):
+			aim(b)
+			return
 		snd.ring("think", 0.0, 0.7)
 		after(0.36, func() -> void: snd.ring("unwind", 0.0, 0.6, -6.0))
 		_glow(5, at)
@@ -1476,7 +2160,13 @@ func _lane(i: int, at: Vector2, ghost: bool) -> void:
 		_points(25000 * lap)
 		_glow(8, at)
 		snd.ring("lanes")
-		out.say("SUN", "BONUS  %dX" % mult, 1.7, 1, Display.Fx.SPLIT)
+		if level != Levels.DREAM and stage.growth.has(Growth.ISLAND) and sim.aloft() == null:
+			# there is more than one thing in the sky
+			lift_t = 16.0
+			_sky = [1, 1, 1]
+			out.say("LOOK UP", "BONUS  %dX" % mult, 2.2, 2, Display.Fx.SPLIT)
+			note("magnet")
+		else: out.say("SUN", "BONUS  %dX" % mult, 1.7, 1, Display.Fx.SPLIT)
 		after(0.7, func() -> void: sun = [false, false, false])
 		changed.emit()
 
@@ -1494,6 +2184,7 @@ func _floor_lane(i: int, b: Sim.Ball, at: Vector2, ghost: bool) -> void:
 			_glow(8, at)
 			_points(25000 * lap)
 			snd.ring("lanes", 0.0, 0.8)
+			if stage.growth.has(Growth.TRAPS): door_t = DOOR_SECS
 			speak("stay", 1.6, 2, Display.Fx.SPLIT, false)
 			out.say("STAY", "I WILL CATCH YOU", 1.9, 2, Display.Fx.SPLIT)
 			after(0.7, func() -> void: stay = [false, false, false, false])
@@ -1721,8 +2412,21 @@ func _look(i: int, b: Sim.Ball) -> void:
 	stage.face.held_goal[i] = 1.0
 	sim.sinks_on = [false, false]
 	snd.ring("lock", 0.0, 0.8, Layout.EYES[i].x)
-	speak("eyes", 1.8, 3)
 	lamps.ripple(Layout.EYES[i], lamps.pal_c, 1.8, 7.0, 1.0, 2.0)
+	# the right one throws, and the left one remembers
+	if i == 1 and _hungry():
+		aim(b)
+		return
+	speak("eyes", 1.8, 3)
+	if i == 0 and stage.growth.has(Growth.TUBE) and kept < KEEPS:
+		after(1.7, func() -> void:
+			if not (b in sim.balls and b.held_by == S.EYE_L): return
+			_points(100000 * (level + 1) * lap)
+			speak("kept2", 1.7, 3)
+			keep(b, i)
+			after(1.6, func() -> void: lift_ball("ANOTHER ONE"))
+			for q in 2: after(1.7, func() -> void: if cue == null or not cue.owns_face: open_eye(q, false)))
+		return
 	var pick := rng.randi() % 5
 	after(1.7, func() -> void:
 		var pts := 100000 * (level + 1) * lap
@@ -1767,7 +2471,7 @@ func _drain(b: Sim.Ball) -> void:
 		if in_play() == 0 or not wizard: speak("save", 1.5, 2, Display.Fx.FLASH)
 		var hue := b.hue
 		var who := b.who
-		after(0.4, func() -> void: lift_ball("", hue, who))
+		after(0.5, func() -> void: lift_ball("", hue, who))        # (once the other one is out of the way)
 		if in_play() == 0 and not wizard: save_t = minf(save_t, 6.0)
 		note("saved")
 		return
@@ -1775,16 +2479,20 @@ func _drain(b: Sim.Ball) -> void:
 		snd.hit("rubber", 0.5, 0.5)
 		if cue != null: cue.ball_lost()
 		return
-	# balls sleeping in the eyes come back to help
 	if wizard:
 		_onward()
+		return
+	# whatever it has kept comes back to help
+	if kept > 0 and not tilted:
+		hand_back()
+		save_for(6.0)
 		return
 	for q in sim.balls:
 		if q.mode == Sim.Mode.HELD and not _gone.has(q.id) and not tilted:
 			var i := q.held_by - S.EYE_L
 			var c := cue as Cues.Eyes
 			if c != null:
-				c.kept[i] = null
+				c.going = 0
 				open_eye(i, true)
 			stage.face.held_goal[i] = 0.0
 			after(0.2, func() -> void: spit(q, i))
@@ -1939,6 +2647,14 @@ func _hands(dt: float) -> void:
 	var on := st in [St.PLUNGE, St.PLAY, St.BONUS] and not tilted
 	var l := left
 	var r := right
+	var its := [false, false]
+	if by_itself() and not auto:
+		# (it gets worse at it the less it cares)
+		var tired: float = (cue as Cues.Preacher).bored
+		own.want = cue.wants()
+		own.skill = 1.0 - 0.7 * tired
+		own.think(dt)
+		if tired < 0.98: its = [own.hold[0] > 0.0, own.hold[1] > 0.0]
 	if auto or st == St.ATTRACT:
 		if st == St.PLAY or st == St.ATTRACT or st == St.PLUNGE:
 			var w: Array = cue.wants() if cue != null else [S.RAMP_L, S.RAMP_R, S.ORBIT_L, S.ORBIT_R, S.T_H, S.T_E, S.T_L1, S.T_O2, S.LID_L]
@@ -1950,21 +2666,30 @@ func _hands(dt: float) -> void:
 			on = on or st == St.ATTRACT
 		else:
 			l = false; r = false
-	var now := [l and on, r and on]
+	var now := [(l or its[0]) and on, (r or its[1]) and on]
 	for i in 2:
 		sim.flippers[i].pressed = now[i]
+		var mine: bool = [l, r][i] and on
+		if mine and not _held[i] and not auto and st != St.ATTRACT: _pressed(i)
+		_held[i] = mine
 		if now[i] and not _was[i]:
 			if st != St.ATTRACT:
-				snd.hit("flip_up", 0.55, rng.randf_range(0.97, 1.03), -2.0 if i == 0 else 2.0)
+				snd.hit("flip_up", 0.55 if mine else 0.34, rng.randf_range(0.97, 1.03), -2.0 if i == 0 else 2.0)
 				_rotate(i)
 		elif _was[i] and not now[i] and st != St.ATTRACT:
 			snd.hit("flip_dn", 0.4, rng.randf_range(0.97, 1.03), -2.0 if i == 0 else 2.0)
-	# the third one goes with the right hand
+	# the third one goes with the right hand, and there are two more up there
 	sim.flippers[2].pressed = now[1]
+	for i in 2: sim.flippers[3 + i].pressed = now[i] and sim.flippers[3 + i].on
 	_was = now
 	# both hands: get on with it
 	hurry = 3.2 if ((left and right) or (pull and not _opening)) and (st in [St.RISE, St.BONUS, St.OVER] or _confess > 0.0) else 1.0
 	if hurry > 1.0 and st == St.RISE and stage.rig.seat != CameraRig.Seat.PLAY: _sit_down()
+
+
+## It is all gold, and nobody has to do anything. It plays its own ball, and pulls its own spring
+func by_itself() -> bool:
+	return level == Levels.VANITY and stage.growth.has(Growth.GOLD) and (st == St.PLAY or st == St.PLUNGE) and cue is Cues.Preacher and not cue.finished and not tilted and not wizard
 
 
 ## lane change: the flippers also move the letters you have
@@ -1986,7 +2711,7 @@ func nudge(dir: float) -> void:
 	heat += 1.0
 	if heat > 3.1:
 		tilted = true
-		for q in 3: sim.flippers[q].pressed = false
+		for f in sim.flippers: f.pressed = false
 		snd.play("", 0.3)
 		snd.ring("tilt")
 		speak("tilt", 2.6, 7, Display.Fx.NOISE)
@@ -2002,6 +2727,12 @@ func nudge(dir: float) -> void:
 			if b.mode != Sim.Mode.HELD: continue
 			if b.held_by == 96: sim.send(b, b.rail)      # it was a long way up. It goes the way it was going to
 			elif b.held_by == S.SAY: _spit_out(b)
+			elif b.held_by == 94: _up_again(b, 3 if b.hold.x < 0.0 else 2)
+			elif b == gun: spit(b, 1)
+			elif b == giving: _palm_down()
+			elif b == ring:
+				_unring()
+				sim.release(b, Vector2(0, -4))
 			else: sim.release(b, Vector2(0, -4))
 		after(1.4, func() -> void: snd.play(_song(level), 2.0), "tilt")
 	elif heat > 2.05:
@@ -2049,6 +2780,10 @@ func _plunger(dt: float) -> void:
 	if sim.tip_v > 0.0: return          # on its way back up
 	var hold := pull and not tilted
 	if auto: hold = (b != null or power > 0.0) and power < _demo_p
+	elif by_itself() and not pull:
+		# not even that
+		_rest = _rest + dt if b != null and b.who == 1 and b.v.length() < 0.5 else (0.0 if power <= 0.0 else _rest)
+		hold = _rest > 1.1 and power < [WHISPER * 0.6, (WHISPER + ALOUD) * 0.5, lerpf(ALOUD, 1.0, 0.5)][ask]
 	if hold:
 		var was := power
 		if was <= 0.0 and st == St.PLUNGE and not out.busy(3): out.clear()       # the glass shows the pull instead
@@ -2117,6 +2852,14 @@ func update(real: float) -> void:
 	elif cue != null and not cue.finished and st in [St.PLUNGE, St.BONUS]:
 		cue.t += dt
 		cue.tick(dt)
+	_island(dt)
+	_doors(dt)
+	_gun(dt)
+	_palm(dt)
+	_orbit(dt)
+	if whirl_t > 0.0:
+		whirl_t -= dt
+		if whirl_t <= 0.0 and level != Levels.STORM: stage.spin = 0.0
 	if st == St.PLAY: _lonely(dt)
 	match st:
 		St.ATTRACT: _title(dt)
@@ -2218,9 +2961,8 @@ func _title(dt: float) -> void:
 	stage.world.rise = lamps.progress / FIELD
 	stage.around.rise = lamps.progress / FIELD
 	stage.late = stage.world.rise                 # (only one of them has an evening, and that one has guests)
-	if level == Levels.VANITY and not stage.turning():
-		for i in 8:
-			if stage.late > 0.22 + 0.07 * i: stage.around.arrive(i)
+	if stage.around is Palace and not stage.turning(): (stage.around as Palace).so_far(stage.late)
+	if stage.around is Valley and not stage.turning(): (stage.around as Valley).so_far(stage.world.rise)
 	if level == Levels.BABEL and not stage.turning(): _breathe_tower(stage.world.rise)
 	if level == Levels.WANDER and not stage.turning():
 		for i in 17:
@@ -2361,6 +3103,7 @@ func _bulbs() -> void:
 	var blink := fposmod(_time * 2.4, 1.0) < 0.55
 	var near: Array[Vector3] = []
 	for b in sim.balls: near.append(Vector3(b.p.x, b.p.y, b.z))
+	for q: Vector3 in stage.view.works.pearls(): near.append(q)
 	for i in lamps.chain.size():
 		var p := stage.lay.chain_pos[i]
 		var c := la.lerp(lb, 0.5 + 0.5 * sin(i * 0.9)) * (0.15 * gi)
@@ -2437,10 +3180,13 @@ func _listen(dt: float) -> void:
 		elif b.mode == Sim.Mode.RAIL and b.rail == Layout.Way.LIFT and b.p.y < Layout.LIFT_Y1 + 0.2: lifting = true
 		elif b.mode == Sim.Mode.RAIL and b.z > 0.1: rail = maxf(rail, absf(b.sv))      # wires. The ears have a sound of their own
 	var on := st in [St.PLAY, St.PLUNGE]
+	stage.world.kept = kept
 	snd.loop("roll", clampf(fast / 26.0, 0.0, 1.0) * 0.55 if on else 0.0, 0.7 + fast / 40.0)
 	snd.loop("rail", clampf(rail / 14.0, 0.0, 1.0) * 0.45 if on else 0.0, 0.7 + rail / 30.0)
 	snd.loop("lift", 0.62 if lifting and on else 0.0, pow(2.0, snd.key / 12.0))
 	snd.loop("belt", 0.55 * clampf(sim.belt * 1.3, 0.0, 1.0) if on else 0.0, 0.70 + 0.30 * sim.belt)
+	var round_ := absf(sim.whirl) / Sim.WHIRL_MAX
+	snd.loop("whirl", 0.60 * clampf(round_ * 1.6, 0.0, 1.0) if on else 0.0, 0.55 + 0.65 * round_)
 	if snd.talking > 0.0:
 		stage.face.talk = 0.45 + 0.55 * absf(sin(_time * 17.0) * sin(_time * 7.3))
 	stage.rig.push = lerpf(stage.rig.push, stage.rig.push_goal, 1.0 - exp(-dt * 2.6))
@@ -2454,4 +3200,5 @@ func focus() -> Vector2:
 		if _gone.has(b.id) or (b.mode == Sim.Mode.HELD and b.held_by < 90): continue
 		if b.mode == Sim.Mode.RAIL and b.rail >= Layout.Way.DOOR: lifted = b.p     # looked at only if nothing else moves
 		elif b.p.y < low.y: low = b.p
+	if low.y > 50.0 and (owed > 0 and sim.balls.is_empty()): return Vector2(0, 14)      # after what it has given away
 	return low if low.y < 50.0 else lifted

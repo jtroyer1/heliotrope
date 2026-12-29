@@ -48,6 +48,7 @@ func _go() -> void:
 					var what: String = e[1]
 					if what == "fill": g.light(999)
 					elif what == "won": g.rise(true)
+					elif not g.cue and what in ["come", "gold", "sling"]: pass      # that hour is over
 					elif what == "come":
 						g.cue.met = true
 						g.cue._love(Vector2(0, 8))
@@ -57,6 +58,49 @@ func _go() -> void:
 						var i := int(what.substr(3)) if what.length() > 3 else (g.cue.seen as Array).find(false)
 						g.cue._see(i, g.cue.place(i))
 					elif what.begins_with("grow"): g.grow(int(what.substr(4)))       # a part of the machine (Growth)
+					elif what == "up":                                               # over the middle of the flower, slowly
+						for b in g.sim.balls:
+							if b.mode == Sim.Mode.FREE and not b.aloft:
+								b.p = Vector2(-1.8, 9.6)
+								b.v = Vector2(9.0, 0.0)
+								b.z = 0.0
+								break
+					elif what.begins_with("lie_"):                                   # lie_hello: that one is made up, and here comes a ball
+						var q := what.substr(4)
+						g.cue.lie[0] = q
+						g.cue.fresh[0] = 0.0
+						if g.cue.real == q: g.cue.real = g.cue._other([q, g.cue.lie[1]])
+						if g.cue.lie[1] == q: g.cue.lie[1] = ""
+						var b: Sim.Ball = g.sim.balls[0]
+						b.mode = Sim.Mode.FREE
+						b.z = 0.0
+						b.p = {"orbit_l": Vector2(-4.6, 11.5), "orbit_r": Vector2(4.6, 11.5), "hello": Vector2(-2.0, 7.0), "you": Vector2(2.0, 7.4), "ramp_l": Vector2(-1.4, 5.0), "ramp_r": Vector2(1.4, 5.0)}[q]
+						b.v = {"orbit_l": Vector2(-0.3, 18.0), "orbit_r": Vector2(0.3, 18.0), "hello": Vector2(-16.0, 16.0), "you": Vector2(16.0, 16.0), "ramp_l": Vector2(-4.4, 24.0), "ramp_r": Vector2(4.4, 24.0)}[q]
+					elif what.begins_with("gifts"): (g.stage.around as Valley).so_far(int(what.substr(5)) / 21.0 + 0.05); g.stage.world.rise = int(what.substr(5)) / 21.0
+					elif what == "palm":                      # into the hand
+						if not g.sim.palm_on: print("(the hand is not ready: up %.2f)" % g.stage.palm.up)
+						var b: Sim.Ball = g.sim.balls[0]
+						b.p = Layout.PALM + Vector2(0.1, -1.3)
+						b.z = 0.0
+						g.sim.release(b, Vector2(0.0, 12.0))
+					elif what.begins_with("ring"):            # past the flower, and the rails take it along (ring- the other way round)
+						var b: Sim.Ball = g.sim.balls[0]
+						var side := -1.0 if what.ends_with("-") else 1.0
+						g.ring_cool = 0.0
+						g._ring_look = 0.0
+						g.sim.rings_on = true
+						b.p = Layout.FIELD_C + Vector2(-2.6 * side, 3.4); b.z = 0.0
+						g.sim.release(b, Vector2(0.5 * side, -6.0))
+					elif what == "gun":                       # into the right eye, and it takes aim
+						var b: Sim.Ball = g.sim.balls[0]
+						if b.mode == Sim.Mode.RAIL: b.mode = Sim.Mode.FREE
+						g.gun_cool = 0.0
+						g.aim(b)
+					elif what.begins_with("aim_"):            # and looks at this. (fire: and lets go)
+						g.gun_k = Layout.AIMS.find(what.substr(4))
+						g._look_on(30.0)
+					elif what == "fire": g.fire()
+					elif what == "door": g.door_t = 14.0                             # the small one between the flippers
 					elif what == "hear": g.listen(60.0)                              # its mouth opens
 					elif what == "tell":                                             # and something goes in
 						var b: Sim.Ball = g.sim.balls[0]

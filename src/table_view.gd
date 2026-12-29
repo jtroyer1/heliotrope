@@ -43,6 +43,9 @@ var ripe := PackedFloat32Array([0, 0])       # how near each of the two that are
 var _ready_ := PackedFloat32Array([0, 0])
 var _jolt := PackedFloat32Array([0, 0])
 var _hand_was := 0.0
+var flat := PackedFloat32Array([0, 0])       # an arm that was not there after all (Sim.fold)
+var _flat := PackedFloat32Array([0, 0])
+var _flat_v := PackedFloat32Array([0, 0])
 var _stretch := 0.0
 var mat_edge: ShaderMaterial
 var _soft: Array[ShaderMaterial] = []        # metal, while it grows
@@ -100,6 +103,14 @@ func _playfield() -> void:
 	var c := g.vert(Geo.w3(m.end), Vector3.UP)
 	var d := g.vert(Geo.w3(Vector2(m.position.x, m.end.y)), Vector3.UP)
 	g.quad(a, b, c, d)
+	# five pieces of it can move (Hatches). Each knows which one it is
+	for k in 5:
+		var at := Layout.DOOR_AT[k]
+		var h := Layout.DOOR_HALF[k]
+		var q: Array[int] = []
+		for s: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+			q.append(g.vert(Geo.w3(at + s * h), Vector3.UP, Vector2.ZERO, Vector2(k + 1, 0)))
+		g.quad(q[0], q[1], q[2], q[3])
 	_mi(g.commit(), mat_field)
 
 
@@ -336,6 +347,15 @@ func _roll(m: ShaderMaterial) -> Node3D:
 ## how far the one on this side has got: 0 all rolled up, 1 all there
 func _grow_arm(i: int, delta: float) -> void:
 	var a := arms[i]
+	# one that folds up like something in a book, and stands up again as if nothing had happened
+	if flat[i] != _flat[i] or _flat_v[i] != 0.0:
+		_flat_v[i] += ((flat[i] - _flat[i]) * (900.0 if flat[i] > 0.0 else 420.0) - _flat_v[i] * (38.0 if flat[i] > 0.0 else 17.0)) * minf(delta, 0.02)
+		_flat[i] += _flat_v[i] * minf(delta, 0.02)
+		if absf(flat[i] - _flat[i]) < 0.002 and absf(_flat_v[i]) < 0.02:
+			_flat[i] = flat[i]
+			_flat_v[i] = 0.0
+		var high := clampf(1.0 - _flat[i], 0.015, 1.25)
+		for m: MeshInstance3D in [a.trough, a.edge, a.steel, a.walls, works._strings[i]]: m.scale.y = high
 	var g := growth.at[Growth.ARM_L + i]
 	_jolt[i] = maxf(_jolt[i] - delta * 2.2, 0.0)
 	_ready_[i] = move_toward(_ready_[i], ripe[i], delta * 1.6)

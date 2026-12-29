@@ -22,6 +22,14 @@ var face: Face
 var mouth: Mouth
 var third: ThirdEye                          # on the forehead. Do not believe everything it shows you
 var yes: YesMan                              # somebody who gets in the way
+var gun: Gaze                                # the right eye, when it has got something in it
+var eye_on := Vector2.INF                    # and then it does not look at the ball
+var hatches: Hatches                         # doors in the floor
+var palm: Palm                               # somebody who gives everything away
+var rings: Rings                             # round the flower, and whatever they are carrying
+var signs: Array = []                        # arrows in the air: [node, material, power, goal, position]
+var genuine := -1                            # one of them is there. The others only look like it
+var isle: Isle                               # a piece of ground that has come loose
 var tower: ToyTower                          # and in one hour this stands in front of all of it
 var rig: CameraRig
 var world: World
@@ -42,9 +50,16 @@ var fault := 0.0                        # strips of the table are not where they
 var love := 0.0                         # it only has eyes for you
 var bored := 0.0                        # it has everything, and the colour is going out of it
 var late := 0.0                         # how much of the day has gone by, in VANITY
+var heel := 0.0                         # the whole table leans over like a ship, this far
+var spin := 0.0                         # how fast three pieces of the flower ought to turn, and which way round
+var _heel := 0.0
+var _round := 0.0                       # how far round they are
+var _whither := 1.0
 var far := 0.0                          # it has turned round, and home is a long way off
 var _far := 0.0
 var _ails := PackedFloat32Array([0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
+var _gold := 0.0                             # how much of it was gold a moment ago
+var _hot := 0.0                              # and whether that is still running
 var _seen := Vector2.ZERO               # how late and how bored the colours were mixed for
 var _belt := 0.0                        # how much of the floor runs
 var _ran := 0.0                         # and how far it has
@@ -72,6 +87,9 @@ func setup() -> void:
 	var e := Environment.new()
 	e.background_mode = Environment.BG_COLOR
 	e.background_color = Color(0.01, 0.008, 0.016)
+	# It changes nothing, but now every shader is made for a picture that is finished afterwards.
+	# Otherwise all of them would have to be made again when the Governor draws a smaller one
+	e.adjustment_enabled = true
 	we.environment = e
 	add_child(we)
 	lamps = Lamps.new()
@@ -95,13 +113,29 @@ func setup() -> void:
 	yes = YesMan.new()
 	add_child(yes)
 	yes.setup(sim)
+	isle = Isle.new()
+	add_child(isle)
+	isle.setup(sim, view)
 	rig = CameraRig.new()
 	add_child(rig)
 	world = World.new()
 	add_child(world)
 	world.setup()
+	gun = Gaze.new()
+	add_child(gun)
+	gun.setup(view.mat_metal, face.mat_line)
+	hatches = Hatches.new()
+	add_child(hatches)
+	hatches.setup(view.mat_field)
+	palm = Palm.new()
+	add_child(palm)
+	palm.setup(view)
+	rings = Rings.new()
+	add_child(rings)
+	rings.setup(view)
 	_beacons()
 	_moons()
+	_signs()
 	flights = Flights.new()
 	add_child(flights)
 	var sm := SphereMesh.new()
@@ -117,7 +151,14 @@ func setup() -> void:
 
 ## well again
 func calm() -> void:
+	hatches.calm()
+	palm.calm()
+	rings.calm()
+	gun.goal = 0.0
+	eye_on = Vector2.INF
+	sign_at([], -1)
 	swim = 0.0; stray = 0.0; ghost = 0.0; fault = 0.0; love = 0.0; bored = 0.0; late = 0.0; far = 0.0
+	heel = 0.0; spin = 0.0
 
 
 ## Everything a level needs is built once, up front, so that turning into it
@@ -151,9 +192,15 @@ func rehearse(l: int) -> void:
 		if i == l:
 			_sets[i].grow = 1.0; _sets[i].grow_goal = 1.0
 			_rounds[i].grow = 1.0; _rounds[i].grow_goal = 1.0
+			_sets[i].kick.fill(1.0)              # then the lightning is sure to strike
 			_sets[i].update(0.016, 0.0, Vector2.ZERO)
+			_sets[i].kick.fill(0.0)
 			_rounds[i].update(0.016, 0.0)
 	world.set_level(0, l)
+	# and the sky that is painted, for as long as the photographs of it are on their way
+	Plates.dry = false
+	world.set_level(1, l)
+	Plates.dry = true
 	_ghost.visible = l == Levels.HALLUCINATION
 	if l == Levels.BABEL:
 		tower.build(ToyTower.FLOORS, 0.0)
@@ -164,6 +211,18 @@ func rehearse(l: int) -> void:
 		yes.arrive()
 		for i in 40: yes.update(0.05)
 	elif yes.visible: yes.clear()
+	# whatever grows is there, and what only comes now and then comes now
+	growth.be(l, 1, true)
+	for k in 4: hatches.open[k] = 0.6 if l == Levels.HALLUCINATION else 0.0
+	for k in signs.size():
+		signs[k][2] = 1.0 if l == Levels.HALLUCINATION else 0.0
+		signs[k][4] = Vector2(1.5 * k - 3.0, 9.0)
+	isle.up = 1.0 if l == Levels.DREAM else 0.0
+	gun.loaded = 1.0 if l == Levels.DAWN else 0.0
+	palm.up = 1.0 if l == Levels.ABUNDANCE else 0.0
+	rings.up = 1.0 if l == Levels.WANDER else 0.0
+	moons[0][2] = 1.0
+	if _rounds[l] is Cosmos: (_rounds[l] as Cosmos).parade()
 	flights.seeds(lay.field_pos, 1, Vector3(0, 2, 0), Color.WHITE, Color.WHITE)
 
 
@@ -333,6 +392,22 @@ func _belts(delta: float) -> void:
 	view.mat_field.set_shader_parameter("belts", Vector4(smoothstep(0.0, 1.0, _belt), fposmod(_ran, 98.0 * 0.115), sim.belt, 0.0))
 
 
+## Three discs in the flower. They stop where the flower is whole again
+func _discs(delta: float) -> void:
+	var want := spin if growth.has(Growth.DISCS) else 0.0
+	sim.whirl = move_toward(sim.whirl, want, delta * (12.0 if want != 0.0 else 6.0))
+	if absf(sim.whirl) > 0.1: _whither = signf(sim.whirl)
+	_round = fposmod(_round + sim.whirl * delta, TAU)
+	if want == 0.0 and absf(sim.whirl) < 2.2:
+		sim.whirl = 0.0
+		_round = fposmod(_round + _whither * minf(fposmod(-_round * _whither, TAU) * 2.6, 2.2) * delta, TAU)
+	view.mat_field.set_shader_parameter("whirl", Vector4(_round, growth.at[Growth.DISCS], absf(sim.whirl) * 0.026, _whither))
+	# and the ship they are on. What stays level is the horizon
+	_heel = lerpf(_heel, 0.0 if rig.still else heel, 1.0 - exp(-delta * 5.0))
+	rig.roll = _heel * 0.42
+	world.roll = -_heel * 0.95
+
+
 func turning() -> bool:
 	return _turning
 
@@ -360,6 +435,41 @@ func _beacons() -> void:
 		mi.visible = false
 		add_child(mi)
 		beacons.append([mi, m, 0.0, 0.0, Vector2.ZERO])
+
+
+func _signs() -> void:
+	var g := Geo.new()
+	var arrow := PackedVector2Array([Vector2(0.0, -0.52), Vector2(0.47, -0.02), Vector2(0.17, -0.02), Vector2(0.17, 0.50), Vector2(-0.17, 0.50), Vector2(-0.17, -0.02), Vector2(-0.47, -0.02)])
+	g.slab(arrow, 0.0, 0.085, 0.030)
+	var half := g.commit()
+	for k in 3:
+		var m := Mats.make("sign", {"seed": k * 3.1})
+		var n := Node3D.new()
+		n.visible = false
+		for s in 2:
+			# the back of it is the front of it
+			var mi := MeshInstance3D.new()
+			mi.mesh = half
+			mi.material_override = m
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mi.rotation = Vector3(PI * 0.5, PI * s, 0.0)
+			n.add_child(mi)
+		add_child(n)
+		signs.append([n, m, 0.0, 0.0, Vector2.ZERO])
+
+
+## where arrows should hang, how untrue each of them is, and which one is not
+func sign_at(spots: Array, real: int, lies := []) -> void:
+	genuine = real
+	for k in signs.size():
+		var s: Array = signs[k]
+		if k < spots.size() and spots[k] != Vector2.INF:
+			if s[4] != spots[k] and s[2] > 0.02: s[3] = 0.0            # gone first, and there afterwards
+			else:
+				s[4] = spots[k]
+				s[3] = 1.0
+				s[1].set_shader_parameter("fake", lies[k] if k < lies.size() else 0.0)
+		else: s[3] = 0.0
 
 
 ## where columns of light should stand: an array of table positions, and how untrue each of them is
@@ -416,6 +526,10 @@ func update(delta: float, look: Vector2, has_ball: bool) -> void:
 	lamps.arms = move_toward(lamps.arms, 1.0 if level == Levels.BABEL and not _turning else 0.0, delta * 1.6)
 	lamps.spiral = move_toward(lamps.spiral, 1.0 if level == Levels.WANDER and not _turning else 0.0, delta * 1.2)
 	RenderingServer.global_shader_parameter_set("wipe", _wipe)
+	var gold := growth.at[Growth.GOLD]
+	_hot = move_toward(_hot, 1.0 if gold > _gold else 0.0, delta * 2.0)          # it only runs while there is more of it coming
+	_gold = gold
+	RenderingServer.global_shader_parameter_set("gilt", Vector3(gold, _ails[5] if level == Levels.VANITY else 0.0, _hot))
 	storm_flash = maxf(storm_flash - delta * 3.2, 0.0)
 	RenderingServer.global_shader_parameter_set("pulse", Vector4(beat, 0.0, mouth.voice, storm_flash * storm_flash))
 	view.mat_field.set_shader_parameter("dark", dark)
@@ -447,8 +561,9 @@ func update(delta: float, look: Vector2, has_ball: bool) -> void:
 	growth.update(delta)
 	view.works.opened = smoothstep(0.0, 1.0, growth.at[Growth.EARS])
 	view.works.crossed = growth.at[Growth.POINTS]
+	view.works.tubed = growth.at[Growth.TUBE]
 	view.update(delta)
-	face.look_at = look
+	face.look_at = look if eye_on == Vector2.INF else eye_on
 	for i in 2: face.brow_goal[i] = 1.0 if sim.flippers[i].pressed else 0.0
 	face.update(delta, beat)
 	third.gone = clampf(tower.standing, 0.0, 1.0)
@@ -461,10 +576,15 @@ func update(delta: float, look: Vector2, has_ball: bool) -> void:
 			if b.mode == Sim.Mode.FREE: mouth.near = maxf(mouth.near, 1.0 - clampf((b.p.distance_to(Layout.MOUTH) - 0.7) / 1.9, 0.0, 1.0))
 	mouth.update(delta)
 	third.update(delta, beat, look, face.wake)
+	isle.grown = growth.at[Growth.ISLAND]
+	isle.update(delta)
+	# whatever hangs over the table takes the light away from it
+	view.mat_field.set_shader_parameter("isle", Vector4(isle.position.x, -isle.position.z, 2.75 * isle.scale.x, smoothstep(0.1, 0.9, isle.up)))
 	yes.look = Vector2(look.x, look.y)
 	yes.update(delta)
 	view.mat_field.set_shader_parameter("slide", Vector4(sim.mover.p.x, sim.mover.p.y, 0.44 * smoothstep(0.0, 0.3, yes.standing) if yes.standing < 1.0 else 0.44, yes.slot))
 	_belts(delta)
+	_discs(delta)
 	var thud := tower.update(delta)
 	if thud > 0.0:
 		rig.shake = maxf(rig.shake, 0.42 * thud)
@@ -489,11 +609,38 @@ func update(delta: float, look: Vector2, has_ball: bool) -> void:
 		if mi.visible:
 			mi.position = Geo.w3(b[4], 0.02)
 			b[1].set_shader_parameter("power", b[2] * (0.85 + 0.25 * beat))
+	hatches.update(delta)
+	palm.grown = growth.at[Growth.GIVER]
+	palm.update(delta)
+	gun.grown = growth.at[Growth.CANNON]
+	var by_day := level >= Levels.DAWN and level <= Levels.VANITY
+	gun.hot = lamps.pal_b if by_day else lamps.pal_c
+	gun.cold = lamps.pal_c if by_day else lamps.pal_b
+	gun.update(delta, rig.cam)
+	rings.grown = growth.at[Growth.RINGS]
+	rings.ice = lamps.pal_c if by_day else lamps.pal_b
+	rings.update(delta, rig.cam)
+	view.mat_field.set_shader_parameter("sawn", growth.at[Growth.TRAPS])
+	for i in 2: view.flat[i] = 1.0 if sim.folded[i] else 0.0
+	var real := Vector4.ZERO
+	for k in signs.size():
+		var s: Array = signs[k]
+		s[2] = move_toward(s[2], s[3], delta * 5.0)
+		var n: Node3D = s[0]
+		n.visible = s[2] > 0.01
+		if not n.visible: continue
+		var round := _t * 1.7 + k * 1.1
+		n.position = Geo.w3(s[4], 1.62 + 0.09 * sin(_t * 2.3 + k * 2.0))
+		n.scale = Vector3.ONE * 1.18
+		n.rotation.y = round
+		s[1].set_shader_parameter("power", s[2])
+		if k == genuine: real = Vector4(s[4].x, s[4].y, s[2], round)
+	view.mat_field.set_shader_parameter("real", real)
 	for m: Array in moons:
 		m[2] = move_toward(m[2], m[3], delta * 2.6)
 		var mi: MeshInstance3D = m[0]
 		mi.visible = m[2] > 0.01
-		mi.scale = Vector3.ONE * maxf(m[2], 0.01)
+		mi.scale = Vector3.ONE * maxf(m[2], 0.01) * isle.scale.x
 	lamps.update(delta)
 	rig.update(delta, look, has_ball)
 	flights.update(delta, rig.cam)

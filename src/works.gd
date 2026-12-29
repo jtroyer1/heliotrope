@@ -44,6 +44,11 @@ var _cross: MeshInstance3D
 var _cross_soft: ShaderMaterial
 var _points: Node3D                          # the blade in the left ramp
 var _points_at := 0.0
+var tubed := 0.0                             # how much there is of the glass over the top
+var _tube: Array[MeshInstance3D] = []        # both halves of it, the way down, and the brass
+var _tube_mat: ShaderMaterial
+var _tube_soft: ShaderMaterial
+var _pearls: Array = []                      # who is in there: [node, how far along, how fast, where to, how far out again]
 var beads: Array[ShaderMaterial] = []        # small lamps along both ramps, and along wherever they lead
 var _strings: Array[MeshInstance3D] = []
 var called := PackedFloat32Array([0, 0])     # somebody ought to go up this one
@@ -76,6 +81,7 @@ func setup(l: Layout, s: Sim, ball: ShaderMaterial, metal: ShaderMaterial, shell
 	_attic()
 	_fork()
 	_crossing()
+	_post()
 	_beads()
 	_outlanes()
 	_waiting()
@@ -564,6 +570,134 @@ func _crossing() -> void:
 	_mi(v.commit(), Mats.make("solid", {"edge_glow": 2.0}), _points)
 
 
+# ---------------------------------------------------------------------- the tube
+## Pneumatic post, out of clear glass, from shoulder to shoulder over the top of the case. It dips
+## a little in the middle, and what is in there rests there for as long as you like
+const TUBE_R := 0.355
+const NEXT := 0.0275                                   # as far round as one of them is thick
+
+static func tube_at(u: float) -> Vector3:              # 0 on the right .. 1 on the left; x, y and height
+	var a := deg_to_rad(lerpf(-5.0, 185.0, u))
+	var r := 5.95 - 0.24 * exp(-pow((rad_to_deg(a) - 90.0) / 11.0, 2.0))
+	var end := 1.0 - smoothstep(0.0, 0.075, minf(u, 1.0 - u))         # it comes up out of the case
+	return Vector3(Layout.C1.x + cos(a) * r, Layout.C1.y + sin(a) * r, 1.25 - 0.80 * end)
+
+
+static func _round(g: Geo, at: Vector3, along: Vector3, r: float, thick: float) -> void:
+	var sd := along.cross(Vector3.UP if absf(along.y) < 0.9 else Vector3.RIGHT).normalized()
+	var hoop := PackedVector3Array()
+	for q in 29: hoop.append(at + sd * cos(TAU * q / 28.0) * r + sd.cross(along) * sin(TAU * q / 28.0) * r)
+	g.tube(hoop, thick, 6, 1.0, false)
+
+
+func _post() -> void:
+	_tube_mat = Mats.make("glass", {"use_b": 1.0, "body": 0.13, "rim": 1.25, "front": 0.0})
+	_tube_soft = Mats.make("sprout", {"tint": Vector3(0.2, 0.2, 0.2), "use_line": 0.6, "edge_glow": 3.0})
+	# it grows from both ends, and meets in the middle
+	var brass := Geo.new()
+	for half in 2:
+		var pts := PackedVector3Array()
+		for i in 61: pts.append(_e3(tube_at(0.5 * i / 60.0 if half == 0 else 1.0 - 0.5 * i / 60.0)))
+		var g := Geo.new()
+		g.tube(pts, TUBE_R, 16, 1.0, false)
+		for i in g.uv2.size(): g.uv2[i] = Vector2.ZERO
+		_tube.append(_mi(g.commit(), _tube_mat))
+		for k in 7:
+			var i := [1, 4, 14, 24, 34, 44, 53][k] as int
+			brass.born(i / 61.0, i / 61.0 + 0.004)
+			_round(brass, pts[i], (pts[i + 1] - pts[i - 1]).normalized(), TUBE_R + (0.05 if k < 2 else 0.012), 0.062 if k < 2 else 0.034)
+	# the way down is in the middle, over the disc
+	var out := PackedVector3Array()
+	var top := tube_at(0.5)
+	for i in 9:
+		var u := i / 8.0
+		out.append(_e3(Vector3(top.x, top.y - 0.22 - 0.42 * u, top.z - 0.10 - 0.42 * u * u)))
+	var d := Geo.new()
+	d.tube(out, TUBE_R - 0.02, 16, 1.0, false)
+	for i in d.uv2.size(): d.uv2[i] = Vector2.ZERO
+	for i in d.uv.size(): d.uv[i].y = 0.97
+	_tube.append(_mi(d.commit(), _tube_mat))
+	brass.born(0.975, 0.98)
+	_round(brass, out[8], (out[8] - out[7]).normalized(), TUBE_R, 0.050)
+	brass.span = Vector2.ZERO
+	_tube.append(_mi(brass.commit(), _tube_soft))
+
+
+## one more for the glass. It comes in at that end: 0 on the right, 1 on the left
+func keep(from: float) -> void:
+	var sm := SphereMesh.new()
+	sm.radius = 0.262
+	sm.height = 0.524
+	sm.radial_segments = 30
+	sm.rings = 15
+	_pearls.append([_mi(sm, _ball), from, 0.0, 0.0, 0.0])
+
+
+## and one of them out again, the one nearest the way down. Says where it comes down
+func give() -> float:
+	var first: Array = []
+	for q: Array in _pearls:
+		if q[4] == 0.0 and (first.is_empty() or absf(q[1] - 0.5) < absf(first[1] - 0.5) - 0.001): first = q
+	if not first.is_empty(): first[4] = 0.001
+	return tube_at(0.5).x
+
+
+## this many, and they have been there for a while
+func resting(n: int) -> void:
+	for q: Array in _pearls: (q[0] as Node3D).queue_free()
+	_pearls.clear()
+	for k in n:
+		keep(0.5)
+		_pearls[k][1] = 0.5 + (k - (n - 1) * 0.5) * NEXT
+
+
+## where the light falls that they catch
+func pearls() -> Array: return _pearls.map(func(q: Array) -> Vector3: return tube_at(q[1]))
+
+
+func _pass_on(delta: float) -> void:
+	var g := smoothstep(0.0, 1.0, tubed)
+	for m in _tube: m.visible = tubed > 0.0
+	if tubed > 0.0:
+		_tube_mat.set_shader_parameter("front", 9.0 if tubed >= 1.0 else g)
+		_tube_soft.set_shader_parameter("front", g)
+		_tube[3].material_override = _line if tubed >= 1.0 else _tube_soft
+	for q: Array in _pearls.duplicate():
+		if q[4] > 0.0:
+			q[4] += delta * 2.6
+			var u: float = q[4]
+			var top := tube_at(0.5)
+			q[1] = lerpf(q[1], 0.5, minf(delta * 20.0, 1.0))
+			(q[0] as Node3D).position = _e3(tube_at(q[1]).lerp(Vector3(top.x, top.y - 0.70, top.z - 0.60), u * u) - Vector3(0, 0, TUBE_R - 0.27))
+			if u >= 1.0:
+				(q[0] as Node3D).queue_free()
+				_pearls.erase(q)
+			continue
+		# blown through as far as the dip, and there it rolls to a stop
+		q[2] = move_toward(q[2], clampf((0.5 - q[1]) * 7.0, -0.62, 0.62), delta * 3.4)
+		q[1] = clampf(q[1] + q[2] * delta, 0.0, 1.0)
+	# if there is one there already it gets a push, and they share the place. One that is on
+	# its way out does not budge
+	var row := _pearls.filter(func(q: Array) -> bool: return q[4] < 0.75)
+	row.sort_custom(func(a: Array, b: Array) -> bool: return a[1] < b[1])
+	for n in row.size():
+		for i in row.size() - 1:
+			var a: Array = row[i]
+			var b: Array = row[i + 1]
+			var over: float = NEXT - (b[1] - a[1])
+			var ma := 1.0 if a[4] == 0.0 else 0.0
+			var mb := 1.0 if b[4] == 0.0 else 0.0
+			if over <= 0.0 or ma + mb == 0.0: continue
+			a[1] -= over * ma / (ma + mb)
+			b[1] += over * mb / (ma + mb)
+			if a[2] > b[2]:
+				var v: float = (a[2] * ma + b[2] * mb) / (ma + mb)
+				if ma > 0.0: a[2] = v
+				if mb > 0.0: b[2] = v
+	for q: Array in _pearls:
+		if q[4] == 0.0: (q[0] as Node3D).position = _e3(tube_at(q[1]) - Vector3(0, 0, TUBE_R - 0.27))
+
+
 ## Small lamps along each ramp and along both of the ways it can lead, so that one sees from
 ## the flippers where a ball would end up
 func _beads() -> void:
@@ -728,6 +862,7 @@ func update(delta: float) -> void:
 	_vane_at = move_toward(_vane_at, 1.0 if sim.fork_on else 0.0, delta * 7.0)
 	_vane.rotation.y = lerpf(-0.42, 0.62, smoothstep(0.0, 1.0, _vane_at))
 	_throw(delta)
+	_pass_on(delta)
 	# --- the pistons
 	for i in 2:
 		kicked[i] = maxf(kicked[i] - delta * 3.6, 0.0)

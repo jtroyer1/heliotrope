@@ -30,6 +30,7 @@ void fragment() {
 	float below = smoothstep(L0 - 0.01, L0 + 0.01, k) * shut;
 	vec3 skin = mix(mix(cd * 1.25, b, 0.30 * smoothstep(-0.5, 0.4, k)), cd * 0.9, below);
 	vec3 c = surf(wp, n, v, skin, 0.9);
+	if (gilt.x > 0.0) { c = mix(c, gold(wp, n, v), gilded(wp) * 0.88) + molten(wp); }
 	float fw = fwidth(k) * 1.2 + 0.001;
 	float ln = 0.0;
 	ln = max(ln, 1.0 - smoothstep(0.040, 0.040 + fw, abs(k - L0)));

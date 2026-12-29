@@ -8,6 +8,7 @@ from synth import *
 
 OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(RAW, "sfx")
 S = {}
+TAU_ = 2 * np.pi
 
 
 def sfx(name=None, db=-16.0, stereo=False):
@@ -1344,6 +1345,290 @@ def dot():
     return wet(y, .55, 5.0, 2.4, dly=.36)
 
 
+# ------------------------------------------------------ what grows in the second half of the night
+@sfx(db=-20)
+def clink():
+    """steel, coming to rest against glass. It takes a few tries"""
+    y = Z(.62)
+    ting = mix(.34, (0, ring([2790, 4180, 6320, 8460], .060, .32, 71), .9), (0, ring([1240, 1905], .024, .12, 72), .5), (0, click(5200, .0010), .6))
+    for t, g in ((0, 1.0), (.112, .50), (.186, .33), (.236, .22), (.270, .14), (.294, .09)): put(y, ting, secs(t), g)
+    n = secs(.30)
+    put(y, np.sin(2 * np.pi * 618 * np.arange(n) / SR) * expd(n, .045), 0, .22)        # and the tube round it
+    return y
+
+
+@sfx("whoosh", db=-18)
+def tube():
+    """over the top of its head, through glass"""
+    T = 1.12
+    n = secs(T)
+    i = np.arange(n) / SR
+    u = i / T
+    y = np.zeros(n)
+    put(y, thunk(330, 120, .020, .10), 0, 1.0)                                         # in
+    k = secs(.10)
+    put(y, bp(noise(k), 500, 3800) * expd(k, .022), 0, .9)
+    # a pipe with something in it sounds the higher the less of it is left
+    f = 170 * (5.2 ** u)
+    air = noise(n)
+    pipe = sum(g * np.sin(sweep(f * m, n) + 1.6 * bp(air, 20, 220)) for m, g in ((1, .8), (2.02, .5), (3.05, .32), (4.1, .18)))
+    e = np.minimum(i / .10, 1) * np.clip((T - .03 - i) / .10, 0, 1)
+    put(y, pipe * e * (.5 + .5 * u), 0, .26)
+    put(y, bp(noise(n), 900, 5200) * e * (.35 + .65 * np.sin(np.pi * u) ** 2), 0, .42)
+    roll_ = bp(noise(n), 1900, 3300) * (.5 + .5 * np.sin(sweep(26 + 30 * u, n)))      # and it rolls while it flies
+    put(y, roll_ * e, 0, .30)
+    return y
+
+
+@sfx(db=-16.5, stereo=True)
+def magnet():
+    """a switch, a hum, and then the ball is no longer interested in the floor"""
+    T = 1.9
+    n = secs(T)
+    i = np.arange(n) / SR
+    y = Z(T)
+    put(y, thunk(190, 58, .045, .25), 0, 1.3); put(y, ring([610, 1130, 1720], .018, .12, 73), 0, .6); put(y, click(1400, .004, .03), 0, .8)
+    f = 65.4 * 2 ** (1.0 * np.clip((i - .12) / 1.2, 0, 1) ** 1.6)
+    hum = sum(g * np.sin(sweep(f * m, n)) for m, g in ((1, 1.0), (2, .7), (3, .5), (4, .22), (5, .28), (7, .12)))
+    hum *= np.minimum(i / .10, 1) * np.clip((1.45 - i) / .35, 0, 1) * (.78 + .22 * np.sin(sweep(9 + 16 * np.clip(i / 1.3, 0, 1), n)))
+    put(y, np.tanh(hum * .8), 0, .34)
+    for q in range(17):
+        # up it goes
+        put(y, nt("glass", [72, 74, 79, 81, 84][q % 5] + 12 * (q // 5), .07, .45 + .03 * q), secs(.16 + 1.12 * (q / 17) ** .82), .20)
+    for q, m in enumerate(["C4", "G4", "D5", "A5"]): put(y, nt("choir", m, .85, .7), secs(.55 + .10 * q), .20)
+    return wet(y, .34, 2.4, .8, dly=.18)
+
+
+@sfx(db=-18)
+def stool():
+    """toadstools are softer than they look"""
+    n = secs(.16)
+    i = np.arange(n) / SR
+    boing_ = np.sin(sweep(150 + 330 * np.minimum(i / .05, 1) ** .7 + 26 * np.sin(2 * np.pi * 31 * i), n)) * np.minimum(i / .003, 1) * np.exp(-i / .045)
+    return mix(.52, (0, boing_, .75), (.004, nt("kalimba", "C5", .16, .95), .85), (.012, nt("glass", "C6", .10, .6), .32), (.055, nt("kalimba", "G5", .10, .55), .22), (0, thunk(170, 90, .02, .1), .5))
+
+
+@sfx(db=-18, stereo=True)
+def feather():
+    """down again. It takes its time"""
+    T = 1.7
+    n = secs(T)
+    i = np.arange(n) / SR
+    a = 2 * np.pi * 1.35 * i + .6
+    side = .5 + .40 * np.sin(a)
+    e = np.minimum(i / .10, 1) * np.clip((1.45 - i) / .5, 0, 1)
+    x = bp(noise(n), 380, 1900) * (.25 + .75 * np.abs(np.cos(a)) ** 1.4) * e * .55
+    y = np.stack([x * (1 - side), x * side], 1)
+    for q, (t, m) in enumerate(((.02, "D6"), (.24, "A5"), (.44, "B5"), (.66, "G5"), (.86, "A5"), (1.06, "E5"), (1.26, "D5"))):
+        g, k = nt("glass", m, .14, .75) * .5, nt("kalimba", N(m) - 12, .12, .7) * .5
+        w = .5 + .34 * (-1) ** q
+        for c, v in ((0, 1 - w), (1, w)): put(y[:, c], g, secs(t), v); put(y[:, c], k, secs(t), v)
+    for c in range(2): put(y[:, c], thunk(120, 70, .03, .15), secs(1.30), .55)
+    ir = reverb_ir(2.0, 5200)
+    return y + .30 * np.stack([fftconvolve(y[:, c], ir[:, c])[:n] for c in range(2)], 1)
+
+
+@sfx(db=-18.5)
+def creak():
+    """an island that has thought about it and would like to be alone"""
+    y = Z(1.15)
+    put(y, _stick(.92, (205, 128), (46, 19), 74), 0, .95); put(y, _stick(.80, (410, 300), (31, 15), 75), secs(.07), .38)
+    n = secs(1.0)
+    i = np.arange(n) / SR
+    put(y, np.sin(sweep(74 - 22 * i, n) + .9 * np.sin(sweep(148 - 40 * i, n))) * np.sin(np.pi * np.clip(i, 0, 1)) ** 1.4, 0, .26)
+    return y
+
+
+@sfx(db=-15.5)
+def slap():
+    """an arm that never was one, falling flat"""
+    y = Z(.62)
+    put(y, _stick(.07, (520, 760), (70, 130), 76), 0, .5)
+    k = secs(.07)
+    whack = mix(.34, (0, thunk(330, 78, .036, .26), 1.3), (0, bp(noise(k), 480, 4600) * expd(k, .010), 1.2), (0, ring([266, 548, 910, 1420, 2380], .030, .22, 77), .9))
+    for t, g in ((.075, 1.0), (.176, .26), (.236, .13), (.274, .06)): put(y, whack, secs(t), g)
+    return y
+
+
+@sfx(db=-16.5)
+def trap():
+    """there was a floor here"""
+    y = Z(.95)
+    put(y, click(2100, .0022, .03), 0, 1.0); put(y, ring([1520, 2610, 3880], .010, .07, 78), 0, .7)
+    leaf = mix(.26, (0, thunk(270, 92, .026, .18), 1.1), (0, ring([348, 742, 1240, 1980], .022, .16, 79), .8), (0, click(1300, .003), .5))
+    for t, g in ((.030, 1.0), (.062, .8), (.160, .30), (.232, .16)): put(y, leaf, secs(t), g)
+    n = secs(.80)
+    i = np.arange(n) / SR
+    # whatever stood on it can be heard for a while
+    fall = np.sin(sweep(930 * np.exp(-i / .46), n) + 5.0 * i * np.sin(2 * np.pi * 7 * i)) * np.minimum(i / .02, 1) * np.exp(-i / .30)
+    put(y, fall, secs(.05), .34); put(y, bp(noise(n), 90, 460) * np.minimum(i / .05, 1) * np.exp(-i / .20), secs(.04), .9)
+    return y
+
+
+@sfx(db=-17)
+def pop():
+    """and there it is again"""
+    n = secs(.09)
+    i = np.arange(n) / SR
+    cork = np.sin(sweep(170 + 1150 * (i / .09) ** 1.7, n)) * np.minimum(i / .002, 1) * np.exp(-i / .030)
+    return mix(.40, (0, cork, 1.1), (0, thunk(240, 105, .018, .1), .8), (.004, whoosh(.22, 700, 3600, 1.7, 1.2), .8), (.018, ring([1190, 2070, 3350], .020, .14, 80), .35))
+
+
+@sfx(db=-17.5)
+def barrel():
+    """its eye, but further out. Three pieces, one inside the other"""
+    y = Z(.98)
+    n = secs(.70)
+    i = np.arange(n) / SR
+    put(y, bp(noise(n), 700, 3000) * (.4 + .6 * np.sin(sweep(52 + 40 * i, n)) ** 2) * np.sin(np.pi * np.clip(i / .70, 0, 1)) ** .6, 0, .32)
+    put(y, np.sin(sweep(170 + 230 * i, n) + .7 * np.sin(sweep(340 + 460 * i, n))) * np.minimum(i / .04, 1) * np.minimum((.70 - i) / .05, 1), 0, .14)
+    for q, t in enumerate((.10, .32, .56)):
+        put(y, ring([520 + 90 * q, 1010 + 180 * q, 1830 + 260 * q, 3090], .040, .26, 81 + q), secs(t), .8); put(y, thunk(210 + 30 * q, 90, .024, .14), secs(t), .8); put(y, click(1800, .002), secs(t), .4)
+    put(y, ring([870, 1630, 2790, 4210], .10, .3, 84), secs(.70), .9); put(y, thunk(150, 60, .04, .2), secs(.70), 1.0)
+    return y
+
+
+@sfx(db=-21)
+def look():
+    """from one thing to the next"""
+    n = secs(.055)
+    i = np.arange(n) / SR
+    servo = np.sin(sweep(420 + 9000 * i, n) + 1.1 * np.sin(sweep(840 + 18000 * i, n))) * np.sin(np.pi * i / .055)
+    return mix(.34, (0, servo, .30), (.034, nt("marimba", "C5", .06, .95), .80), (.034, nt("square", "C5", .05, .8), .22), (.034, nt("bell", "C6", .06, .6), .20), (.034, click(2600, .0012), .3))
+
+
+@sfx(db=-13, stereo=True)
+def cannon():
+    """it has seen something, and wants you to have it"""
+    T = 1.7
+    n = secs(T)
+    i = np.arange(n) / SR
+    y = Z(T)
+    put(y, np.sin(sweep(34 + 150 * np.exp(-i / .040), n)) * np.minimum(i / .001, 1) * np.exp(-i / .21), 0, 1.5)
+    put(y, lp(noise(n), 1500) * np.exp(-i / .075), 0, 1.7)
+    put(y, bp(noise(n), 1200, 7000) * np.exp(-i / .018), 0, 1.0)
+    put(y, ring([214, 397, 655, 1010, 1490, 2260], .16, .8, 85), 0, .8)         # the barrel
+    k = secs(.62)
+    j = np.arange(k) / SR
+    put(y, np.sin(sweep(1900 * np.exp(-j / .75) + 260, k)) * np.sin(np.pi * np.clip(j / .62, 0, 1)) ** 1.5, secs(.10), .10)      # and there it goes
+    for t, g in ((.34, .22), (.61, .10)): put(y, lp(noise(secs(.3)), 700) * expd(secs(.3), .07), secs(t), g)
+    return np.tanh(wet(y, .20, 1.6, .3) * .8)
+
+
+@sfx(db=-20)
+def iris():
+    """nine blades that make room for each other"""
+    y = Z(.58)
+    n = secs(.34)
+    i = np.arange(n) / SR
+    put(y, bp(noise(n), 1500, 6500) * np.sin(np.pi * i / .34) ** 1.2 * (.55 + .45 * np.sin(sweep(70 - 60 * i, n))), 0, .55)
+    for q in range(9): put(y, ring([1710 + 130 * q, 2960 + 170 * q, 4720 + 90 * q], .010, .07, 86 + q), secs(.015 + .034 * q), .34 + .03 * q)
+    put(y, ring([930, 1690, 2550], .035, .2, 95), secs(.335), .7); put(y, thunk(180, 90, .02, .1), secs(.335), .7)
+    return y
+
+
+@sfx(db=-18)
+def palm():
+    """five fingers, one after the other"""
+    y = Z(.62)
+    for q, t in enumerate((0, .046, .090, .132, .185)):
+        f = [640, 560, 500, 455, 360][q]
+        put(y, thunk(f, f * .62, .016, .1), secs(t), .75); put(y, ring([f * 1.02, f * 2.71, f * 5.3], .022, .14, 96 + q), secs(t), .60); put(y, click(1500, .0018), secs(t), .25)
+    put(y, thunk(150, 84, .05, .25), secs(.20), .9); put(y, nt("marimba", "C4", .18, .9), secs(.20), .40)
+    return y
+
+
+@sfx(db=-17.5)
+def throw():
+    """underarm, and as far as it can"""
+    y = Z(.86)
+    put(y, _stick(.16, (300, 430), (60, 95), 101), 0, .45)
+    put(y, whoosh(.52, 380, 3400, 1.5, 1.6), secs(.06), 1.5)
+    put(y, thunk(290, 130, .02, .12), secs(.20), .8); put(y, ring([430, 1160, 2270], .024, .16, 102), secs(.20), .5)
+    n = secs(.50)
+    i = np.arange(n) / SR
+    put(y, np.sin(sweep(520 + 900 * (i / .5) ** .7, n)) * np.sin(np.pi * i / .5) ** 1.3, secs(.24), .13)
+    return y
+
+
+@sfx(db=-16.5, stereo=True)
+def hoop():
+    """two rails that were lying there all the time. Now they would rather not"""
+    T = 1.7
+    n = secs(T)
+    i = np.arange(n) / SR
+    y = Z(T)
+    put(y, ring([830, 1610, 2540, 3870], .030, .2, 103), 0, 1.0); put(y, thunk(170, 80, .03, .15), 0, .8)
+    e = np.minimum(i / .22, 1) ** 1.5 * np.exp(-np.maximum(i - .30, 0) / .42)
+    bend = 2 ** (.36 * np.minimum(i / .45, 1) ** .7)
+    steel = sum(g * np.sin(sweep(261.6 * m * bend, n) + p) * (1 + .4 * np.sin(2 * np.pi * b * i + p)) for m, g, b, p in ((1, .55, 3.1, 0), (2.76, .50, 4.3, 1), (5.40, .36, 5.9, 2), (8.93, .20, 7.4, 3), (13.3, .10, 9.1, 4)))
+    put(y, steel * e, 0, .46)
+    put(y, bp(noise(n), 2200, 7800) * np.sin(np.pi * np.clip(i / .50, 0, 1)) ** 1.6, 0, .42)
+    for q, m in enumerate(["C5", "G5", "D6", "A6"]): put(y, nt("glass", m, .22, .7), secs(.10 + .085 * q), .24)
+    return wet(y, .30, 2.4, .6)
+
+
+@sfx(db=-16.5)
+def fling():
+    """let go"""
+    y = Z(.92)
+    n = secs(.75)
+    i = np.arange(n) / SR
+    put(y, ring([392, 1082, 2117, 3500, 5200], .085, .5, 104), 0, 1.0); put(y, click(2400, .0020), 0, .7); put(y, thunk(220, 100, .02, .1), 0, .8)
+    # it comes past, and it is gone
+    f = 940 * 2 ** (-1.15 / (1 + np.exp(-(i - .13) / .035)))
+    put(y, (np.sin(sweep(f, n)) + .4 * np.sin(sweep(f * 2.01, n))) * np.exp(-((i - .11) / .11) ** 2), 0, .24)
+    put(y, whoosh(.62, 2600, 420, 1.4, 1.2), secs(.01), 1.5)
+    return y
+
+
+@sfx(db=-20)
+def settle():
+    """like a coin: the lower it lies, the faster it goes round, and then it is over"""
+    T = 1.18                                    # what src/rings.gd needs for it
+    y = Z(T + .30)
+    t, q = 0.0, 0
+    rap = [ring([1180, 2050, 3390, 5230], .016, .10, 105 + k) for k in range(3)]
+    while t < T:
+        left = 1 - t / T
+        # (one of its sleepers after the other comes down on the wood)
+        put(y, rap[q % 3], secs(t), (.30 + .70 * left) * [1.0, .45, .7, .5][q % 4])
+        if left > .15: put(y, thunk(150 + 90 * (1 - left), 90, .010, .05), secs(t), .5 * left)
+        t += max(TAU_ / 7.5 * np.sqrt(left * .98 + .02) / 8, .007)
+        q += 1
+    n = secs(T)
+    i = np.arange(n) / SR
+    # the wood under it hums along, higher and higher
+    put(y, np.sin(sweep(np.minimum(86 / np.sqrt(np.maximum(1 - i / T, 0) + .02), 620), n)) * (i / T) ** .7 * np.minimum((T - i) / .012, 1), 0, .30)
+    put(y, ring([612, 1140, 2210], .030, .2, 108), secs(T), .75); put(y, thunk(190, 95, .02, .1), secs(T), .9)
+    return y
+
+
+@sfx(db=-25)
+def whirl():
+    """three discs in the floor that have somewhere else to be"""
+    n = secs(1.0)
+    i = np.arange(n) / SR
+    air = _loop(n, lambda m: bp(noise(m), 180, 1300)) * (.35 + .65 * (.5 + .5 * np.cos(2 * np.pi * 6 * i)) ** 2)
+    high = _loop(n, lambda m: bp(noise(m), 1700, 4200)) * (.5 + .5 * np.cos(2 * np.pi * 6 * i + .7)) ** 4
+    motor = np.sin(2 * np.pi * 66 * i + .9 * np.sin(2 * np.pi * 132 * i)) + .45 * np.sin(2 * np.pi * 199 * i) + .22 * np.sin(2 * np.pi * 401 * i + .6 * np.sin(2 * np.pi * 6 * i))
+    return air * 1.1 + high * .35 + motor * .20 * (.8 + .2 * np.cos(2 * np.pi * 6 * i))
+
+
+@sfx(db=-24)
+def bowl():
+    """a finger round the rim of a glass. It is in C, like everything else"""
+    n = secs(2.0)
+    i = np.arange(n) / SR
+    y = np.zeros(n)
+    # (everything here goes round a whole number of times, so that it never begins and never ends)
+    for m, g, b in ((1, 1.0, 1), (2.0, .50, 3), (2.76, .30, 2), (3.0, .16, 4), (5.42, .16, 5), (8.94, .05, 7)):
+        f = round(523.25 * m * 2.0) / 2.0
+        for d, w in ((0, .62), (b * .5, .38)): y += g * w * np.sin(2 * np.pi * (f + d) * i + 1.7 * m + d)
+    rub = _loop(n, lambda m: bp(noise(m), 1000, 4400)) * (.4 + .6 * np.sin(np.pi * i) ** 2)
+    return y * (.86 + .14 * np.cos(np.pi * 2 * i)) + rub * .10
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     rep, size = [], 0
@@ -1354,7 +1639,7 @@ def main():
         if y.ndim == 1 and st: y = np.stack([y, y], 1)
         if y.ndim == 2 and not st: y = y.mean(1)
         # brighten a touch, trim the silence behind it
-        if name not in ("roll", "rail", "rain", "lift", "belt"):
+        if name not in ("roll", "rail", "rain", "lift", "belt", "whirl", "bowl"):
             e = np.abs(y).max(1) if y.ndim == 2 else np.abs(y)
             pk = e.max()
             last = np.where(e > pk * .004)[0][-1]

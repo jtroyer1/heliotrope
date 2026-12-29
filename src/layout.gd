@@ -40,10 +40,16 @@ enum Sw {
 	YES,                                 # somebody who agrees with you
 	CROSSED,                             # over the head, and nearly down in the lane on the right
 	HIRED,                               # the belts have brought another one
+	MAGNET,                              # the flower has got hold of it, and lets go upwards
+	STOOL,                               # a toadstool, on a table of its own
+	OFF,                                 # over the edge of that,
+	FALL,                                # through a door in the floor
+	PALM,                                # into a hand
+	RING,                                # the rails round the flower have taken it along
 }
 
 # the ways a ball can travel without touching the wood
-enum Way { RAMP_L, RAMP_R, DOOR, EARS, LIFT, FORK, NOSE, BROW_L, BROW_R, CROSS }
+enum Way { RAMP_L, RAMP_R, DOOR, EARS, LIFT, FORK, NOSE, BROW_L, BROW_R, CROSS, FEATHER_L, FEATHER_R, SHOT, SLING }
 
 # lamps on the second row of the lamp texture (the first row is the 233-lamp field)
 enum Lamp {
@@ -62,6 +68,9 @@ enum Lamp {
 
 const FIELD_N := 233                     # a Fibonacci number; it is a sunflower
 const FIELD_C := Vector2(0.0, 8.55)
+# three pieces of the flower that can turn round (shaders/playfield.gdshader has them too)
+const WHIRL: Array[Vector2] = [Vector2(0.0, 10.10), Vector2(-1.342, 7.775), Vector2(1.342, 7.775)]
+const WHIRL_R := 1.15
 const FIELD_R := 2.92
 const GOLDEN := 2.399963229728653       # 137.50776 degrees
 
@@ -74,6 +83,10 @@ const THIRD := Vector3(0.0, 15.44, 1.66)    # where the ball is when it is looki
 const TOWER := Vector2(0.0, 12.55)
 const MOUTH := Vector2(0.0, 12.62)          # (shaders/common.gdshaderinc knows this too)
 const MOUTH_HALF := Vector2(0.90, 0.36)     # wide open
+const PALM := Vector2(0.0, 11.95)           # the round door in front of it, for the hand (the same)
+const PALM_R := 0.50
+const RING_R := 3.39                        # two rails round the flower, sunk into the wood
+const RING_GAUGE := 0.185                   # each of them this far from the middle of the track
 const BUDS: Array[Vector2] = [Vector2(-3.10, 14.10), Vector2(3.10, 14.10)]     # what the two ramps are before they are ramps
 const BUD_R := 0.38
 const TOWER_R: Array[float] = [0.0, 0.42, 0.55, 0.68, 0.81, 0.94, 1.07, 1.20]     # by how many floors it has
@@ -104,6 +117,28 @@ const PLUNGER_Y := 6.9             # where the ball waits
 const PULL := 2.5                  # and how far down the plunger can take it
 const SERVE_Y := 8.0               # where a new ball comes up through the floor of the lane
 const ATTIC_Y := 23.9              # where a ball is let go above the turning disc
+
+# An island with a table of its own. Everything on it is measured from where it hangs while
+# somebody is up there, and that is right over the flower
+const ISLE_C := Vector2(0.0, 9.6)  # the middle of its round end
+const ISLE_R := 2.35               # and how far it is from there to the wire
+const ISLE_Z := 2.62               # as high as the ramps
+const ISLE_OPEN := deg_to_rad(35.0)     # this far below level the wire stops, and two guides begin
+const ISLE_FLIP := Vector2(1.02, 7.30)
+const ISLE_LEN := 0.70
+const ISLE_R0 := 0.17
+const ISLE_R1 := 0.10
+const ISLE_REST := -28.0
+const ISLE_UP := 30.0
+const ISLE_LOW := 6.58             # whoever is below this is not on it any more
+const STOOL := Vector2(0.0, 10.70)
+const STOOL_R := 0.33
+const MAGNET_R := 1.30
+
+## Doors in the floor: where they are, and half as large as. Two hang from their far end and two
+## from the wall. The last one is small, lies between the flippers, and stands up instead
+const DOOR_AT: Array[Vector2] = [Vector2(-4.75, 14.9), Vector2(4.75, 14.9), Vector2(-4.46, 10.0), Vector2(4.46, 10.2), Vector2(0.0, 1.92)]
+const DOOR_HALF: Array[Vector2] = [Vector2(0.46, 0.52), Vector2(0.46, 0.52), Vector2(0.42, 1.50), Vector2(0.42, 1.05), Vector2(0.27, 0.26)]             # how much of the flower lifts
 
 const C1 := Vector2(0.45, 19.2)
 const R1 := 5.75
@@ -200,6 +235,7 @@ class Rail:
 	var spill := 0.0              # if it rolls back out, how far to one side it is tipped
 	var sw_back := 0
 	var push := 0.0               # something shoves it: it sets off at least this fast
+	var throw := 0.0              # and leaves this fast. (Otherwise it rolls off the end)
 	var sw_in := 0
 	var marks: Array = []         # [distance, switch]: what it touches on the way
 	var pace := PackedFloat32Array()    # where a motor does the work: how fast, at each point
@@ -238,6 +274,9 @@ func _init() -> void:
 	_ways()
 	_nose()
 	_cross()
+	_feathers()
+	rails.append(flight(2))
+	rails.append(sling(Vector3(RING_R, FIELD_C.y, 0.5), Vector2(0, 1), Sw.RAMP_R))
 	_tower()
 	_sensors()
 	_lamps()
@@ -419,6 +458,11 @@ func _upper() -> void:
 	var post := circle(UP_POST, 0.16, Mat.RUBBER, 0, "up_post")
 	post.on = false
 	post.e = 0.04
+	# a small roof: whatever comes down on it goes to one flipper or the other
+	for s: float in [-1.0, 1.0]:
+		var p := seg(Vector2(0.0, 1.80), Vector2(0.24 * s, 1.56), 0.05, Mat.RUBBER, 0, "flap")
+		p.on = false
+		p.e = 0.35
 
 
 # ----------------------------------------------------------------------- the face
@@ -430,6 +474,8 @@ func _face() -> void:
 		circle(pts[0], 0.10, Mat.RUBBER)
 		poly([Vector2(1.98 * s, 15.0), Vector2(1.2 * s, 15.32), Vector2(0.0, 15.42)], 0.06, Mat.WOOD)
 	circle(Vector2(0.0, 14.05), 0.22, Mat.WOOD, Sw.MOUTH, "nose")
+	# the back of a hand, when there is one. It comes to a point, so that nothing can lie on it
+	poly([Vector2(-0.60, 11.62), Vector2(-0.66, 12.20), Vector2(-0.44, 12.70), Vector2(0.0, 12.90), Vector2(0.44, 12.70), Vector2(0.66, 12.20), Vector2(0.60, 11.62)], 0.07, Mat.WOOD, 0, "palm")
 	seg(Vector2(0.0, 14.05), Vector2(0.0, 15.2), 0.1, Mat.WOOD)
 	for i in 2:
 		var p := arc(EYES[i], 0.80, PI + 0.12, TAU - 0.12, false, Mat.LID, "lid%d" % i)
@@ -614,6 +660,105 @@ func _cross() -> void:
 	over.marks = [[1.0, Sw.RAMP_L_DONE], [over.length - 0.9, Sw.CROSSED]]
 	rails.append(over)
 	ramp.fork = Way.CROSS
+
+
+# --------------------------------------------------------------------- the island
+## There is a table on it, small, and very high up. This is how a ball comes down from there:
+## the way a feather does, and onto one of the flippers
+func _feathers() -> void:
+	for s: float in [-1.0, 1.0]:
+		var f := _resample(PackedVector3Array([
+			Vector3(0.0, ISLE_LOW, ISLE_Z), Vector3(0.55 * s, 6.30, 2.38), Vector3(1.30 * s, 6.08, 2.12), Vector3(0.80 * s, 5.86, 1.76),
+			Vector3(-0.35 * s, 5.66, 1.50), Vector3(-0.75 * s, 5.46, 1.26), Vector3(0.05 * s, 5.22, 0.96), Vector3(1.15 * s, 4.98, 0.74),
+			Vector3(1.62 * s, 4.66, 0.50), Vector3(1.70 * s, 4.25, 0.26), Vector3(1.72 * s, 3.95, 0.12)]), 0.08)
+		f.pace.resize(f.pts.size())
+		f.pace.fill(5.0)
+		f.push = 4.0
+		rails.append(f)
+
+
+# ------------------------------------------------------------- the eye that fires
+## What the right eye has caught it can throw: down over the flower, round, and up into
+## whatever it is looking at. There is only ever one such way, and it is laid when it is needed.
+const AIMS: Array[String] = ["hello", "orbit_l", "ramp_l", "ramp_r", "orbit_r", "you"]
+
+func flight(k: int, y := 10.0) -> Rail:
+	var e := EYES[1]
+	var c := PackedVector3Array([Vector3(e.x, e.y, 0.62)])
+	if k == 0 or k == 5:
+		# from the side, into the letters
+		var s := -1.0 if k == 0 else 1.0
+		c.append_array([Vector3(e.x + 0.15 * s, 13.2, 1.75), Vector3(e.x * 0.6 + 0.55 * s, lerpf(12.0, y, 0.35), 2.25), Vector3(lerpf(e.x, 4.1 * s, 0.55), lerpf(11.0, y, 0.75), 2.0), Vector3(lerpf(e.x, 4.1 * s, 0.82), y, 1.05), Vector3(4.05 * s, y, 0.20), Vector3(4.12 * s, y, 0.0)])
+	else:
+		var x: float = [-4.66, -2.9, 2.9, 4.66][k - 1]
+		c.append_array([Vector3(lerpf(e.x, x, 0.10), 12.8, 1.90), Vector3(lerpf(e.x, x, 0.30), 10.6, 2.40), Vector3(lerpf(e.x, x, 0.62), 8.95, 2.20), Vector3(lerpf(e.x, x, 0.92), 8.90, 1.55), Vector3(x, 10.0, 0.80), Vector3(x, 11.2, 0.22), Vector3(x, 12.0, 0.0)])
+	var f := _resample(c, 0.08)
+	f.pace.resize(f.pts.size())
+	for i in f.pts.size(): f.pace[i] = lerpf(17.0, 27.0, smoothstep(0.35, 1.0, float(i) / f.pts.size()))
+	f.push = 17.0
+	f.throw = 21.0 if k == 0 or k == 5 else 28.0
+	return f
+
+
+# ---------------------------------------------------------------------- the rings
+## What goes round the flower can be let go at any moment, and then it goes where it was going.
+## For everything that is worth it: where that is, the way one has to come in, and how fast
+static func goal(sw: int) -> Array:
+	if sw >= Sw.T_H and sw <= Sw.T_O: return [Vector2(HELLO_X + 0.46, HELLO_Y[sw - Sw.T_H]), Vector2(-1, 0), 20.0]
+	if sw >= Sw.T_Y and sw <= Sw.T_U: return [Vector2(YOU_X - 0.46, YOU_Y[sw - Sw.T_Y]), Vector2(1, 0), 20.0]
+	match sw:
+		Sw.ORBIT_L: return [Vector2(-4.68, 12.9), Vector2(0, 1), 27.0]
+		Sw.RAMP_L: return [Vector2(-2.9, 12.75), Vector2(0, 1), 28.0]
+		Sw.EYE_L: return [Vector2(-1.0, 12.95), Vector2(0, 1), 17.0]
+		Sw.EYE_R: return [Vector2(1.0, 12.95), Vector2(0, 1), 17.0]
+		Sw.RAMP_R: return [Vector2(2.9, 12.75), Vector2(0, 1), 28.0]
+		Sw.ORBIT_R: return [Vector2(4.68, 12.9), Vector2(0, 1), 27.0]
+	return []
+
+
+static var _leave := {}
+
+## the place on the ring from which it is the shortest way there, and the straightest
+static func leave(sw: int, way: int) -> float:
+	var key := sw * 2 + (1 if way > 0 else 0)
+	if _leave.has(key): return _leave[key]
+	var m := goal(sw)
+	var best := INF
+	var at := 0.0
+	for i in 240:
+		var r := Vector2.from_angle(TAU * i / 240.0)
+		var to: Vector2 = m[0] - (FIELD_C + r * RING_R)
+		if to.dot(r) < -0.1: continue                  # not right across the flower
+		var bad := absf((Vector2(-r.y, r.x) * way).angle_to(to)) + 0.55 * absf(to.angle_to(m[1])) + 0.03 * to.length()
+		if bad < best:
+			best = bad
+			at = TAU * i / 240.0
+	_leave[key] = at
+	return at
+
+
+## somewhere on the way from there to what it is meant for: it sets off along the ring, and is
+## drawn over to where it has to come in
+static func bow(from: Vector3, go: Vector2, m: Array, u: float) -> Vector3:
+	var a := Vector2(from.x, from.y)
+	var b: Vector2 = m[0]
+	var d := a.distance_to(b)
+	var u2 := u * u
+	var u3 := u2 * u
+	var p := a * (2.0 * u3 - 3.0 * u2 + 1.0) + go * d * 0.95 * (u3 - 2.0 * u2 + u) + b * (3.0 * u2 - 2.0 * u3) + (m[1] as Vector2) * d * 0.85 * (u3 - u2)
+	return Vector3(p.x, p.y, lerpf(from.z, 0.05, smoothstep(0.30, 1.0, u)) + 1.5 * u * (1.0 - u))
+
+
+func sling(from: Vector3, go: Vector2, sw: int) -> Rail:
+	var m := goal(sw)
+	var c := PackedVector3Array()
+	for i in 12: c.append(bow(from, go, m, i / 11.0))
+	var f := _resample(c, 0.08)
+	f.pace.resize(f.pts.size())
+	for i in f.pts.size(): f.pace[i] = lerpf(13.0, m[2], smoothstep(0.0, 0.8, float(i) / f.pts.size()))
+	f.push = 13.0
+	f.throw = m[2]
+	return f
 
 
 # ---------------------------------------------------------------------- the attic

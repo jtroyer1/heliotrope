@@ -15,7 +15,7 @@ rm -rf dist/web && mkdir -p dist/web/art dist/web/fonts dist/web/licences dist/w
 cp "$ENGINE/engine.js" "$ENGINE/engine.wasm" dist/web/
 cp "$ENGINE"/licences/* assets/fonts/OFL-Limelight.txt assets/fonts/OFL-Jost.txt dist/web/licences/
 cp tools/sky/LICENCES.txt dist/web/licences/SKY.txt
-cp web/index.html web/boot.js web/audio.js dist/web/
+cp web/index.html web/boot.js web/unpack.js web/audio.js dist/web/
 cp -r web/audio dist/web/
 cp assets/art/{pf_base,pf_ids,pf_motif_a,pf_motif_b,pf_motif_c,pf_motif_d,noise,hello,we,signs,galaxy,planets}.png dist/web/art/
 cp assets/fonts/{Limelight,Jost}.ttf dist/web/fonts/

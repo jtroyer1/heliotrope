@@ -36,6 +36,7 @@ void fragment() {
 	vec3 dn = table_seen(p, wp.y, r, w, env, 0.9) * 1.7;
 	vec3 c = mix(dn, up, smoothstep(-0.05, 0.05, r.y));
 	c = balls_seen(c, wp, r);
+	if (gilt.x > 0.0) { c = mix(c, in_gold(c), gilded(wp)) + molten(wp); }
 	float x = abs(UV.x);
 	c *= 1.0 - 0.45 * smoothstep(0.75, 1.0, x) * smoothstep(1.35, 1.0, x);          // the crease where the wall begins
 	c += (sky * 0.10 + 0.03) * (0.5 + env.x) + lamps_at(p) * 0.05 * env.w * exp(-wp.y);

@@ -31,6 +31,8 @@ void fragment() {
 	if (dot(n, v) < 0.0) { n = -n; }
 	vec3 alb = mix(cd * 1.15, a, 0.10 + 0.12 * wake);
 	vec3 c = surf(wp, n, v, alb, 1.1);
+	float au = gilt.x > 0.0 ? gilded(wp) : 0.0;
+	if (au > 0.0) { c = mix(c, gold(wp, n, v), au * 0.92) + molten(wp); }
 	// growth rings from the outline, rays from the brow
 	float k = -d;
 	float fw = fwidth(k) * 1.2 + 0.001;

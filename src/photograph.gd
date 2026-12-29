@@ -37,12 +37,15 @@ func arrive(i: int, _what := 0) -> void: out[i] = 1.0
 func take(i: int) -> void: out[i] = 0.0
 
 
+func _spot(i: int, tall: bool) -> Vector2: return DOOR[1 if tall else 0][i % 8]
+
+
 ## a point in the air in front of whoever lives there
 func window(i: int) -> Vector3:
 	var cam := get_viewport().get_camera_3d()
 	var size := get_viewport().get_visible_rect().size
 	var tall := World.is_tall(size)
-	var q: Vector2 = DOOR[1 if tall else 0][i % 8]
+	var q := _spot(i, tall)
 	var a := size.x / size.y
 	if tall: q.y *= a / 0.8
 	elif a < 1.7778: q.x = (q.x - 0.5) * 1.7778 / a + 0.5

@@ -53,6 +53,16 @@ func swarm(from: Vector3, to: Vector3, n: int, col: Color) -> void:
 		_live.append([p, over, to + Vector3(randf_range(-0.7, 0.7), randf_range(-0.4, 0.5), randf_range(-0.5, 0.5)), -0.016 * k - randf() * 0.05, randf_range(0.8, 1.05), randf_range(0.14, 0.24), col.lerp(Color.WHITE, randf() * 0.25)])
 
 
+## something larger, with everything it has got streaming after it
+func comet(from: Vector3, to: Vector3, col: Color, secs := 1.25) -> void:
+	var over := from.lerp(to, 0.36) + Vector3(0, 6.0, 0)
+	for k in 34:
+		if _live.size() >= SEEDS: _live.pop_front()
+		var q := k / 33.0
+		var off := Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * 0.22 * q
+		_live.append([from + off * 0.4, over + off, to + off, -0.010 * k, secs, lerpf(0.62, 0.10, pow(q, 0.55)), Color.WHITE.lerp(col, minf(q * 2.0, 1.0))])
+
+
 ## `n` of them blow away, and they are not going anywhere
 func sand(field: PackedVector2Array, n: int, col: Color) -> void:
 	var s := -1.0 if randf() < 0.5 else 1.0

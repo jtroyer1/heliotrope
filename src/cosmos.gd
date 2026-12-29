@@ -56,6 +56,7 @@ const FROM := -74.0            # where they come from,
 const TO := 10.0               # and by here they have gone by
 const NEW := -44.0             # and one you have only just been to is already on its way
 const PACE := 1.35
+const SLOWS := 0.58             # how quickly a new one falls into step with the others
 
 var bodies: Array = []         # {n, i, s, z, v, x, y, r}
 var here := 0
@@ -246,13 +247,32 @@ func _asteroids() -> void:
 	var g := Geo.new()
 	var r := RandomNumberGenerator.new()
 	r.seed = 4
-	g.tint = Color(0.78, 0.66, 0.62)
-	g.sphere(Vector3.ZERO, 1.0, 9, 6)
+	g.sphere(Vector3.ZERO, 1.0, 30, 20)
+	# a potato: waves from everywhere, and shorter ones on top of them
+	var waves: Array = []
+	for k in 21: waves.append([Vector3(r.randfn(), r.randfn(), r.randfn()).normalized() * 1.9 * pow(2.0, k / 7), r.randf() * TAU, 0.085 * pow(0.42, k / 7)])
+	var pits: Array = []
+	for k in 9: pits.append([Vector3(r.randfn(), r.randfn(), r.randfn()).normalized(), r.randf_range(0.20, 0.46)])
 	for k in g.v.size():
-		var p := g.v[k]
-		var s := 0.74 + 0.20 * sin(p.x * 3.1 + 1.0) * cos(p.y * 2.7) + 0.16 * sin(p.z * 4.3 + p.x * 2.0)
+		var p := g.v[k].normalized()
+		var s := 0.84
+		for w: Array in waves: s += w[2] * sin(p.dot(w[0]) + w[1])
+		for q: Array in pits:
+			# a bowl, and round it a wall
+			var d: float = p.angle_to(q[0]) / q[1]
+			if d < 1.6: s += q[1] * (0.34 * (d * d - 0.8) if d < 1.0 else 0.068 * (1.6 - d) / 0.6)
 		g.v[k] = p * s
-	rocks = _many(g.commit(), 34, Mats.make("craft", {"gloss": 0.25, "gain": 1.2}))
+	# and the light falls on it the way it is now
+	for k in g.n.size(): g.n[k] = Vector3.ZERO
+	for k in range(0, g.idx.size(), 3):
+		var f := (g.v[g.idx[k + 2]] - g.v[g.idx[k]]).cross(g.v[g.idx[k + 1]] - g.v[g.idx[k]])
+		for j in 3: g.n[g.idx[k + j]] += f
+	var seam := {}
+	for k in g.n.size():
+		var key := g.v[k].snapped(Vector3.ONE * 0.001)
+		seam[key] = seam.get(key, Vector3.ZERO) + g.n[k]
+	for k in g.n.size(): g.n[k] = (seam[g.v[k].snapped(Vector3.ONE * 0.001)] as Vector3).normalized()
+	rocks = _many(g.commit(), 34, Mats.make("rock"))
 	for k in 34 * 5: _rock.append(randf())
 
 
@@ -264,6 +284,17 @@ func finished() -> void:
 func begin() -> void: pass
 
 
+## one of every kind, right in front of you, for as long as it takes to look at them
+func parade() -> void:
+	var n := Node3D.new()
+	add_child(n)
+	for i: int in [B.SATURN, B.EARTH, B.SIRIUS, B.HALLEY, B.HOLE, B.VOYAGER_1]:
+		var d := body(i)
+		n.add_child(d.n)
+		d.n.position = Vector3(0, 0, -6)
+	get_tree().create_timer(0.0).timeout.connect(func() -> void: get_tree().process_frame.connect(n.queue_free, CONNECT_ONE_SHOT))
+
+
 ## you have been to that one: here it comes
 func arrive(i: int, _what := 0) -> void:
 	for d: Dictionary in bodies:
@@ -272,16 +303,42 @@ func arrive(i: int, _what := 0) -> void:
 	gust = 1.0
 
 
+## how much room it needs to either side, with everything that belongs to it
+static func _girth(i: int) -> float:
+	return SIZE[i] * (2.0 if i == B.SATURN else (1.25 if i in [B.SIRIUS, B.EARTH] else 1.0))
+
+
+## Nobody flies through anybody else. If there is somebody on this side already, it waits behind
+## them: this much further back. (All of them move at the same pace once they have slowed down)
+func _behind(i: int, side: float, z: float, v: float) -> float:
+	var back := 0.0
+	var round_ := TO - FROM
+	for q in 24:
+		var free := true
+		for d: Dictionary in bodies:
+			if d.s != side: continue
+			var gap := wrapf(z - back + v / SLOWS - float(d.z) - float(d.v) / SLOWS, -0.5 * round_, 0.5 * round_)
+			var need := (_girth(i) + _girth(d.i)) * 1.08
+			if absf(gap) >= need - 0.01: continue
+			back += gap + need
+			free = false
+		if free: break
+	return back
+
+
 func _come(i: int, z: float, v: float) -> void:
-	# on whichever side there is more room, where it is going to be when you look
+	# on whichever side it does not have to wait, or else where there is more room, where it is
+	# going to be when you look
 	var near := [99.0, 99.0]
 	for d: Dictionary in bodies:
 		var k: int = 0 if d.s < 0.0 else 1
 		near[k] = minf(near[k], absf(d.z - (z + v * 1.75)))
+	var back := [_behind(i, -1.0, z, v), _behind(i, 1.0, z, v)]
 	var s := -1.0 if near[0] > near[1] + 0.01 or (absf(near[0] - near[1]) <= 0.01 and here % 2 == 0) else 1.0
+	if absf(back[0] - back[1]) > 0.5: s = -1.0 if back[0] < back[1] else 1.0
 	var d := body(i)
 	d.s = s
-	d.z = z
+	d.z = z - back[0 if s < 0.0 else 1]
 	d.v = v
 	d.r = SIZE[i]
 	d.y = lerpf(-5.0, 0.5, fposmod(i * 0.377 + 0.2, 1.0))
@@ -301,7 +358,7 @@ func _place(delta: float, _beat := 0.0) -> void:
 	var small := lerpf(1.0, 0.66, thin)
 	for d: Dictionary in bodies:
 		d.z += (PACE + float(d.v) + rush) * delta
-		d.v *= exp(-delta * 0.58)
+		d.v *= exp(-delta * SLOWS)
 		if d.z > TO: d.z -= TO - FROM
 		live(d, t, lean)
 		var r: float = float(d.r) * small

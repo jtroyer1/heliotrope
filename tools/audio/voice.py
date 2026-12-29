@@ -266,6 +266,17 @@ ln("cue_wander", [("Come with me.", "Eb3 Bb3"), ("_", ".08"), ("Touch everything
 ln("done_wander", [("I had no", "Eb3 Bb3"), ("idea.", "F3 A3 C4 F4")], .36, crunch_=.06, vib=.05, speed=102)
 ln("dot1", [("Look back.", "Eb3 Bb3"), ("_", ".30"), ("See that dot?", "G3>Bb3")], .30, .3, crunch_=.1, speed=108)
 ln("dot2", [("That is", "G3"), ("everyone.", "Eb3 Bb3 D4 G4")], .44, crunch_=.05, vib=.05, speed=98)
+# --- what grows in the second half of the night
+ln("kept1", [("I kept one", "G3 B3"), ("for you.", "D3 G3 B3")], .24, crunch_=.28, vib=.02, speed=110)
+ln("kept2", [("This one", "G3 B3"), ("I will keep.", "D3 G3")], .24, crunch_=.28, vib=.02, speed=110)
+ln("isle", [("Come up here.", "A3 E4"), ("_", ".14"), ("It is quiet.", "B3 D#4")], .34, .3, crunch_=.18, vib=.04, speed=110, air=.4, voice="en-gb+m3")
+ln("aim", [("I see it.", "D3 A3"), ("_", ".12"), ("Say when.", "F#3 A3 D4")], .22, crunch_=.14, vib=.02, speed=112)
+ln("give1", [("I gave it", "C3 G3 C4"), ("away.", "F3 A3 C4 E4")], .28, crunch_=.08, vib=.04, speed=106)
+ln("give2", [("And two", "F3 A3"), ("came back.", "C3 G3 C4 E4")], .28, crunch_=.08, vib=.04, speed=108)
+ln("itself", [("Sit back.", "C#3 G#3"), ("_", ".14"), ("I play by myself.", "C#3 F3 G#3")], .26, crunch_=.15, vib=.02, speed=108)
+ln("needs", [("This one", "F#3 A3 C#4"), ("needs you.", "C#3 G#3 C#4 F4")], .30, crunch_=.08, vib=.04, speed=106)
+ln("bother", [("Why even", "C#3 G#3"), ("bother?", "C#3")], .24, crunch_=.24, speed=108)
+ln("orbit", [("An orbit is", "Eb3 Bb3"), ("to fall", "G3>Eb3"), ("_", ".16"), ("and miss.", "G3 Bb3 D4")], .26, crunch_=.10, vib=.03, speed=112)
 # --- company
 ln("save", [("Not yet.", "D3 A3")], .18, crunch_=.5, speed=118)
 ln("drain1", [("That was", "F3"), ("a good one.", "D3")], .2, crunch_=.5, speed=122)
@@ -357,6 +368,9 @@ TUNED = {
     "great1": (None, 0.20, {"voice": "en-us+m3"}),
     "great4": (None, 0.20, {"voice": "en-us+m1"}),
     "mouth4": (None, 0.16, {"voice": "en-us+m7"}),
+    "needs": (None, 0.30, {"voice": "en-us+m7"}),
+    "bother": (None, 0.17, {"voice": "en-gb+m3"}),
+    "orbit": (None, 0.26, {"voice": "en-us"}),
 }
 
 

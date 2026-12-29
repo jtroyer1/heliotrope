@@ -29,6 +29,7 @@ class Ball:
 	var stuck := 0.0
 	var hue := 0.0
 	var who := 0             # 0 nobody asks, 1 yours, 2 somebody else's
+	var aloft := false       # it is on the island
 
 
 class Flipper:
@@ -39,6 +40,7 @@ class Flipper:
 	var pressed := false
 	var ax := Vector2.RIGHT
 	var on := true
+	var quick := 1.0         # next to the big ones
 	# its shape, and how far it swings
 	var rest := deg_to_rad(Layout.FLIP_REST)
 	var up := deg_to_rad(Layout.FLIP_UP)
@@ -100,12 +102,14 @@ const FRIC: Array[float] =    [0.03, 0.06, 0.28, 0.12, 0.20, 0.10, 0.15, 0.02, 0
 
 var layout: Layout
 var balls: Array[Ball] = []
-var flippers: Array[Flipper] = []       # left, right, and the hand
+var flippers: Array[Flipper] = []       # left, right, the hand, and the two small ones on the island
 var hand: Flipper
 var events: Array = []       # [switch, ball, impact, position]; negative switch = -(material + 1)
 var sinks_on: Array[bool] = [false, false]
 var nose_to := 1.0                    # as far up as there is a nose
 var mouth_on := false        # it is open, and swallows what rolls over it
+var palm_on := false         # there is a hand in front of it, and nothing in it yet
+var rings_on := false        # the rails round the flower take along what falls past
 var ways := PackedByteArray()        # which of the ways have been built yet
 var time := 0.0
 var next_id := 1
@@ -115,10 +119,21 @@ var disc_v := 0.0            # the disc in the attic, rad/s
 var fork_on := false         # the next ball up the right ramp goes to the ear
 var cross_on := false        # and whatever comes up the left one goes over the head, to the hand
 var mover := Mover.new()
+var whirl := 0.0             # how fast the three discs in the flower turn, and which way round
 var belt := 0.0              # how fast the floor runs towards the tower, 0 .. 1
 const BELT_SPEED := 7.5
+const WHIRL_MAX := 13.0      # the discs in the flower turn about twice a second when it is bad
+const WHIRL_PULL := 46.0
 const BELT_PULL := 62.0      # and how hard it can pull
 var _yes_cool := 0.0
+var pits := 0                      # which of the doors in the floor are not to be trusted (one bit each)
+var folded := [false, false]       # an arm that was only pretending
+var magnet := false          # there is something in the middle of the flower that lifts
+var isle_z := Layout.ISLE_Z  # how high the wood of the island is just now
+var isle_tip := 0.0          # and how far it leans towards you
+var _stool_cool := 0.0
+const ISLE_G := 0.80         # things are lighter up there
+const STOOL_KICK := 8.5
 var turn := false            # and which side of the head the next one over the forehead comes down
 ## what each outlane piston does to a ball: up the lane, leaning in, and down onto its own flipper
 var dead := false                   # somebody shook it too hard: nothing that needs a coil works
@@ -154,6 +169,7 @@ func _init(lay: Layout) -> void:
 		_bake()
 		ways.resize(lay.rails.size())
 		ways.fill(1)
+		set_tag("palm", false)
 	for side: float in [1.0, -1.0]:
 		var f := Flipper.new()
 		f.side = side
@@ -172,6 +188,18 @@ func _init(lay: Layout) -> void:
 	hand.on = false
 	hand.refresh()
 	flippers.append(hand)
+	for side: float in [1.0, -1.0]:
+		var f := Flipper.new()
+		f.side = side
+		f.pivot = Vector2(-Layout.ISLE_FLIP.x * side, Layout.ISLE_FLIP.y)
+		f.rest = deg_to_rad(Layout.ISLE_REST)
+		f.up = deg_to_rad(Layout.ISLE_UP)
+		f.shape(Layout.ISLE_LEN, Layout.ISLE_R0, Layout.ISLE_R1)
+		f.quick = 0.72
+		f.th = f.rest
+		f.on = false
+		f.refresh()
+		flippers.append(f)
 
 
 ## A cheap copy that shares the static geometry; used to imagine the future.
@@ -193,7 +221,13 @@ func copy_dynamic(from: Sim, only: Ball) -> void:
 	disc_v = from.disc_v
 	sinks_on = from.sinks_on.duplicate()
 	mouth_on = from.mouth_on
+	palm_on = from.palm_on
+	rings_on = from.rings_on
 	belt = from.belt
+	whirl = from.whirl
+	magnet = from.magnet
+	pits = from.pits
+	isle_z = from.isle_z; isle_tip = from.isle_tip
 	cross_on = from.cross_on
 	fork_on = from.fork_on
 	mover.on = from.mover.on; mover.a = from.mover.a; mover.goal = from.mover.goal; mover.om = from.mover.om
@@ -201,14 +235,14 @@ func copy_dynamic(from: Sim, only: Ball) -> void:
 	nose_to = from.nose_to
 	ways = from.ways
 	events.clear()
-	for i in 3:
+	for i in flippers.size():
 		var f := flippers[i]
 		var o := from.flippers[i]
 		f.th = o.th; f.om = o.om; f.pressed = o.pressed; f.on = o.on
 		f.refresh()
 	balls.clear()
 	var b := Ball.new()
-	b.p = only.p; b.v = only.v; b.w = only.w; b.z = only.z; b.vz = only.vz; b.id = only.id
+	b.p = only.p; b.v = only.v; b.w = only.w; b.z = only.z; b.vz = only.vz; b.id = only.id; b.aloft = only.aloft
 	balls.append(b)
 
 
@@ -296,6 +330,7 @@ func send(b: Ball, way: int, at := 0.0) -> void:
 	var q := rl.pts[clampi(int(at / rl.step), 0, rl.pts.size() - 1)]
 	b.mode = Mode.RAIL
 	b.held_by = 0
+	b.aloft = false
 	b.rail = way
 	b.s = at
 	b.sv = rl.push
@@ -328,6 +363,7 @@ func remove_ball(b: Ball) -> void:
 
 
 func hold_ball(b: Ball, at: Vector3, by: int) -> void:
+	b.aloft = false
 	b.mode = Mode.HELD
 	b.hold = at
 	b.held_by = by
@@ -339,6 +375,43 @@ func release(b: Ball, v: Vector2) -> void:
 	b.held_by = 0
 	b.v = v
 	b.w = 0.0
+
+
+## An arm that folds flat. It cannot while somebody is on it, or under it
+func fold(i: int, on: bool) -> bool:
+	if folded[i] == on: return true
+	var x := -2.9 if i == 0 else 2.9
+	for b in balls:
+		if on and b.mode == Mode.RAIL and (b.rail == i or (i == 1 and b.rail == Layout.Way.DOOR)): return false
+		if not on and b.mode == Mode.FREE and absf(b.p.x - x) < 1.6 and b.p.y > 12.4 and b.p.y < 16.4: return false
+	folded[i] = on
+	ways[Layout.Way.RAMP_L + i] = 0 if on else 1
+	if i == 1: ways[Layout.Way.DOOR] = 0 if on else 1
+	set_tag("arm%d" % i, not on)
+	return true
+
+
+## up it goes, and it is somebody else's table now
+func board(b: Ball, v: Vector2) -> void:
+	release(b, v)
+	b.aloft = true
+	b.vz = -2.0
+	for i in 2: flippers[3 + i].on = true
+
+
+## nobody up there any more, or nothing that would hold them
+func unboard() -> void:
+	for i in 2:
+		flippers[3 + i].on = false
+		flippers[3 + i].pressed = false
+		flippers[3 + i].th = flippers[3 + i].rest
+		flippers[3 + i].om = 0.0
+		flippers[3 + i].refresh()
+
+
+func aloft() -> Ball:
+	for b in balls: if b.aloft: return b
+	return null
 
 
 func nudge(v: Vector2) -> void:
@@ -399,7 +472,7 @@ func _substep(dt: float) -> void:
 func _move_flipper(f: Flipper, dt: float) -> void:
 	if f.pressed:
 		if f.th < f.up:
-			f.om = minf(f.om + up_accel * dt, up_speed)
+			f.om = minf(f.om + up_accel * dt, up_speed * f.quick)
 			f.th += f.om * dt
 			if f.th >= f.up:
 				f.th = f.up
@@ -419,11 +492,15 @@ func _move_flipper(f: Flipper, dt: float) -> void:
 
 
 func _free(b: Ball, dt: float) -> void:
+	if b.aloft:
+		_up_there(b, dt)
+		return
 	var v := b.v
 	v.y -= gravity * dt
 	v += wind * dt
 	if not pulls.is_empty(): v = _bend(b.p, v, dt)
 	if belt > 0.0 and b.z < 0.1: v = _carried(b.p, v, dt)
+	if whirl != 0.0 and b.z < 0.1: v = _whirled(b.p, v, dt)
 	v *= 1.0 - 0.045 * dt
 	var sp := v.length()
 	if sp > MAX_SPEED:
@@ -457,6 +534,32 @@ func _free(b: Ball, dt: float) -> void:
 					events.append([Layout.Sw.EYE_L + i, b, 1.0, p])
 					return
 
+	if magnet and b.z < 0.2:
+		var to := Layout.FIELD_C - p
+		var d2 := to.length_squared()
+		if d2 < Layout.MAGNET_R * Layout.MAGNET_R:
+			v += to * 120.0 * dt
+			v *= 1.0 - 7.5 * dt
+			if d2 < 0.18 and v.length_squared() < 560.0:
+				b.v = Vector2.ZERO
+				b.p = p
+				magnet = false
+				hold_ball(b, Vector3(Layout.FIELD_C.x, Layout.FIELD_C.y, 0.0), 95)
+				events.append([Layout.Sw.MAGNET, b, 1.0, p])
+				return
+
+	if pits != 0 and b.z < 0.2 and absf(p.x) > 3.7:
+		for i in 4:
+			if pits & (1 << i) == 0: continue
+			var d := (p - Layout.DOOR_AT[i]).abs()
+			var h := Layout.DOOR_HALF[i]
+			# only for somebody who was on the way there
+			if d.x > h.x or d.y > h.y or (v.y < 2.0 if i < 2 else v.x * signf(p.x) < 2.0): continue
+			b.p = p
+			hold_ball(b, Vector3(lerpf(p.x, Layout.DOOR_AT[i].x, 0.7), clampf(p.y + v.y * 0.03, Layout.DOOR_AT[i].y - h.y + 0.35, Layout.DOOR_AT[i].y + h.y - 0.35), -1.25), 94)
+			events.append([Layout.Sw.FALL, b, i, p])
+			return
+
 	if mouth_on:
 		var to := Layout.MOUTH - p
 		var q := to / Layout.MOUTH_HALF
@@ -465,6 +568,27 @@ func _free(b: Ball, dt: float) -> void:
 			b.p = p
 			hold_ball(b, Vector3(Layout.MOUTH.x - to.x * 0.25, Layout.MOUTH.y, -0.62), Layout.Sw.SAY)
 			events.append([Layout.Sw.SAY, b, v.length(), p])
+			return
+
+	if palm_on:
+		var to := (p - Layout.PALM + Vector2(0.0, 0.06)) / Vector2(0.62, 0.40)
+		if to.length_squared() < 1.0:
+			b.v = Vector2.ZERO
+			b.p = p
+			hold_ball(b, Vector3(Layout.PALM.x, Layout.PALM.y + 0.2, 0.3), Layout.Sw.PALM)
+			events.append([Layout.Sw.PALM, b, v.length(), p])
+			return
+
+	if rings_on and b.z < 0.2 and v.y < 1.0:
+		var d := p - Layout.FIELD_C
+		var far := d.length()
+		if absf(far - Layout.RING_R) < 0.24 and v.length_squared() < 360.0:
+			b.v = Vector2.ZERO
+			b.p = p
+			rings_on = false
+			hold_ball(b, Vector3(p.x, p.y, 0.0), Layout.Sw.RING)
+			# it goes on round the way it was going
+			events.append([Layout.Sw.RING, b, 1.0 if d.x * v.y - d.y * v.x >= 0.0 else -1.0, p])
 			return
 
 	if p.x > 5.4:
@@ -651,6 +775,73 @@ func _free(b: Ball, dt: float) -> void:
 			events.append([s.sw, b, v.length(), p])
 
 
+## The island: a wire all the way round but for the front, two guides, two small flippers, a
+## toadstool, and nothing underneath
+func _up_there(b: Ball, dt: float) -> void:
+	var v := b.v
+	v.y -= gravity * (ISLE_G + 6.0 * isle_tip) * dt
+	v *= 1.0 - 0.06 * dt
+	v = v.limit_length(22.0)
+	var p := b.p + v * dt
+	b.w *= 1.0 - 0.6 * dt
+	var d := p - Layout.ISLE_C
+	var far := d.length()
+	if far + R > Layout.ISLE_R:
+		var a := atan2(d.y, d.x)
+		if a > -Layout.ISLE_OPEN or a < -PI + Layout.ISLE_OPEN:
+			var n := -d / far
+			p = Layout.ISLE_C - n * (Layout.ISLE_R - R)
+			v = _knock_wood(b, n, v, p, 0.50, 0.04, Layout.Mat.METAL)
+	for s: float in [-1.0, 1.0]:
+		var a := Vector2(1.925 * s, 8.25)
+		var ab := Vector2(Layout.ISLE_FLIP.x * s, Layout.ISLE_FLIP.y + 0.10) - a
+		var e := p - (a + ab * clampf((p - a).dot(ab) / ab.length_squared(), 0.0, 1.0))
+		var l := e.length()
+		if l < R + 0.05 and l > 1e-5:
+			p += e / l * (R + 0.05 - l)
+			v = _knock_wood(b, e / l, v, p, 0.35, 0.04, Layout.Mat.METAL)
+	var q := p - Layout.STOOL
+	var l := q.length()
+	if l < R + Layout.STOOL_R and l > 1e-5:
+		var n := q / l
+		p = Layout.STOOL + n * (R + Layout.STOOL_R)
+		var hit := -v.dot(n)
+		if hit > 0.0 and not dead and time > _stool_cool:
+			_stool_cool = time + 0.08
+			v += n * (hit + STOOL_KICK + hit * 0.3)
+			v = v.rotated(sin(time * 71.0 + b.id * 2.3) * 0.14)
+			events.append([Layout.Sw.STOOL, b, hit, p - n * R])
+		elif hit > 0.0: v = _knock_wood(b, n, v, p, 0.5, 0.05, Layout.Mat.RUBBER)
+	b.p = p
+	b.v = v
+	for i in 2: if flippers[3 + i].on: _flip_contact(b, flippers[3 + i])
+	var ground := isle_z + (b.p.y - Layout.ISLE_C.y) * tan(isle_tip)
+	b.vz -= 60.0 * dt
+	b.z += b.vz * dt
+	if b.z <= ground:
+		if b.vz < -3.0: events.append([-100, b, -b.vz, b.p])
+		b.vz = -b.vz * 0.3 if b.vz < -4.0 else 0.0
+		b.z = ground
+	if b.p.y < Layout.ISLE_LOW:
+		var way: int = Layout.Way.FEATHER_L if b.p.x < 0.0 else Layout.Way.FEATHER_R
+		var z := b.z
+		var at := b.p
+		var fast := b.v.length()
+		send(b, way)
+		b.off = at - b.p
+		b.p = at
+		b.z = z
+		events.append([Layout.Sw.OFF, b, fast, at])
+
+
+func _knock_wood(b: Ball, n: Vector2, v: Vector2, p: Vector2, e: float, mu: float, m: int) -> Vector2:
+	var hit := -v.dot(n)
+	if hit <= 0.0: return v
+	if hit > 2.5: events.append([-(m + 1), b, hit, p - n * R])
+	_bounce(b, n, v, Vector2.ZERO, e / (1.0 + 0.03 * hit), mu)
+	return b.v
+
+
 ## It turns the ball and never speeds it up or holds it, so nothing can be caught in it for
 ## good. Of everything that pulls, only the thing it was nearly heading for anyway counts.
 ## And only on the way up: a ball that is falling past would be steered out at the side
@@ -682,6 +873,17 @@ func _carried(p: Vector2, v: Vector2, dt: float) -> Vector2:
 	if a < Layout.BELT_TO or a > Layout.BELT_FROM: return v
 	var run := Vector2(sin(a) * side, -cos(a)) * BELT_SPEED * belt
 	return v + (run - v).limit_length(BELT_PULL * belt * dt)
+
+
+## a disc takes hold of whatever rolls over it. The faster that is, the less it notices
+func _whirled(p: Vector2, v: Vector2, dt: float) -> Vector2:
+	for c: Vector2 in Layout.WHIRL:
+		var d := p - c
+		if d.length_squared() > Layout.WHIRL_R * Layout.WHIRL_R: continue
+		var run := Vector2(-d.y, d.x) * whirl
+		var grip := WHIRL_PULL * minf(absf(whirl) / WHIRL_MAX, 1.0) * clampf(1.35 - v.length() / 26.0, 0.22, 1.0)
+		return v + (run - v * 0.35).limit_length(grip * dt)
+	return v
 
 
 static func _crosses(p: Vector2, q: Vector2, a: Vector2, b: Vector2) -> bool:
@@ -800,7 +1002,7 @@ func _rail(b: Ball, dt: float) -> void:
 			return
 		b.mode = Mode.FREE
 		b.p = Vector2(e.x, e.y)
-		b.v = Vector2(dir.x, dir.y).normalized() * minf(b.sv, 7.0)
+		b.v = Vector2(dir.x, dir.y).normalized() * (rl.throw if rl.throw > 0.0 else minf(b.sv, 7.0))
 		b.z = e.z
 		b.vz = -1.0
 		events.append([-102, b, b.sv, b.p])

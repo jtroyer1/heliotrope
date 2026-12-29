@@ -24,6 +24,7 @@ global uniform vec4 ball0;       // x, y, height, brightness
 global uniform vec4 ball1;
 global uniform vec4 ball2;
 global uniform vec4 ball3;
+global uniform vec3 gilt;        // how much of it is gold by now (it begins at the flower), and how tired of that it is
 global uniform highp sampler2D light_buf : filter_linear, repeat_disable;
 global uniform highp sampler2D lamp_tex : filter_nearest, repeat_disable;
 
@@ -35,6 +36,9 @@ vec2 tuv(vec2 p) { return vec2((p.x + 8.55) / 18.0, (26.0 - p.y) / 27.0); }     
 // where its mouth is (Layout.MOUTH), and the line it follows when it smiles
 const vec2 MOUTH = vec2(0.0, 12.62);
 const vec2 MOUTH_HALF = vec2(0.90, 0.36);
+// and the round door in front of it (Layout.PALM)
+const vec2 PALM = vec2(0.0, 11.95);
+const float PALM_R = 0.50;
 float lip_mid(float u, float smile) { return smile * (u * u - 0.40); }
 
 float wiped(vec2 p) { return smoothstep(-0.12, 0.12, wipe.z - distance(p, wipe.xy)); }
@@ -76,6 +80,40 @@ vec3 sky_env(vec3 r, vec3 sky, vec3 a) {
 	float s1 = smoothstep(0.06, 0.0, abs(r.x + 0.35 * r.z - 0.42) - 0.05) * smoothstep(0.25, 0.7, up);
 	float s2 = smoothstep(0.05, 0.0, abs(r.x + 0.2 * r.z + 0.55) - 0.03) * smoothstep(0.3, 0.8, up);
 	return c + (a * 0.7 + 0.45) * (s1 * 0.9 + s2 * 0.5);
+}
+
+// How far behind the edge of the gold this place is. Everything turns, and it turns from the middle
+float gilding(vec3 at) { return gilt.x * 22.0 - distance(tbl(at), vec2(0.0, 8.55)) - at.y * 0.5; }
+float gilded(vec3 at) { return smoothstep(0.0, 1.1, gilding(at)); }
+// and just there it is still running
+vec3 molten(vec3 at) { float d = gilding(at) - 0.5; return gilt.z > 0.0 ? vec3(1.0, 0.62, 0.20) * exp(-d * d * 3.0) * gilt.z * 1.7 : vec3(0.0); }
+
+// whatever a mirror sees, seen in gold: what is dark in it is red, and what is bright is nearly white
+vec3 in_gold(vec3 c) {
+	float y = dot(c, vec3(0.30, 0.55, 0.15));
+	c = mix(c, vec3(y), 0.72);
+	vec3 au = c * mix(vec3(1.18, 0.62, 0.13), vec3(1.32, 0.98, 0.50), smoothstep(0.10, 1.10, y)) * 1.22 + vec3(0.050, 0.022, 0.004);
+	// it was only ever yellow. Look at it for long enough, and it is lead
+	return mix(au, y * vec3(0.80, 0.78, 0.76) * 0.90 + 0.012, gilt.y * 0.82);
+}
+
+// solid gold, polished by somebody who had nothing else to do
+vec3 gold(vec3 wp, vec3 n, vec3 v) {
+	vec2 p = tbl(wp);
+	float w = wiped(p);
+	vec4 env = mix(p_env0, p_env1, w);
+	vec3 r = reflect(-v, n);
+	float e = 0.22 + env.x;
+	// a dark floor, a bright horizon, a quieter ceiling, and two long lamps on it
+	float b = mix(0.10, 0.98, smoothstep(-0.55, 0.12, r.y));
+	b = mix(b, 0.42, smoothstep(0.18, 0.80, r.y));
+	float s1 = smoothstep(0.10, 0.0, abs(r.x + 0.35 * r.z - 0.42) - 0.05) * smoothstep(0.25, 0.7, r.y);
+	float s2 = smoothstep(0.09, 0.0, abs(r.x + 0.2 * r.z + 0.55) - 0.03) * smoothstep(0.3, 0.8, r.y);
+	float f = pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 4.0);
+	vec3 c = in_gold(vec3(b * e * 0.86 + (s1 * 1.1 + s2 * 0.6) * (0.35 + e * 0.6)));
+	c += vec3(1.0, 0.90, 0.66) * f * 0.35 * e;
+	c += lamps_at(p + vec2(r.x, -r.z) * 0.9) * vec3(1.0, 0.74, 0.34) * 0.42 * env.w * exp(-max(wp.y, 0.0) * 0.4);
+	return c + mix(p_a1.rgb, vec3(1.0), 0.4) * wipe_edge(p) * 0.6;
 }
 
 vec3 surf(vec3 wp, vec3 n, vec3 v, vec3 albedo, float gloss) {
