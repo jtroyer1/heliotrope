@@ -4,6 +4,7 @@
     python3 tools/trailer.py film  [NAME …]      films the shots in full HD (tests/film.gd)
     python3 tools/trailer.py sheet [NAME …]      lays pictures of them side by side, to look at
     python3 tools/trailer.py cut                 joins them: dist/trailer/HELIOTROPE_trailer.mp4
+    python3 tools/trailer.py sound               only what is heard, once more, under the same pictures
 
     -s 640x360 -e 3    small, and only every third picture: enough to see whether it is any good
     -j 4               so many shots at the same time
@@ -126,6 +127,13 @@ def ramp(n): return (np.sin(np.linspace(0, np.pi / 2, max(n, 1))) ** 2)[:, None]
 def db(x): return 10 ** (x / 20)
 
 
+def speech(x):
+    """what of a sound lies where a voice lies"""
+    f = np.fft.rfftfreq(len(x), 1 / RATE)
+    lies = 1 / (1 + (500 / np.maximum(f, 1)) ** 6) / (1 + (f / 4200) ** 6)
+    return np.fft.irfft(np.fft.rfft(x, axis=0) * lies[:, None], len(x), axis=0).astype(np.float32)
+
+
 def mix(shots, songs, every):
     whole = shots[-1][1] + shots[-1][2]
     N = whole * RATE // FPS
@@ -148,15 +156,14 @@ def mix(shots, songs, every):
             if -0.05 <= float(t) < n / FPS and w not in hush and w not in told:        # (nor anything twice)
                 said.append((first / FPS + float(t), w, name))
                 told.add(w)
-    quiet = np.ones(len(music), np.float32)
+    talk = np.zeros(len(music), np.float32)
     for i, (t, w, name) in enumerate(said):
         v = sound(ROOT + '/assets/audio/voice/%s.ogg' % w)
         t1 = t + len(v) / RATE
         print('  %7.2f  %-10s %-10s %.2f s%s' % (t, name, w, len(v) / RATE, '   <- the next one interrupts it' if i + 1 < len(said) and said[i + 1][0] < t1 - 0.15 else ''))
         at = round(t * RATE)
-        spoken[at:at + len(v)] += v[:len(spoken) - at] * db(5)
-        q = np.interp(np.arange(len(quiet)) / RATE, [t - 0.10, t + 0.05, t1 - 0.45, t1 + 0.15], [0, 1, 1, 0]).astype(np.float32)
-        quiet = np.minimum(quiet, 1 - 0.6 * q)               # when somebody talks, the band steps back
+        spoken[at:at + len(v)] += v[:len(spoken) - at] * db(7.5)
+        talk = np.maximum(talk, np.interp(np.arange(len(talk)) / RATE, [t - 0.10, t + 0.05, t1 - 0.45, t1 + 0.15], [0, 1, 1, 0]).astype(np.float32))
     for i, (song, beat, t0, t1) in enumerate(songs):
         if not song: continue
         bpm, beats = SONGS[song]
@@ -167,7 +174,11 @@ def mix(shots, songs, every):
         m[:240] *= ramp(240)
         if i + 1 < len(songs): m[-round(0.05 * RATE):] *= ramp(round(0.05 * RATE))[::-1]
         music[a:b] += m[:len(music) - a] * db(-1)
-    return ((music * quiet[:, None] + struck * (0.3 + 0.7 * quiet[:, None]) + spoken)[:N])
+    # When somebody talks the band steps back, most of all where a voice lies: that way a speech recogniser
+    # understands it as well as with no music at all
+    talk = talk[:, None]
+    music, struck = (x - speech(x) * 0.5 * talk for x in (music, struck))
+    return (music * (1 - 0.72 * talk) + struck * (1 - 0.65 * talk) + spoken)[:N]
 
 
 def cover(shots, to):
@@ -181,16 +192,30 @@ def cover(shots, to):
     os.replace(tmp, to)
 
 
-def cut(shots, songs, size, every, crf):
+def track(shots, songs, every):
+    """the whole soundtrack, as ffmpeg takes it, and what is to become of it"""
     a = mix(shots, songs, every)
     a[-round(1.6 * RATE):] *= ramp(round(1.6 * RATE))[::-1]
     a.astype(np.float32).tofile(OUT + '/mix.f32')
+    return ['-f', 'f32le', '-ar', str(RATE), '-ac', '2', '-i', OUT + '/mix.f32'], ['-af', 'loudnorm=I=-14:TP=-1.2:LRA=11,aresample=%d' % RATE, '-c:a', 'aac', '-b:a', '256k', '-movflags', '+faststart', '-metadata', 'title=HELIOTROPE', '-shortest']
+
+
+def resound(shots, songs, every):
+    film, tmp = OUT + '/HELIOTROPE_trailer.mp4', OUT + '/sound.mp4'
+    heard, how = track(shots, songs, every)
+    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', film, *heard, '-map', '0:v:0', '-map', '1:a', '-c:v', 'copy', *how, tmp], check=True)
+    os.replace(tmp, film)
+    cover(shots, film)
+
+
+def cut(shots, songs, size, every, crf):
+    heard, how = track(shots, songs, every)
     to = OUT + '/HELIOTROPE_trailer.mp4'
     whole = (shots[-1][1] + shots[-1][2]) // every
-    enc = subprocess.Popen(['ffmpeg', '-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'yuv420p', '-s', '%dx%d' % size, '-r', str(FPS // every), '-i', '-', '-f', 'f32le', '-ar', str(RATE), '-ac', '2', '-i', OUT + '/mix.f32',
-        '-vf', 'fade=t=in:st=0.1:d=1.4,fade=t=out:st=%.3f:d=1.5' % (whole * every / FPS - 1.7), '-af', 'loudnorm=I=-14:TP=-1.2:LRA=11,aresample=%d' % RATE,
+    enc = subprocess.Popen(['ffmpeg', '-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'yuv420p', '-s', '%dx%d' % size, '-r', str(FPS // every), '-i', '-', *heard,
+        '-vf', 'fade=t=in:st=0.1:d=1.4,fade=t=out:st=%.3f:d=1.5' % (whole * every / FPS - 1.7),
         '-c:v', 'libx264', '-preset', 'slow', '-crf', str(crf), '-maxrate', '14M', '-bufsize', '28M', '-profile:v', 'high', '-pix_fmt', 'yuv420p',
-        '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv', '-c:a', 'aac', '-b:a', '256k', '-movflags', '+faststart', '-metadata', 'title=HELIOTROPE', '-shortest', to], stdin=subprocess.PIPE)
+        '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv', *how, to], stdin=subprocess.PIPE)
     for name, first, n, *_ in shots:
         boot, lead, k, _ = clip(name)
         want = (first + n) // every - first // every
@@ -208,7 +233,7 @@ def cut(shots, songs, size, every, crf):
 
 if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument('what', choices=('plan', 'film', 'sheet', 'cut'))
+    p.add_argument('what', choices=('plan', 'film', 'sheet', 'cut', 'sound'))
     p.add_argument('names', nargs='*')
     p.add_argument('-s', default='1920x1080')
     p.add_argument('-e', type=int, default=1)
@@ -229,4 +254,5 @@ if __name__ == '__main__':
             with ThreadPoolExecutor(o.j) as ex: list(ex.map(lambda s: film(s, d, o.e, max(1, os.cpu_count() // o.j)), some))
         finally: shutil.rmtree(d)
     elif o.what == 'sheet': sheet(some, o.e)
+    elif o.what == 'sound': resound(shots, songs, o.e)
     else: cut(shots, songs, size, o.e, o.crf)

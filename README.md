@@ -250,6 +250,7 @@ from any seat, while `stagehand` hands the ball to whatever is meant to be seen.
 ```bash
 xvfb-run python3 tools/trailer.py film      # every shot in tools/trailer_plan.py
 xvfb-run python3 tools/trailer.py cut       # dist/trailer/HELIOTROPE_trailer.mp4
+python3 tools/trailer.py sound              # only the sound once more, under the same pictures
 ```
 
 Every shot is the real game. Only the moments were arranged, and the camera goes where a player's head would not fit.
