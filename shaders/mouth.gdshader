@@ -8,6 +8,7 @@ uniform vec4 mouth = vec4(0.0, 0.3, 1.0, 1.0);     // open, smile, wide, how muc
 uniform int lamp = 0;                               // the lamp that asks for it ..
 uniform int knock = 0;                              // .. and three for whoever has knocked: a third of a smile each
 uniform float lick = 0.0;
+uniform float door = 0.0;                           // the round door below it is open: there is a shaft now, and no gum in it
 varying vec3 wp;
 varying vec3 wn;
 varying vec4 paint;
@@ -33,6 +34,7 @@ void vertex() {
 void fragment() {
 	if (abs(along) > mouth.w * 1.02 && UV.y != 0.0) { discard; }
 	vec2 p = tbl(wp);
+	if (door > 0.0 && wp.y < -0.03 && distance(p, PALM) < PALM_R + 0.03) { discard; }
 	float w = wiped(p);
 	vec3 a = mix(p_a0.rgb, p_a1.rgb, w);
 	vec3 b = mix(p_b0.rgb, p_b1.rgb, w);

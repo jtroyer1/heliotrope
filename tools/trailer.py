@@ -170,6 +170,17 @@ def mix(shots, songs, every):
     return ((music * quiet[:, None] + struck * (0.3 + 0.7 * quiet[:, None]) + spoken)[:N])
 
 
+def cover(shots, to):
+    """the picture on the box: a film that comes out of the dark is a black square in every folder"""
+    name, _, n, *_ = shots[-1]
+    boot, lead, k, _ = clip(name)
+    pic = os.path.join(OUT, 'cover.jpg')
+    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', os.path.join(OUT, name + '.avi'), '-vf', "select='eq(n,%d)',scale=in_range=pc:out_range=pc" % (boot + lead + k // 2), '-frames:v', '1', '-q:v', '2', pic], check=True)
+    tmp = to + '.tmp.mp4'
+    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', to, '-i', pic, '-map', '0', '-map', '1', '-c', 'copy', '-disposition:v:1', 'attached_pic', '-movflags', '+faststart', tmp], check=True)
+    os.replace(tmp, to)
+
+
 def cut(shots, songs, size, every, crf):
     a = mix(shots, songs, every)
     a[-round(1.6 * RATE):] *= ramp(round(1.6 * RATE))[::-1]
@@ -190,7 +201,8 @@ def cut(shots, songs, size, every, crf):
         pics = [b[i * one:(i + 1) * one] for i in range(len(b) // one)]
         for i in range(want): enc.stdin.write(pics[min(i, len(pics) - 1)])
     enc.stdin.close()
-    enc.wait()
+    if enc.wait(): sys.exit('ffmpeg did not finish')
+    cover(shots, to)
     print('%s   %.1f s, %.1f MB' % (to, whole * every / FPS, os.path.getsize(to) / 1e6))
 
 

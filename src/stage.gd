@@ -570,6 +570,7 @@ func update(delta: float, look: Vector2, has_ball: bool) -> void:
 	third.grown = growth.at[Growth.NOSE]
 	mouth.grown = growth.at[Growth.MOUTH]
 	mouth.gone = third.gone
+	mouth.door = palm.door
 	mouth.near = 0.0
 	if mouth.goal > 0.0:
 		for b in sim.balls:
@@ -611,6 +612,7 @@ func update(delta: float, look: Vector2, has_ball: bool) -> void:
 			b[1].set_shader_parameter("power", b[2] * (0.85 + 0.25 * beat))
 	hatches.update(delta)
 	palm.grown = growth.at[Growth.GIVER]
+	palm.lip = mouth.open
 	palm.update(delta)
 	gun.grown = growth.at[Growth.CANNON]
 	var by_day := level >= Levels.DAWN and level <= Levels.VANITY

@@ -7,8 +7,8 @@ section('attract', 0,
 
 section('seed', 0,
     ('lane', 5, 'hour=1 seed=3 auto=0 do=1.4:pull+,3.0:pull-,2.9:call:_say_hour from=2.9 words=card near="1.6,12.5,17,24,-6>0.6,13.5,14,26,4"'),
-    ('bulbs', 4, 'hour=1 seed=3 from=5.8 near="0,17.6,7,28>0,17.6,5.5,24"'),
-    ('ear', 4, 'hour=1 seed=3 from=6.1 words=glass do=6.4:grow0,6.6:say:done_seed near="-6.3,16.4,6.5,30,-24>-6.5,16.4,5.6,26,-12"'))
+    ('bulbs', 4, 'hour=1 seed=3 from=5.8 near="0,16.4,10,52>0,16.6,9,44"'),
+    ('ear', 4, 'hour=1 seed=3 from=6.1 words=glass do=6.4:grow0,6.6:say:done_seed near="-7.9,16.3,6.4,30,-22>-8.0,16.4,5.4,26,-10"'))
 
 section('word', 16,
     ('to_word', 5, 'turn=8.9 hour=1 seed=3 do=7:won words=both cam=low'),
@@ -22,7 +22,7 @@ section('flattery', 16,
 
 section('unify', 32,
     ('to_babel', 8, 'turn=15.1 early=2 hour=3 seed=3 do=7:won,18.2:say:cue_unify words=both near="0,12.6,12,8,0,1.0>0,12.6,17,12,0,2.4"'),
-    ('belts', 4, 'hour=4 seed=1 auto=0 save=99 from=7.8 do=7.79:shoot:-3.63/6.86/0/0 slow=0:0.55,1.75:1 hush=1 near="-2.0,9.4,9.5,50,-22>-0.8,11.2,8.5,40,-10"'),
+    ('belts', 4, 'hour=4 seed=1 auto=0 save=99 from=7.8 do=7.79:shoot:-3.63/6.86/0/0 slow=0:0.55,1.75:1 hush=1 near="-2.2,10.2,9.2,21,-28,0.8>-0.9,12.3,9.4,10,-8,2.2"'),
     ('bees', 4, 'hour=4 seed=1 from=8.2 words=glass do=8.4:floor near="0,13.0,9,24>0,13.0,8,20"'),
     ('collapse', 7, 'hour=4 seed=1 from=9.1 words=glass do=8.2:floor,8.7:floor,9.2:won,10.85:say:done_unify near="0.2,12.4,13,20>0.2,12.4,15,18"'))
 
@@ -43,7 +43,7 @@ section('dream', 0,
 
 section('mirage', 0,
     ('to_mirage', 5, 'hush=cue_mirage turn=10.9 hour=7 seed=3 do=9:won,12.2:say:fact2 words=both near="0,12,18,16,0,0.3,-30>0,12,16,18,0,0.3,12"'),
-    ('fold', 5, 'hush=across hour=8 seed=3 from=5.8 words=glass do=6:lie_ramp_l near="-3,12.6,9,30,10>-3,12.6,8,26,4"'))
+    ('fold', 5, 'hush=across hour=8 seed=3 from=8.35 words=glass do=8.4:lie_ramp_l slow=0:1,0.2:0.4,1.3:1 near="-2.5,13.2,8.4,28,10,0.4>-2.5,13.2,7.6,25,4,0.4"'))
 
 section('storm', 32,
     ('to_storm', 6, 'turn=8.9 hour=8 seed=3 do=7:won words=both cam=low'),
@@ -62,7 +62,7 @@ section('plenty', 32,
 
 section('vanity', 32,
     ('to_vanity', 5, 'hush=1 turn=12.2 hour=11 seed=3 do=7:won words=both near="0,12.5,13,22,-42>0,12.5,14,18,-12"'),
-    ('alone', 6, 'hour=12 seed=3 from=8 words=glass do=8.05:say:cue_vanity hush=itself near="0.2,8.6,12.5,17>0.2,9.2,14.5,18"'),
+    ('alone', 6, 'hour=12 seed=1 from=6.15 words=glass do=6.2:say:cue_vanity hush=itself,needs,someone,nothing near="0.2,8.6,12.5,17>0.2,9.2,14.5,18"'),
     ('table', 6, 'hour=12 seed=3 from=16 words=glass do=7:come,8:come,9:come,10:come,11:come,12:come,13:come,16.05:say:two cam=low'))
 
 section('wander', 76,

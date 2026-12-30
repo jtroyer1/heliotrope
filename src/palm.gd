@@ -25,6 +25,7 @@ var door := 0.0                  # how far the floor has opened
 var grown := 0.0
 var full := false
 var shade := 0.0                 # how much of the light it takes from the wood
+var lip := 0.0                   # how far the mouth right above it is open
 var _grip := 0.0
 var _high := 0.0
 var _fling := 0.0
@@ -39,6 +40,8 @@ var _joints: Array = []          # [node, finger, joint]
 var _sun: ShaderMaterial
 var _shaft: MeshInstance3D
 var _ring: MeshInstance3D
+var _clasp: MeshInstance3D       # the piece of it that is under the lip
+var _dip := 0.0
 var _hard: ShaderMaterial
 var _soft: ShaderMaterial
 var _field: ShaderMaterial
@@ -74,13 +77,18 @@ func setup(view: TableView) -> void:
 	# the ring that keeps the door in the wood, and what one sees when it is open
 	_hard = view.mat_metal
 	_soft = Mats.art(Mats.make("sprout", {"tint": Vector3(0.32, 0.32, 0.36), "use_line": 0.18, "edge_glow": 0.10, "gloss": 1.6, "chrome": 1.0}))
-	var g := Geo.new()
-	for k in 16:
-		g.born(k / 16.0, (k + 1.0) / 16.0)
-		var arc := PackedVector3Array()
-		for j in 5: arc.append(Geo.w3(Vector2.from_angle(TAU * (k + j / 4.0) / 16.0 + PI * 0.5) * (Layout.PALM_R + 0.045), 0.028))
-		g.tube(arc, 0.042, 7, 1.0, false)
-	_ring = view._mi(g.commit(), _soft, self)
+	# (it grows from the near side, both ways round, and closes under the lip)
+	var near := Geo.new()
+	var far := Geo.new()
+	for k in 8:
+		var g := near if k < 5 else far
+		g.born(k / 8.0, (k + 1.0) / 8.0)
+		for way: float in [1.0, -1.0]:
+			var arc := PackedVector3Array()
+			for j in 5: arc.append(Geo.w3(Vector2.from_angle(way * PI * (k + j / 4.0) / 8.0 - PI * 0.5) * (Layout.PALM_R + 0.045), 0.028))
+			g.tube(arc, 0.042, 7, 1.0, k == 4)
+	_ring = view._mi(near.commit(), _soft, self)
+	_clasp = view._mi(far.commit(), _soft, self)
 	var s := Geo.new()
 	var rows := []
 	for i in 9:
@@ -156,7 +164,13 @@ func update(dt: float) -> void:
 	_field.set_shader_parameter("palm", Vector4(smoothstep(0.0, 1.0, door), grown, shade, 0.0))
 	if not visible: return
 	_ring.material_override = _hard if grown >= 1.0 else _soft
+	_clasp.material_override = _ring.material_override
 	if grown < 1.0: _soft.set_shader_parameter("front", grown)
+	# when the mouth opens wide it needs the place, and that piece goes down into the wood
+	var wide := lip > 0.13
+	_dip = move_toward(_dip, 1.0 if wide else 0.0, dt * (9.0 if wide else 1.8))
+	_clasp.position.y = -0.11 * smoothstep(0.0, 1.0, _dip)
+	_clasp.visible = _dip < 1.0
 	var want := goal > 0.0 or full or up > 0.0
 	door = move_toward(door, 1.0 if want else 0.0, dt * 3.0)
 	if full or (goal > 0.0 and door >= 0.9): up = minf(up + dt / 1.10, 1.0)

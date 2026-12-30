@@ -16,6 +16,7 @@ var smile := 0.35
 var voice := 0.0                     # what it is saying just now, as loud as that is
 var chew := 0.0
 var near := 0.0                      # there is a ball coming
+var door := 0.0                      # the round door right below it is open so far
 var open := 0.0                      # and this is how far it is open
 
 var _mat: ShaderMaterial
@@ -166,6 +167,8 @@ func update(delta: float) -> void:
 		want = 0.10 * absf(sin(_t * 9.0))
 		wide = 0.80 + 0.09 * sin(_t * 9.0)
 		bend = 0.35 * sin(_t * 4.5)
+	# right below the lip there is a round door. As long as that is open it talks through its teeth
+	want = minf(want, lerpf(2.0, 0.12, smoothstep(0.0, 0.5, door)))
 	open = lerpf(open, want * there, 1.0 - exp(-delta * (20.0 if want > open else 13.0)))
 	if open < 0.004: open = 0.0
 	_smile = lerpf(_smile, bend, 1.0 - exp(-delta * 9.0))
@@ -173,5 +176,6 @@ func update(delta: float) -> void:
 	position.y = lerpf(-0.12, 0.0, smoothstep(0.0, 0.5, there))
 	var m := Vector4(open, _smile, _wide, there)
 	_mat.set_shader_parameter("mouth", m)
+	_mat.set_shader_parameter("door", door)
 	_field.set_shader_parameter("mouth", m)
 	_mat.set_shader_parameter("lick", 1.0 if goal > 0.0 and near <= 0.0 and fposmod(_t, 5.0) < 0.8 else 0.0)
