@@ -242,8 +242,19 @@ godot --path . --audio-driver Dummy --resolution 320x180 --script tests/hasty.gd
 ```
 
 `hasty` presses everything before it is ready, `behind` checks that nobody can see the piece of the view that is left
-out where the table hides it, `hands` plays moves you write down and takes pictures of them,
-`film` records an autopilot game as a video.
+out where the table hides it, `hands` plays moves you write down and takes pictures of them, and `film` films a game,
+from any seat, while `stagehand` hands the ball to whatever is meant to be seen.
+
+### The trailer
+
+```bash
+xvfb-run python3 tools/trailer.py film      # every shot in tools/trailer_plan.py
+xvfb-run python3 tools/trailer.py cut       # dist/trailer/HELIOTROPE_trailer.mp4
+```
+
+Every shot is the real game. Only the moments were arranged, and the camera goes where a player's head would not fit.
+Each hour plays its own song and every cut lies on a beat of it, so the plan is written in beats. It needs Python 3 with
+NumPy, and ffmpeg. `-s 640x360 -e 6` makes a small, quick one to look at first.
 
 ### The browser version
 
