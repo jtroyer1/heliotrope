@@ -118,6 +118,7 @@
   window.HelioPage = {
     touch: window.matchMedia("(pointer: coarse)").matches,
     still: window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+    pad(i) { return navigator.getGamepads()[i] || null; },
     want(names) { wish = names ? names.split(",").map((n) => `worlds/${n}.webp`) : []; work(); },
     progress(x) { built = x; say("Building the night, one hour at a time"); },
     ready() {

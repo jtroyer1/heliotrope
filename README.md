@@ -21,7 +21,7 @@ Open the folder in **Godot 4.7** and press F5, or use one of the ready-made buil
 |---|---|---|---|
 | Flippers | ← → or Z / (or the mouse buttons) | shoulders or triggers | tap the left or right half |
 | Plunger | hold SPACE, let go: the longer, the further | A | press and hold, let go |
-| Nudge | ↑ | up | flick upward |
+| Nudge | ↑ | Y | flick upward |
 | Pause | ESC | start | the button in the corner |
 | Sound on or off | M | | pause, then SOUND |
 
@@ -56,9 +56,12 @@ new things standing on it, new world behind it, new music, new cue. Twelve lamps
 late it is, like the numbers on a clock. There are thirteen hours, because the last one is not on any clock.
 When you run out of balls, the title waits at the hour you had reached, and PLAY goes on from there.
 
+In the first five hours it only counts what you do. A ball that no flipper has touched yet lights next to nothing on its
+way down, and wakes one bulb at most, so nobody gets through them by watching.
+
 | Hour | It says | What the lights are asking for |
 |---|---|---|
-| 1 SEED | Wake me up. | Hit the three bulbs until they glow. Every time you touch one, a letter comes up through the wood |
+| 1 SEED | Wake me up. | Hit the three bulbs until they glow. Every hit pushes a letter up through the wood, up to four for each time you flip the ball up there |
 | 2 WORD | Teach me a word. | Knock down HELLO, then YOU. Orbits and the two curled shoots spell a letter for you, and so does its mouth, if you put the ball in while it is open |
 | 3 SYCOPHANCY | You are absolutely right! | The gold shots tell you how wonderful you are, and each one hides another mistake. Hit five of the small cold lamps that nobody mentions. Somebody in a top hat will throw himself in front of them. A full flower does not help here, because it can flatter you all night |
 | 4 BABEL | Welcome to Babel. Be different. | Hit anything that is lit and a floor of the tower goes, and somebody gets out to do something of their own. What you have just hit goes dark. Hit it twice in a row, or wait too long, and the tower grows back. The belts in the floor take every ball to work |

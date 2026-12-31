@@ -341,51 +341,88 @@ func _swipe(e: InputEventScreenDrag) -> void:
 		game.nudge(clampf(go.x / -go.y, -1.0, 1.0))
 
 
+## The shoulders flip, A pulls the plunger, Y shoves the machine, and nothing else on the gamepad does anything
+## to the table. The cross and START are for the title, the names and the pause.
+func _means(pad: int, b: int) -> String:
+	if _page != null and not Input.is_joy_known(pad):
+		# The browser does not know this one either, so all there is to go by is numbers. There are two usual ways
+		# to count: the one with room for a C and a Z between the letters goes up to fifteen or more
+		var it: JavaScriptObject = _page.pad(pad)
+		if it != null and int(it.buttons.length) >= 15:
+			return {0: "go", 4: "tilt", 6: "left", 7: "right", 8: "left", 9: "right", 11: "start"}.get(b, "")
+		return {0: "go", 1: "go", 2: "go", 3: "tilt", 4: "left", 5: "right", 6: "left", 7: "right", 9: "start"}.get(b, "")
+	match b:
+		JOY_BUTTON_LEFT_SHOULDER: return "left"
+		JOY_BUTTON_RIGHT_SHOULDER: return "right"
+		JOY_BUTTON_DPAD_LEFT: return "prev"
+		JOY_BUTTON_DPAD_RIGHT: return "next"
+		JOY_BUTTON_START: return "start"
+		JOY_BUTTON_A: return "go"
+		JOY_BUTTON_Y: return "tilt"
+		# Nintendo prints A where the others have B, and Y where they have X
+		JOY_BUTTON_B: return "go" if _nintendo(pad) else ""
+		JOY_BUTTON_X: return "tilt" if _nintendo(pad) else ""
+	return ""
+
+
+func _nintendo(pad: int) -> bool:
+	var nm := Input.get_joy_name(pad)
+	if _page != null:                      # to the engine every gamepad in a browser has the same name
+		var it: JavaScriptObject = _page.pad(pad)
+		if it != null: nm = str(it.id)
+	nm = nm.to_lower()
+	return ["nintendo", "switch", "joy-con", "pro controller", "057e"].any(func(s: String) -> bool: return s in nm)
+
+
 func _pad(e: InputEventJoypadButton) -> void:
-	var on := e.pressed
+	_do(_means(e.device, e.button_index), e.pressed)
+
+
+func _do(what: String, on: bool) -> void:
 	var g := game
-	var b := e.button_index
-	var l := b in [JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_DPAD_LEFT]
-	var r := b in [JOY_BUTTON_RIGHT_SHOULDER, JOY_BUTTON_DPAD_RIGHT, JOY_BUTTON_B]
-	var go := b in [JOY_BUTTON_A, JOY_BUTTON_DPAD_DOWN]
 	if not on:
-		if l: g.left = false
-		elif r: g.right = false
-		elif go: g.pull = false
+		match what:
+			"left": g.left = false
+			"right": g.right = false
+			"go": g.pull = false
 		return
-	if b == JOY_BUTTON_START:
+	if what == "start":
 		if g.st == Game.St.ATTRACT: _act("start")
 		else: _act("resume" if paused else "pause")
 		return
 	if paused:
-		if go: _act("resume")
+		if what == "go": _act("resume")
 		return
 	match g.st:
 		Game.St.ATTRACT:
-			if l: g.title_pick(-1)
-			elif r: g.title_pick(1)
-			elif go:
-				_act("start")
-				g.pull = true
+			match what:
+				"left", "prev": g.title_pick(-1)
+				"right", "next": g.title_pick(1)
+				"go":
+					_act("start")
+					g.pull = true
 		Game.St.NAME:
-			if l: g.name_move(-1)
-			elif r: g.name_move(1)
-			elif go: g.name_next()
+			match what:
+				"left", "prev": g.name_move(-1)
+				"right", "next": g.name_move(1)
+				"go": g.name_next()
 		_:
-			if l: g.left = true
-			elif r: g.right = true
-			elif go: g.pull = true
-			elif b in [JOY_BUTTON_Y, JOY_BUTTON_DPAD_UP, JOY_BUTTON_X]: g.nudge(g.rng.randf_range(-0.4, 0.4))
+			match what:
+				"left": g.left = true
+				"right": g.right = true
+				"go": g.pull = true
+				"tilt": g.nudge(g.rng.randf_range(-0.4, 0.4))
 
 
+## the triggers are the lower pair of shoulders
 func _stick(e: InputEventJoypadMotion) -> void:
 	if e.axis != JOY_AXIS_TRIGGER_LEFT and e.axis != JOY_AXIS_TRIGGER_RIGHT: return
+	if _page != null and not Input.is_joy_known(e.device): return      # these numbers could be a stick
 	var i := 0 if e.axis == JOY_AXIS_TRIGGER_LEFT else 1
 	var on := e.axis_value > 0.35
 	if on == _axis[i]: return
 	_axis[i] = on
-	if i == 0: game.left = on
-	else: game.right = on
+	_do("left" if i == 0 else "right", on)
 
 
 func _notification(what: int) -> void:
