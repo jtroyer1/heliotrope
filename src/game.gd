@@ -190,6 +190,8 @@ var card_for := 1.0
 var card_top := ""
 var card_name := ""
 var card_line := ""
+var _loose := false                 # what is touching something just now got there by itself
+var _nudged := 0                    # the ball it has already said that about
 var _trying := 0.0                  # for how long somebody has been getting nowhere with what it asks
 var _quiet := 0.0                   # seconds since it was last given what it asked for
 var _patience := 24.0
@@ -383,6 +385,7 @@ func start(l := -1) -> void:
 	lamps.clear_shows()
 	log_.clear()
 	_told.clear()
+	_nudged = 0
 	_games += 1
 	if _games > 1: _asks = [[2, 0, 1], [0, 2, 1], [1, 2, 0], [2, 1, 0], [0, 1, 2], [1, 0, 2]][rng.randi() % 6]
 	_time = 0.0
@@ -607,7 +610,11 @@ func light(n: float, _at := Vector2.ZERO) -> void:
 ## everything that is not the cue. The longer you go without giving it what it asked for,
 ## the more every other touch is worth: it is trying to help you, and would rather you did not notice
 func _glow(n: float, at: Vector2) -> void:
-	light(n * (0.60 + clampf((_trying - 10.0) / 14.0, 0.0, 3.2)), at)
+	if _loose:
+		light(n * 0.12, at)
+		return
+	# there is little to hit in the first hour, and only one thing to hit in the fifth, so all the rest is worth more
+	light(n * ({Levels.SEED: 1.7, Levels.PATTERN: 1.3}.get(level, 1.0) as float) * (0.60 + clampf((_trying - 10.0) / 14.0, 0.0, 3.2)), at)
 
 
 ## the storm takes one back, and a mistake takes more
@@ -1882,7 +1889,22 @@ func _events() -> void:
 		if s < 0:
 			_touch(-s, f, at)
 		elif not _gone.has(b.id):
+			_loose = _by_luck(b)
 			_switch(s, b, f, at)
+			_loose = false
+
+
+## In the first five hours it only counts what you do. A ball that has not met a flipper yet is only passing
+## through: it makes a bit of light on its way down, and the rest is up to you
+func _by_luck(b: Sim.Ball) -> bool: return level <= Levels.PATTERN and b.sent == 0
+
+
+## .. and once a ball, it says so
+func _your_turn() -> void:
+	if _nudged == ball_no or out.busy(1): return
+	_nudged = ball_no
+	out.say("YOUR TURN", "FLIP IT BACK UP", 1.8, 1)
+	note("your turn")
 
 
 func _touch(m: int, f: float, at: Vector2) -> void:
@@ -2103,7 +2125,8 @@ func _switch(s: int, b: Sim.Ball, f: float, at: Vector2) -> void:
 		_drain(b)
 		return
 	if live and st == St.PLAY and cue != null and not cue.finished and not tilted:
-		cue.sw(s, b, f, at)
+		if not _loose or cue.greets(s): cue.sw(s, b, f, at)
+		elif s in cue.wants() or Cues.shot_of(s) != "": _your_turn()
 
 
 func _target(i: int, at: Vector2, ghost: bool) -> void:
@@ -2465,7 +2488,7 @@ func _drain(b: Sim.Ball) -> void:
 	note("drain")
 	if st == St.ATTRACT: return
 	if st == St.RISE: return
-	if in_play() == 0: _trying += 8.0
+	if in_play() == 0 and not _by_luck(b): _trying += 8.0
 	if save_t > 0.0 and not tilted:
 		snd.ring("save", 0.0, 0.8)
 		if in_play() == 0 or not wizard: speak("save", 1.5, 2, Display.Fx.FLASH)
@@ -2837,7 +2860,7 @@ func update(real: float) -> void:
 		if not riding() and st == St.PLAY: mouth_t -= dt
 		if mouth_t <= 0.0: hush()
 	if st == St.PLAY and not tilted:
-		_trying += dt
+		if not sim.balls.all(_by_luck): _trying += dt        # (nobody is trying anything yet)
 		if save_t > 0.0 and not riding(): save_t = maxf(save_t - dt, 0.0)
 		if eyes_open > 0.0:
 			eyes_open -= dt

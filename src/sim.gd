@@ -30,6 +30,8 @@ class Ball:
 	var hue := 0.0
 	var who := 0             # 0 nobody asks, 1 yours, 2 somebody else's
 	var aloft := false       # it is on the island
+	var sent := 0            # how often a flipper has sent it off since it came
+	var sent_t := -1.0       # .. and when it last did
 
 
 class Flipper:
@@ -953,6 +955,8 @@ func _flip_contact(b: Ball, f: Flipper) -> void:
 	var e0 := 0.62 / (1.0 + 0.055 * hit)
 	if f.om > 0.0:
 		e0 *= 0.55
+		if time > b.sent_t + 0.25: b.sent += 1       # (one stroke can touch it more than once)
+		b.sent_t = time
 	_bounce(b, n, b.v, vs, e0, 0.55)
 
 

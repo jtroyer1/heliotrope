@@ -78,6 +78,7 @@ class Cue:
 	func glass() -> Array: return []        # both rows of the glass, if it wants them
 	func band() -> Array: return []         # how much of the music is playing, if that is up to the cue
 	func wants() -> Array: return []        # switches worth aiming for
+	func greets(_s: int) -> bool: return false     # does it count here before you have flipped it (Game._by_luck)
 	func ball_lost() -> void: pass          # one ball of several went down
 	func denies() -> bool: return false     # the only one went down, and it will not hear of it
 	func fed(_at: Vector2) -> bool: return false   # somebody has told it something. True if it knows what to do with that
@@ -140,20 +141,38 @@ class Bulbs extends Cue:
 	const FULL := 3
 	var rest := 0.0                # one thing at a time: whatever comes up wants to be looked at
 	var bare := true               # it has none of its letters yet: this is the first night
+	const TRIP := 4                # as many as one trip up is good for
+	var trip := Vector2i(-1, 0)    # which ball was up there last, how often it had been sent
+	var woke := 0                  # .. and how much it has woken since
+	var hello := 0                 # the ball that has said good evening
 
 	func begin() -> void:
 		bare = g.stage.growth.letters < Growth.LETTERS
 		title = "WAKE BULBS"
 		ask = "WAKE THE BULBS"
-		how = "Three bulbs at the top. Each hit wakes one a little, and pushes a letter up through the wood." if bare else "Three bulbs at the top. Hit each one until it lights."
+		how = "Three bulbs at the top. Flip the ball up to them: each hit wakes one a little, and pushes a letter up through the wood." if bare else "Three bulbs at the top. Flip the ball up to them until each one lights."
 		steps = 9
-		per = 16
+		per = 22
 
 	func keeps_letters() -> bool: return bare
 
-	func sw(s: int, _b: Sim.Ball, _hit: float, at: Vector2) -> void:
+	func greets(s: int) -> bool: return s >= S.BUMPER_0 and s <= S.BUMPER_2
+
+	func sw(s: int, b: Sim.Ball, _hit: float, at: Vector2) -> void:
 		if s >= S.BUMPER_0 and s <= S.BUMPER_2:
 			var i := s - S.BUMPER_0
+			if rest > 0.0: return
+			if b.sent == 0:
+				# on its way in it may touch one, to show what they are for. The others are waiting for you
+				if hello == g.ball_no:
+					g._your_turn()
+					return
+				hello = g.ball_no
+			if trip != Vector2i(b.id, b.sent):
+				trip = Vector2i(b.id, b.sent)
+				woke = 0
+			if woke >= TRIP: return
+			woke += 1
 			# one that is on already hands it on to the coldest
 			if bare and heat[i] >= FULL: i = heat.find(heat.min())
 			if heat[i] < FULL and rest <= 0.0:
