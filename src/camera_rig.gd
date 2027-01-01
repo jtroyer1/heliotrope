@@ -180,7 +180,7 @@ func update(delta: float, ball: Vector2, has_ball: bool) -> void:
 		# never quite still: past the slingshots, slowly
 		tr.origin -= tr.basis.x * away * cos(_sat * 0.5) * lerpf(1.0, 0.3, close)
 	if shake > 0.0:
-		var s := shake * shake * 0.35
+		var s := shake * shake * 0.20
 		tr.origin += Vector3(sin(_t * 71.0), sin(_t * 83.0 + 1.0), 0) * s
 		tr.basis = tr.basis.rotated(fwd, sin(_t * 61.0) * s * 0.02)
 	if roll != 0.0: tr.basis = tr.basis.rotated(fwd, -roll)

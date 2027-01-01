@@ -192,7 +192,7 @@ func update(delta: float, cam: Camera3D, wipe: Vector4, zone := Vector4.ZERO) ->
 		if mats[i] != null:
 			mats[i].set_shader_parameter("aspect", asp)
 			mats[i].set_shader_parameter("rise", _rise if i == 0 else 0.0)
-			mats[i].set_shader_parameter("flash", flash)
+			mats[i].set_shader_parameter("flash", flash * 0.6)
 			if Plates.OF.has(level[i]):
 				mats[i].set_shader_parameter("lean", lean)
 				if level[i] == Levels.PATTERN: mats[i].set_shader_parameter("walked", _walk)

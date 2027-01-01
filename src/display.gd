@@ -184,7 +184,7 @@ func _row(r: int, s: String, fx: bool) -> void:
 		off = (COLS - n) / 2 if n < COLS else 0
 	else:
 		off = COLS - 3 - int(_age * 9.0)     # too long: let it walk past
-	if fx and _fx == Fx.FLASH and fposmod(_age * 7.0, 1.0) > 0.62:
+	if fx and _fx == Fx.FLASH and fposmod(_age * 2.8, 1.0) > 0.68:
 		return
 	for c in COLS:
 		var k := c - off

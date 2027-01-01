@@ -134,7 +134,7 @@ func _process(delta: float) -> void:
 	_place()
 	if not paused:
 		game.update(delta)
-		stage.beat = snd.pulse()
+		stage.beat = snd.pulse() * 0.65        # it nods along; it does not throb
 		var at := game.focus()
 		stage.update(delta, at, not game.sim.balls.is_empty())
 		glass.update(delta)

@@ -2424,7 +2424,7 @@ func _listen_to(dt: float) -> void:
 ## all that comes in is snow
 func _show_static(d: float) -> void:
 	lamps.play_show(func(p: Vector2, _r: float, _an: float, t: float) -> Color:
-		var k := fposmod(sin(p.dot(Vector2(127.1, 311.7)) + floorf(t * 22.0) * 17.3) * 43758.5, 1.0)
+		var k := fposmod(sin(p.dot(Vector2(127.1, 311.7)) + floorf(t * 10.0) * 17.3) * 43758.5, 1.0)
 		var bar := exp(-absf(fposmod(p.y * 0.35 - t * 1.3, 2.0) - 1.0) * 5.0)
 		return Color.WHITE * (k * k * 0.75 + bar * 0.35) * smoothstep(0.0, 0.3, d - t), d, 1.0)
 

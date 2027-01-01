@@ -531,7 +531,7 @@ func update(delta: float, look: Vector2, has_ball: bool) -> void:
 	_gold = gold
 	RenderingServer.global_shader_parameter_set("gilt", Vector3(gold, _ails[5] if level == Levels.VANITY else 0.0, _hot))
 	storm_flash = maxf(storm_flash - delta * 3.2, 0.0)
-	RenderingServer.global_shader_parameter_set("pulse", Vector4(beat, 0.0, mouth.voice, storm_flash * storm_flash))
+	RenderingServer.global_shader_parameter_set("pulse", Vector4(beat, 0.0, mouth.voice, storm_flash * storm_flash * 0.6))
 	view.mat_field.set_shader_parameter("dark", dark)
 	var want := [swim, stray, ghost, fault, love, bored, late]
 	# whoever has asked for things to keep still gets the lies without the seasickness

@@ -24,6 +24,9 @@ const CROWN0 := 165       # and a row over the brow
 
 const BUF := Vector2i(288, 432)       # the light buffer, 16 to a unit
 const COLD := Color(0.62, 0.78, 1.0)
+# How loudly the lamps may celebrate: flashers, ripples, shows, and a lamp that has just been hit.
+# 1 is an arcade in 1986. What a lamp is asking for is not turned down by this
+const SPARKLE := 0.65
 const FLASHERS: Array[Vector2] = [Vector2(-4.7, 20.6), Vector2(4.9, 20.6), Vector2(-3.0, 13.6), Vector2(3.0, 13.6), Vector2(-4.9, 7.2), Vector2(4.9, 7.2), Vector2(0, 16.0), Vector2(0, 4.6)]
 
 var layout: Layout
@@ -209,9 +212,9 @@ func _build_halos() -> void:
 		list.append([layout.crown_pos[i], 0.35, CROWN0 + i, 2, 0.40, 0.75])
 	_dynh0 = list.size()
 	for i in 4:
-		list.append([Vector2(0, -50), 0.27, BALL0 + i, 2, 1.40, 0.46])
+		list.append([Vector2(0, -50), 0.27, BALL0 + i, 2, -1.40, 0.46])      # less than nothing: behind it, or there is no steel to see
 	for i in 12:
-		list.append([Vector2(0, -50), 0.4, BEAM0 + i, 2, -1.3, 2.0])      # less than nothing: behind it
+		list.append([Vector2(0, -50), 0.4, BEAM0 + i, 2, -1.3, 2.0])      # and so are these
 	mm.instance_count = list.size()
 	for i in list.size():
 		var e: Array = list[i]
@@ -246,17 +249,17 @@ func arm(q: int, c := Color(0, 0, 0, 0)) -> void:
 
 
 func pop(i: int, amount := 2.5) -> void:
-	ins_flash[i] = maxf(ins_flash[i], amount)
+	ins_flash[i] = maxf(ins_flash[i], amount * SPARKLE)
 
 
 func ripple(c: Vector2, colr: Color, gain := 1.0, speed := 13.0, width := 0.55, life := 1.1) -> void:
 	if ripples.size() > 9:
 		ripples.pop_front()
-	ripples.append([c, 0.0, speed, width, colr * gain, life])
+	ripples.append([c, 0.0, speed, width, colr * (gain * SPARKLE), life])
 
 
 func flash_at(i: int, c: Color, power := 1.0) -> void:
-	flash[i] = maxf(flash[i], power)
+	flash[i] = maxf(flash[i], power * SPARKLE)
 	flash_col[i] = c
 
 
@@ -266,7 +269,7 @@ func flash_all(c: Color, power := 1.0) -> void:
 
 
 func play_show(fn: Callable, dur: float, dim := 0.8) -> void:
-	shows.append([fn, 0.0, dur, dim])
+	shows.append([fn, 0.0, dur, dim * SPARKLE])
 	if shows.size() > 4:
 		shows.pop_front()
 
@@ -293,7 +296,7 @@ func _small(i: int, c: Color, p: Vector2, dim: float, out: float) -> void:
 		if dd < rp[3]: c += (rp[4] as Color) * ((1.0 - dd / rp[3]) * (1.0 - rp[1] / rp[5]) * 0.7)
 	if not shows.is_empty():
 		var d := p - Layout.FIELD_C
-		for s: Array in shows: c += s[0].call(p, d.length(), atan2(d.y, d.x), s[1]) * 0.8
+		for s: Array in shows: c += s[0].call(p, d.length(), atan2(d.y, d.x), s[1]) * (0.8 * SPARKLE)
 	_put(2, i, c * out)
 
 
@@ -385,7 +388,7 @@ func update(delta: float) -> void:
 			if dd < rp[3]:
 				c += (rp[4] as Color) * ((1.0 - dd / rp[3]) * (1.0 - rp[1] / rp[5]))
 		for s: Array in shows:
-			c += s[0].call(p, r, a, s[1])
+			c += s[0].call(p, r, a, s[1]) * SPARKLE
 		_put(0, i, c * out)
 
 	for i in Layout.Lamp.COUNT:
@@ -394,11 +397,12 @@ func update(delta: float) -> void:
 		var lv := 0.0
 		match ins_mode[i]:
 			M.ON: lv = 0.95
-			M.BLINK: lv = 1.25 if fposmod(time * 2.2, 1.0) < 0.5 else 0.05
-			M.FAST: lv = 1.5 if fposmod(time * 6.0, 1.0) < 0.5 else 0.05
+			# these two swell and fade, and never three times in a second: that is where it starts to hurt
+			M.BLINK: lv = 0.20 + 0.90 * smoothstep(-0.7, 0.7, sin(time * TAU * 1.6))
+			M.FAST: lv = 0.15 + 1.15 * smoothstep(-0.6, 0.6, sin(time * TAU * 2.8))
 			M.PULSE: lv = 0.35 + 0.75 * (0.5 + 0.5 * sin(time * 4.0 + p.x))
-			M.CUE: lv = 0.35 + 2.1 * pow(1.0 - fposmod(time * 1.55, 1.0), 2.0)
-			M.FLICKER: lv = 0.5 + 0.5 * sin(time * 31.0 + i) * sin(time * 17.3)
+			M.CUE: lv = 0.35 + 1.6 * pow(1.0 - fposmod(time * 1.55, 1.0), 2.0)
+			M.FLICKER: lv = 0.55 + 0.35 * sin(time * 13.0 + i) * sin(time * 7.3)
 		ins_flash[i] *= exp(-delta * 5.0)
 		c = c * lv * (0.35 + 0.65 * dim) + (c + Color(0.4, 0.4, 0.4)) * ins_flash[i]
 		var d := p - Layout.FIELD_C
@@ -410,7 +414,7 @@ func update(delta: float) -> void:
 			var rr := d.length()
 			var aa := atan2(d.y, d.x)
 			for s: Array in shows:
-				c += s[0].call(p, rr, aa, s[1])
+				c += s[0].call(p, rr, aa, s[1]) * SPARKLE
 		_put(1, i, c * out, cast[i])
 
 	for i in layout.gi_pos.size():
@@ -423,14 +427,14 @@ func update(delta: float) -> void:
 		if not shows.is_empty():
 			var d := p - Layout.FIELD_C
 			for s: Array in shows:
-				c += s[0].call(p, d.length(), atan2(d.y, d.x), s[1]) * 0.8
+				c += s[0].call(p, d.length(), atan2(d.y, d.x), s[1]) * (0.8 * SPARKLE)
 		_put(2, GI0 + i, c * out)
 	for i in chain.size(): _small(CHAIN0 + i, chain[i], layout.chain_pos[i], dim, out)
 	for i in ears.size(): _small(EAR0 + i, ears[i], Vector2(layout.ear_pos[i].x, layout.ear_pos[i].y), dim, out)
 	for i in crown.size(): _small(CROWN0 + i, crown[i], layout.crown_pos[i], dim, out)
 	for i in 3:
 		bump_flash[i] *= exp(-delta * 8.0)
-		_put(2, BUMP0 + i, (la.lerp(lb, i * 0.35) * bump_level[i] * (0.8 + 0.3 * beat) + (la + Color(0.35, 0.3, 0.25)) * bump_flash[i] * 1.6) * out)
+		_put(2, BUMP0 + i, (la.lerp(lb, i * 0.35) * bump_level[i] * (0.8 + 0.3 * beat) + (la + Color(0.35, 0.3, 0.25)) * bump_flash[i] * 1.6 * SPARKLE) * out)
 	for i in 8:
 		flash[i] *= exp(-delta * 6.0)
 		_put(2, FLASH0 + i, _lin(flash_col[i]) * flash[i] * 1.3)
